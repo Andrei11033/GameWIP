@@ -150,7 +150,7 @@ function Read-GameWipActionMenuItem
     {
         Write-Host "$($item.Key). $($item.Label)"
     }
-    Write-Host "Q. $ExitLabel"
+    Write-Host "ESC. $ExitLabel"
 
     $keys = @($Items | ForEach-Object { [string]$_.Key })
     $choice = Read-GameWipActionChoice -Prompt $Prompt -AllowedKeys $keys -AllowCancel
@@ -206,6 +206,53 @@ function New-GameWipChoiceResult
     [pscustomobject]@{ Status = $Status; Value = $Value }
 }
 
+function Read-GameWipConsoleLine
+{
+    param(
+        [Parameter(Mandatory = $true)][string]$Prompt,
+        [switch]$AllowEscape
+    )
+    Assert-GameWipInteractiveConsole -Purpose $Prompt
+
+    $value = [System.Text.StringBuilder]::new()
+    Write-Host "$Prompt " -NoNewline
+
+    while ($true)
+    {
+        $key = [Console]::ReadKey($true)
+
+        if ($AllowEscape -and $key.Key -eq [ConsoleKey]::Escape)
+        {
+            Write-Host ''
+            Write-Host 'ESC'
+            return New-GameWipChoiceResult -Status Cancelled -Value $null
+        }
+
+        if ($key.Key -eq [ConsoleKey]::Enter)
+        {
+            Write-Host ''
+            return New-GameWipChoiceResult -Status Selected -Value $value.ToString()
+        }
+
+        if ($key.Key -eq [ConsoleKey]::Backspace)
+        {
+            if ($value.Length -gt 0)
+            {
+                [void]$value.Remove($value.Length - 1, 1)
+                Write-Host "`b `b" -NoNewline
+            }
+
+            continue
+        }
+
+        if (-not [char]::IsControl($key.KeyChar))
+        {
+            [void]$value.Append($key.KeyChar)
+            Write-Host $key.KeyChar -NoNewline
+        }
+    }
+}
+
 function Read-GameWipActionChoice
 {
     param(
@@ -213,25 +260,16 @@ function Read-GameWipActionChoice
         [Parameter(Mandatory = $true)][string[]]$AllowedKeys,
         [switch]$AllowCancel
     )
-    Assert-GameWipInteractiveConsole -Purpose $Prompt
-
     while ($true)
     {
-        $inputPrompt = if ($AllowCancel)
-        {
-            "$Prompt [press Enter; Q = cancel]"
-        }
-        else
-        {
-            "$Prompt [press Enter]"
-        }
-        $value = [string](Read-Host $inputPrompt)
-        $value = $value.Trim()
+        $choice = Read-GameWipConsoleLine -Prompt $Prompt -AllowEscape:$AllowCancel
 
-        if ($AllowCancel -and $value -ieq 'q')
+        if ($choice.Status -eq 'Cancelled')
         {
-            return New-GameWipChoiceResult -Status Cancelled -Value $null
+            return $choice
         }
+
+        $value = [string]$choice.Value
 
         $selectedKey = $AllowedKeys | Where-Object { [string]$_ -ieq $value } | Select-Object -First 1
 
@@ -256,8 +294,6 @@ function Read-GameWipIndexedChoiceResult
         [string]$Default,
         [switch]$AllowMultiple
     )
-    Assert-GameWipInteractiveConsole -Purpose $Prompt
-
     if ($Choices.Count -eq 0)
     {
         return New-GameWipChoiceResult -Status Cancelled -Value $null
@@ -270,23 +306,25 @@ function Read-GameWipIndexedChoiceResult
     {
         Write-Host ("  [{0}] {1}" -f ($index + 1), $Choices[$index])
     }
+    Write-Host 'ESC. Cancel'
 
     while ($true)
     {
         $inputPrompt = if ([string]::IsNullOrWhiteSpace($Default))
         {
-            'Type a listed number, then press Enter; Q = cancel'
+            'Selection:'
         }
         else
         {
-            "Selection [Enter = $Default, Q = cancel]"
+            "Selection [Enter = $Default]"
         }
-        $answer = Read-Host $inputPrompt
+        $choice = Read-GameWipConsoleLine -Prompt $inputPrompt -AllowEscape
 
-        if ($answer -eq 'q' -or $answer -eq 'Q')
+        if ($choice.Status -eq 'Cancelled')
         {
-            return New-GameWipChoiceResult -Status Cancelled -Value $null
+            return $choice
         }
+        $answer = [string]$choice.Value
 
         if ([string]::IsNullOrWhiteSpace($answer) -and -not [string]::IsNullOrWhiteSpace($Default))
         {
@@ -333,11 +371,11 @@ function Read-GameWipIndexedChoiceResult
 
         $message = if ($AllowMultiple)
         {
-            'Enter one or more listed numbers separated by commas, or Q.'
+            'Enter one or more listed numbers separated by commas.'
         }
         else
         {
-            'Enter one of the listed numbers or Q.'
+            'Enter one of the listed numbers.'
         }
         Write-GameWipHost $message -ForegroundColor Yellow
     }
@@ -363,7 +401,6 @@ function Read-GameWipMenuChoiceResult
         [Parameter(Mandatory = $true)][string[]]$Choices,
         [string]$Default
     )
-    Assert-GameWipInteractiveConsole -Purpose $Prompt
     $keys = @('1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'a', 'b', 'c', 'd', 'e', 'f')
 
     if ($Choices.Count -gt $keys.Count)
@@ -385,21 +422,14 @@ function Read-GameWipMenuChoiceResult
         {
             Write-Host "  [Enter] $Default"
         }
-        $inputPrompt = if ([string]::IsNullOrWhiteSpace($Default))
-        {
-            'Type a listed key, then press Enter; Q = cancel'
-        }
-        else
-        {
-            "Selection [Enter = $Default, Q = cancel]"
-        }
-        $answer = [string](Read-Host $inputPrompt)
-        $answer = $answer.Trim()
+        Write-Host '  ESC. Cancel'
+        $choice = Read-GameWipConsoleLine -Prompt 'Selection:' -AllowEscape
 
-        if ($answer -ieq 'q')
+        if ($choice.Status -eq 'Cancelled')
         {
-            return New-GameWipChoiceResult -Status Cancelled -Value $null
+            return $choice
         }
+        $answer = ([string]$choice.Value).Trim()
 
         if ([string]::IsNullOrWhiteSpace($answer) -and -not [string]::IsNullOrWhiteSpace($Default))
         {
@@ -414,7 +444,7 @@ function Read-GameWipMenuChoiceResult
             return New-GameWipChoiceResult -Status Selected -Value $Choices[$index]
         }
 
-        Write-GameWipHost 'Enter one listed key, then press Enter, or Q to cancel.' -ForegroundColor Yellow
+        Write-GameWipHost 'Enter one listed key, then press Enter.' -ForegroundColor Yellow
     }
 }
 
@@ -465,25 +495,25 @@ function Read-GameWipIntegerValue
 function Read-GameWipYesNo
 {
     param([Parameter(Mandatory = $true)][string]$Prompt, [Parameter(Mandatory = $true)][bool]$Default)
-    Assert-GameWipInteractiveConsole -Purpose $Prompt
     $suffix = if ($Default)
     {
-        '[Y/n, Enter = yes, Q = cancel]'
+        '[Y/n, Enter = yes]'
     }
     else
     {
-        '[y/N, Enter = no, Q = cancel]'
+        '[y/N, Enter = no]'
     }
+    Write-Host 'ESC. Cancel'
 
     while ($true)
     {
-        $value = [string](Read-Host "$Prompt $suffix")
-        $value = $value.Trim()
+        $choice = Read-GameWipConsoleLine -Prompt "$Prompt $suffix" -AllowEscape
 
-        if ($value -ieq 'q')
+        if ($choice.Status -eq 'Cancelled')
         {
             throw [System.OperationCanceledException]::new("$Prompt was cancelled.")
         }
+        $value = ([string]$choice.Value).Trim()
 
         if ([string]::IsNullOrWhiteSpace($value))
         {
@@ -502,7 +532,7 @@ function Read-GameWipYesNo
             return $false
         }
 
-        Write-GameWipHost 'Enter y or n, then press Enter, or Q to cancel.' -ForegroundColor Yellow
+        Write-GameWipHost 'Enter y or n, then press Enter.' -ForegroundColor Yellow
     }
 }
 
@@ -557,8 +587,6 @@ function Read-GameWipIndexedMultiChoiceResult
         [Parameter(Mandatory = $true)][string]$Prompt,
         [Parameter(Mandatory = $true)][string[]]$Choices
     )
-    Assert-GameWipInteractiveConsole -Purpose $Prompt
-
     if ($Choices.Count -eq 0)
     {
         return New-GameWipChoiceResult -Status Cancelled -Value $null
@@ -583,12 +611,14 @@ function Read-GameWipIndexedMultiChoiceResult
             }
             Write-Host ("  [{0}] [{1}] {2}" -f ($index + 1), $marker, $Choices[$index])
         }
-        $answer = Read-Host 'Toggle numbers separated by commas, Enter to accept, or Q to cancel'
+        Write-Host 'ESC. Cancel'
+        $choice = Read-GameWipConsoleLine -Prompt 'Toggle numbers separated by commas, Enter to accept:' -AllowEscape
 
-        if ($answer -eq 'q' -or $answer -eq 'Q')
+        if ($choice.Status -eq 'Cancelled')
         {
-            return New-GameWipChoiceResult -Status Cancelled -Value $null
+            return $choice
         }
+        $answer = [string]$choice.Value
 
         if ([string]::IsNullOrWhiteSpace($answer))
         {
