@@ -30,21 +30,21 @@ integration code and reusable libraries.
 | `game/runtime/diagnostics/runtime_diagnostics.h` | Internal runtime status, input-device, and window-event reporting helpers. |
 | `game/runtime/diagnostics/runtime_status.cpp` | Emergency output and structured operation-status reporting. |
 | `game/runtime/diagnostics/window_reports.cpp` | Window event labels, event details, and startup-state reporting. |
-| `game/runtime/diagnostics/input_devices.cpp` | Connected device count at Info and per-device inventory at Debug. |
-| `game/runtime/diagnostics/input_device_trace.cpp` | Bounded device descriptors and native source details at Trace. |
-| `game/runtime/diagnostics/input_control_events.h` | Internal entry points for opt-in control logging. |
-| `game/runtime/diagnostics/input_control_changes.cpp` | Compact control and raw value changes at Debug. |
-| `game/runtime/diagnostics/input_control_trace.cpp` | Detailed control and text events at Trace. |
+| `game/runtime/diagnostics/input/devices.cpp` | Connected device count at Info and per-device inventory at Debug. |
+| `game/runtime/diagnostics/input/device_trace.cpp` | Bounded device descriptors and native source details at Trace. |
+| `game/runtime/diagnostics/input/control_events.h` | Internal entry points for opt-in control logging. |
+| `game/runtime/diagnostics/input/control_changes.cpp` | Compact control and raw value changes at Debug. |
+| `game/runtime/diagnostics/input/control_trace.cpp` | Detailed control and text events at Trace. |
 | `game/runtime/diagnostics/internal/input_control_helpers.h` | Private declarations shared by control reports. |
 | `game/runtime/diagnostics/internal/helpers/input_control_helpers.cpp` | Shared device lookup, control classification, and event metadata. |
-| `game/runtime/diagnostics/input_reports.h` | Shared entry point for bounded raw report diagnostics. |
-| `game/runtime/diagnostics/input_reports.cpp` | Bounded per-device report previews and platform-detail dispatch at Trace. |
-| `game/runtime/diagnostics/input_event_format.h` | Shared names and value-formatting declarations for Input diagnostics. |
-| `game/runtime/diagnostics/input_control_names.cpp` | Standard and HID control-name formatting. |
-| `game/runtime/diagnostics/input_value_format.cpp` | Formatting for typed Input values. |
-| `game/runtime/diagnostics/input_device_format.cpp` | Backend summaries, standard-control counts, and device classification. |
-| `game/runtime/diagnostics/input_event_labels.cpp` | Stable event, source, and metadata labels. |
-| `game/runtime/diagnostics/input_events.cpp` | Device changes, event dispatch, and incomplete-interval warnings. |
+| `game/runtime/diagnostics/input/reports.h` | Shared entry point for bounded raw report diagnostics. |
+| `game/runtime/diagnostics/input/reports.cpp` | Bounded per-device report previews and platform-detail dispatch at Trace. |
+| `game/runtime/diagnostics/input/event_format.h` | Shared names and value-formatting declarations for Input diagnostics. |
+| `game/runtime/diagnostics/input/control_names.cpp` | Standard and HID control-name formatting. |
+| `game/runtime/diagnostics/input/value_format.cpp` | Formatting for typed Input values. |
+| `game/runtime/diagnostics/input/device_format.cpp` | Backend summaries, standard-control counts, and device classification. |
+| `game/runtime/diagnostics/input/event_labels.cpp` | Stable event, source, and metadata labels. |
+| `game/runtime/diagnostics/input/events.cpp` | Device changes, event dispatch, and incomplete-interval warnings. |
 | `game/runtime/lifecycle/input_lifecycle.cpp` | Input health, source detachment, and session cleanup. |
 | `game/runtime/lifecycle/logger_lifecycle.h` | Internal Logger lifecycle operations for the runtime. |
 | `game/runtime/lifecycle/logger_lifecycle.cpp` | Logger setup, initialization failure detail, session summary, and shutdown. |

@@ -2,7 +2,7 @@
 /// @brief Win32 device identity and descriptor queries.
 
 #include "input/platform/win32/internal/device_metadata.h"
-#include "input/platform/win32/internal/win32_unicode.h"
+#include "input/platform/win32/internal/unicode.h"
 
 #include <algorithm>
 #include <array>

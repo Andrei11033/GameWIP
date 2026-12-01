@@ -17,7 +17,10 @@ namespace GameWIP::Input::Internal
     class BackendWriter final
     {
     public:
-        explicit BackendWriter(SystemState &state) noexcept;
+        explicit BackendWriter(SystemState &state) noexcept
+            : state_(&state)
+        {
+        }
 
         /// @brief Registers a portable device descriptor and its initial controls.
         /// @param descriptor Device, source, and element metadata; assigned IDs are written to its elements.

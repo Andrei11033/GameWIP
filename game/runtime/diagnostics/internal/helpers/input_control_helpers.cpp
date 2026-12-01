@@ -3,7 +3,7 @@
 
 #include "../input_control_helpers.h"
 
-#include "../../input_event_format.h"
+#include "runtime/diagnostics/input/event_format.h"
 #include "input/standard.h"
 
 #include <algorithm>

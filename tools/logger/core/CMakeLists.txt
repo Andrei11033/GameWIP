@@ -4,10 +4,7 @@ target_sources(
         config.cpp
         console.cpp
         filters.cpp
-        format.cpp
-        format_scratch.cpp
         initialization.cpp
-        layout.cpp
         lifecycle.cpp
         logging.cpp
         process.cpp
@@ -19,3 +16,5 @@ target_sources(
         test_hooks.cpp
         worker.cpp
 )
+
+add_subdirectory(format)

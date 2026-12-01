@@ -2,7 +2,7 @@
 /// @brief Win32 XInput loading and value helpers.
 
 #include "base/platform/win32/dynamic_library.h"
-#include "input/platform/win32/internal/win32_attachment_state.h"
+#include "input/platform/win32/internal/attachment_state.h"
 
 #include <array>
 

@@ -3,7 +3,7 @@
 
 #include "runtime/diagnostics/runtime_diagnostics.h"
 
-#include "runtime/diagnostics/input_event_format.h"
+#include "runtime/diagnostics/input/event_format.h"
 #include "runtime/platform/win32/input_backends.h"
 
 #include "logger/logging.h"

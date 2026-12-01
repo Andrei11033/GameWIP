@@ -1,12 +1,12 @@
 target_sources(
     Input
     PRIVATE
-        decoder.cpp
-        decoder_apply.cpp
-        decoder_apply_elements.cpp
-        decoder_apply_groups.cpp
-        decoder_apply_values.cpp
-        decoder_batch.cpp
-        decoder_batch_descriptors.cpp
-        decoder_writer.cpp
+        apply.cpp
+        apply_elements.cpp
+        apply_groups.cpp
+        apply_values.cpp
+        batch.cpp
+        batch_descriptors.cpp
+        lifecycle.cpp
+        writer.cpp
 )

@@ -1,9 +1,9 @@
 target_sources(
     Input
     PRIVATE
-        backend_writer_devices.cpp
-        backend_writer_elements.cpp
-        backend_writer_groups.cpp
-        backend_writer_sources.cpp
-        backend_writer_values.cpp
+        devices.cpp
+        elements.cpp
+        groups.cpp
+        sources.cpp
+        values.cpp
 )

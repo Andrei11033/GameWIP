@@ -1,7 +1,7 @@
 /// @file unicode.cpp
 /// @brief Strict Unicode conversion bridge for Win32 Desktop APIs.
 
-#include "desktop/platform/win32/internal/win32_unicode.h"
+#include "desktop/platform/win32/internal/unicode.h"
 #include "unicode/unicode.h"
 
 #include <vector>

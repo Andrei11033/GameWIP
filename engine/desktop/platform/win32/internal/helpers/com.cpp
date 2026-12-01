@@ -2,7 +2,7 @@
 /// @brief COM status mapping and apartment ownership for Desktop's Win32 backend.
 
 #include "desktop/internal/results.h"
-#include "desktop/platform/win32/internal/win32_com.h"
+#include "desktop/platform/win32/internal/com.h"
 
 namespace GameWIP::Desktop::Platform
 {

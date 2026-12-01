@@ -120,6 +120,8 @@ namespace GameWIP::Input::Internal
         [[nodiscard]] GameWIP::Status::Types::Result<void> applyValues(SystemState &state);
         [[nodiscard]] GameWIP::Status::Types::Status cleanupFailedDecoders(SystemState &state) noexcept;
 
+        friend GameWIP::Status::Types::Status processDecoders(SystemState &state, bool immediate) noexcept;
+
         struct Entry
         {
             std::string id{};

@@ -2,9 +2,9 @@
 /// @brief Win32 shell launch-command construction.
 
 #include "desktop/internal/results.h"
-#include "desktop/platform/win32/internal/win32_shell_launch.h"
+#include "desktop/platform/win32/internal/shell_launch.h"
 
-#include "desktop/platform/win32/internal/win32_unicode.h"
+#include "desktop/platform/win32/internal/unicode.h"
 
 #include <windows.h>
 

@@ -3,10 +3,10 @@
 
 #include "desktop/internal/results.h"
 #include "desktop/platform/shell.h"
-#include "desktop/platform/win32/internal/win32_pixel_helpers.h"
-#include "desktop/platform/win32/internal/win32_shell_helpers.h"
-#include "desktop/platform/win32/internal/win32_unicode.h"
-#include "desktop/platform/win32/internal/win32_window_backend.h"
+#include "desktop/platform/win32/internal/pixel_helpers.h"
+#include "desktop/platform/win32/internal/shell_helpers.h"
+#include "desktop/platform/win32/internal/unicode.h"
+#include "desktop/platform/win32/internal/window_backend.h"
 
 #include <algorithm>
 #include <array>

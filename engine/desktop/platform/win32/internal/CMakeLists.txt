@@ -1,22 +1,22 @@
 target_sources(
     Desktop
     PRIVATE
+        accessibility_backend.h
+        accessibility_helpers.h
+        accessibility_provider.h
+        accessibility_text_helpers.h
+        com.h
+        compat.h
+        data_transfer.h
+        dialog_helpers.h
+        display_config.h
+        drag_drop.h
+        pixel_helpers.h
+        shell_helpers.h
+        shell_launch.h
         test_hooks.h
-        win32_accessibility.h
-        win32_accessibility_helpers.h
-        win32_accessibility_provider.h
-        win32_accessibility_text_helpers.h
-        win32_com.h
-        win32_compat.h
-        win32_data_transfer.h
-        win32_display_config.h
-        win32_drag_drop.h
-        win32_dialog_helpers.h
-        win32_pixel_helpers.h
-        win32_shell_helpers.h
-        win32_shell_launch.h
-        win32_unicode.h
-        win32_window_backend.h
+        unicode.h
+        window_backend.h
 )
 
 add_subdirectory(helpers)

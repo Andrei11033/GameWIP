@@ -2,12 +2,12 @@
 /// @brief Shared text and owner helpers for Win32 dialogs.
 
 #include "desktop/internal/results.h"
-#include "desktop/platform/win32/internal/win32_dialog_helpers.h"
+#include "desktop/platform/win32/internal/dialog_helpers.h"
 
 #include "desktop/internal/desktop_test_hooks.h"
 #include "desktop/internal/window_state.h"
-#include "desktop/platform/win32/internal/win32_unicode.h"
-#include "desktop/platform/win32/internal/win32_window_backend.h"
+#include "desktop/platform/win32/internal/unicode.h"
+#include "desktop/platform/win32/internal/window_backend.h"
 
 #include <new>
 

@@ -1,7 +1,7 @@
 /// @file drag_drop.cpp
 /// @brief OLE effect conversion for Desktop's Win32 drag/drop backend.
 
-#include "desktop/platform/win32/internal/win32_drag_drop.h"
+#include "desktop/platform/win32/internal/drag_drop.h"
 
 #include <ole2.h>
 

@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "input/platform/win32/internal/win32_attachment_state.h"
+#include "input/platform/win32/internal/attachment_state.h"
 
 #include <cstddef>
 #include <string>

@@ -12,7 +12,7 @@
 #include "desktop/window.h"
 #include "input/input.h"
 #include "input/native/desktop_win32.h"
-#include "input/platform/win32/internal/win32_keyboard_mapping.h"
+#include "input/platform/win32/internal/keyboard_mapping.h"
 #include "test_support/test_support.h"
 
 #include <windows.h>
