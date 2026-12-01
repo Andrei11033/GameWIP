@@ -19,6 +19,14 @@ GameWIP::Input::Synthetic::Source::repeat
 GameWIP::Input::Synthetic::Source::setAbsoluteValue
 GameWIP::Input::Synthetic::Source::setValue
 GameWIP::Input::Synthetic::Source::Source
+GameWIP::Input::Decoder::start
+GameWIP::Input::Decoder::stop
+GameWIP::Input::DecoderWriter::DecoderWriter
+GameWIP::Input::DecoderWriter::addElement
+GameWIP::Input::DecoderWriter::groupSources
+GameWIP::Input::DecoderWriter::removeElement
+GameWIP::Input::DecoderWriter::report
+GameWIP::Input::System::addDecoder
 GameWIP::Input::System::~System
 GameWIP::Input::System::capture
 GameWIP::Input::System::close

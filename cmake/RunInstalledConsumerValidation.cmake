@@ -142,6 +142,7 @@ set(expected_gamewip_headers
     desktop/window.h
     desktop/desktop_export.h
     input/frame.h
+    input/decoder.h
     input/input.h
     input/input_export.h
     input/native/desktop_win32.h

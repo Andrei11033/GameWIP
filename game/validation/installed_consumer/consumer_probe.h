@@ -35,6 +35,7 @@
 [[nodiscard]] bool probeInstalledAccessibility();
 [[nodiscard]] bool probeInstalledDragDrop();
 #elif defined(GAMEWIP_CONSUMER_Input)
+#include "input/decoder.h"
 #include "input/input.h"
 #elif defined(GAMEWIP_CONSUMER_Logger)
 #include "logger/logger.h"

@@ -94,6 +94,7 @@ gamewip_add_public_header_check(DesktopShellRegistration desktop_shell_registrat
 # Input
 # ------------------------------------------------------------
 
+gamewip_add_public_header_check(InputDecoder input_decoder_header.cpp GameWIP::Input)
 gamewip_add_public_header_check(Input input_header.cpp GameWIP::Input)
 gamewip_add_public_header_check(InputTypes input_types_header.cpp GameWIP::Input)
 gamewip_add_public_header_check(InputStandard input_standard_header.cpp GameWIP::Input)
