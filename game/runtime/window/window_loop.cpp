@@ -97,9 +97,11 @@ namespace GameWIP::Game::Runtime
                 std::this_thread::sleep_until(nextPumpAt);
                 const std::chrono::duration<double, std::milli> waited = Clock::now() - waitStart;
                 GAMEWIP_PROFILE_PLOT("Runtime wait (ms)", waited.count());
+
                 ++summary.pumps;
                 summary.totalWaitMilliseconds += waited.count();
                 summary.maximumWaitMilliseconds = std::max(summary.maximumWaitMilliseconds, waited.count());
+
                 events = Desktop::Events::poll();
                 if(events.hasValue())
                 {
