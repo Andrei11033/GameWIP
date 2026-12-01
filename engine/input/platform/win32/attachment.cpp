@@ -1,5 +1,5 @@
 /// @file attachment.cpp
-/// @brief Implements the Win32 Input attachment lifecycle and provider polling.
+/// @brief Implements the Win32 Input attachment lifecycle and backend polling.
 
 #include "input/platform/win32/internal/win32_attachment_state.h"
 #include "input/platform/win32/internal/device_helpers.h"
@@ -345,7 +345,7 @@ namespace GameWIP::Input::Platform::Win32
         }
         catch(const std::bad_alloc &)
         {
-            // Release providers and registrations created by this attempt.
+            // Release backends and registrations created by this attempt.
             unregisterHidDeviceNotification(*impl_);
             unregisterRawInput(*impl_);
             shutdownGameInput(*impl_);
@@ -402,7 +402,7 @@ namespace GameWIP::Input::Platform::Win32
             }
         }
 
-        // Stop providers and release native registrations.
+        // Stop backends and release native registrations.
         unregisterHidDeviceNotification(*impl_);
         unregisterRawInput(*impl_);
         releaseXInput(*impl_);
@@ -458,7 +458,7 @@ namespace GameWIP::Input::Platform::Win32
     }
 
     /// ------------------------------------------------------------
-    /// Provider polling
+    /// Backend polling
     /// ------------------------------------------------------------
 
     GameWIP::Status::Types::Status Attachment::pollStatus() noexcept
@@ -643,7 +643,7 @@ namespace GameWIP::Input::Platform::Win32
             return;
         }
 
-        // Stop providers and release native registrations.
+        // Stop backends and release native registrations.
         unregisterHidDeviceNotification(*attachment);
         unregisterRawInput(*attachment);
         releaseXInput(*attachment);

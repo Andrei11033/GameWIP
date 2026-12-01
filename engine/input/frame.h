@@ -36,6 +36,7 @@ namespace GameWIP::Input::Types
     {
         DeviceId device{};                            ///< Device that produced the report.
         BackendKind backend = BackendKind::Synthetic; ///< Backend that produced the report.
+        std::string sourcePersistentKey{};            ///< Source-specific identity when available.
         Timestamp timestamp{};                        ///< Native and portable receipt time.
         std::vector<std::byte> bytes{};               ///< Raw report bytes in backend-defined format.
     };

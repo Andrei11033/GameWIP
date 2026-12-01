@@ -56,6 +56,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
         bool mouse = false;
         bool gamepad = false;
         bool pointer = false;
+        bool sensor = false;
         bool hasHidControls = false;
         bool hasHidSource = false;
 
@@ -77,6 +78,9 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
                 case Input::Types::StandardDomain::Pointer:
                     pointer = true;
                     break;
+                case Input::Types::StandardDomain::Sensor:
+                    sensor = true;
+                    break;
                 case Input::Types::StandardDomain::None:
                     break;
                 }
@@ -97,7 +101,8 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
         }
 
         const unsigned int recognizedKinds = static_cast<unsigned int>(keyboard) + static_cast<unsigned int>(mouse) +
-                                             static_cast<unsigned int>(gamepad) + static_cast<unsigned int>(pointer);
+                                             static_cast<unsigned int>(gamepad) + static_cast<unsigned int>(pointer) +
+                                             static_cast<unsigned int>(sensor);
         if(recognizedKinds > 1)
         {
             return "composite device";
@@ -121,6 +126,10 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
         if(pointer)
         {
             return "pointer";
+        }
+        if(sensor)
+        {
+            return "sensor";
         }
         return hasHidControls || hasHidSource ? "HID device" : "generic device";
     }

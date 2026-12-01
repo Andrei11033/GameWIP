@@ -17,7 +17,18 @@ namespace GameWIP::Game::RuntimeDiagnostics
     {
         bool ok = true;
 
-        // Capture final health before detaching or closing the session.
+        // Detach native sources before closing Input.
+        if(detach != nullptr)
+        {
+            const auto detachStatus = detach(context);
+            if(!detachStatus.ok())
+            {
+                GameWIP::Game::RuntimeDiagnostics::reportFailure(LogArea::Input, "Failed to detach input source", detachStatus.status());
+                ok = false;
+            }
+        }
+
+        // Capture final health after detaching native sources.
         const auto healthStatus = input.health();
         if(healthStatus.ok())
         {
@@ -30,14 +41,18 @@ namespace GameWIP::Game::RuntimeDiagnostics
                         .field("active_device_count", health.activeDeviceCount)
                         .field("dropped_events", health.totalDroppedEvents)
                         .field("invalid_reports", health.totalInvalidReports)
-                        .field("backend_failures", health.totalBackendFailures),
+                        .field("backend_failures", health.totalBackendFailures)
+                        .field("decoder_failures", health.totalDecoderFailures),
                     "Input session health");
             }
-            else if(health.totalInvalidReports != 0 || health.totalBackendFailures != 0)
+            else if(health.totalInvalidReports != 0 || health.totalBackendFailures != 0 || health.totalDecoderFailures != 0)
             {
                 Logger::warn(
                     LogArea::Input,
-                    Logger::record().field("invalid_reports", health.totalInvalidReports).field("backend_failures", health.totalBackendFailures),
+                    Logger::record()
+                        .field("invalid_reports", health.totalInvalidReports)
+                        .field("backend_failures", health.totalBackendFailures)
+                        .field("decoder_failures", health.totalDecoderFailures),
                     "Input session reported failures");
             }
         }
@@ -46,18 +61,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
             GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Input, "Failed to query input health", healthStatus.status());
         }
 
-        // Detach native sources before closing Input.
-        if(detach != nullptr)
-        {
-            const auto detachStatus = detach(context);
-            if(!detachStatus.ok())
-            {
-                GameWIP::Game::RuntimeDiagnostics::reportFailure(LogArea::Input, "Failed to detach input source", detachStatus.status());
-                ok = false;
-            }
-        }
-
-        // Close the portable session after all providers are detached.
+        // Close the portable session after all input sources are detached.
         const auto closeStatus = input.close();
         if(!closeStatus.ok())
         {

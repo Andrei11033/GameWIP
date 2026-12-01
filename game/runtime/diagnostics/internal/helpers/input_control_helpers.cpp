@@ -97,6 +97,8 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal
                 return element->kind == Types::ValueKind::Boolean ? "gamepad button" : "gamepad input";
             case Types::StandardDomain::Pointer:
                 return "pointer input";
+            case Types::StandardDomain::Sensor:
+                return "sensor input";
             case Types::StandardDomain::None:
                 break;
             }

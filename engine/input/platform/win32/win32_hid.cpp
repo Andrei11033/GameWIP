@@ -358,7 +358,8 @@ namespace GameWIP::Input::Platform::Win32
                 .nativeDevice = nativeDevice,
                 .id = deviceId,
                 .connected = true,
-                .sourceIndex = 0,
+                .sourceBackend = Types::BackendKind::Win32Hid,
+                .sourcePersistentKey = sourcePersistentKey,
             };
             Types::SourceInfo source{
                 .backend = Types::BackendKind::Win32Hid,
@@ -390,7 +391,6 @@ namespace GameWIP::Input::Platform::Win32
             }
             else
             {
-                binding.sourceIndex = logicalDescriptor->sources.size();
                 logicalDescriptor->sources.push_back(std::move(source));
                 logicalDescriptor->connected = true;
                 logicalDescriptor->descriptorRevision = ++state.deviceRevision;
@@ -657,7 +657,8 @@ namespace GameWIP::Input::Platform::Win32
                 .nativeDevice = nativeDevice,
                 .id = deviceId,
                 .connected = true,
-                .sourceIndex = 0,
+                .sourceBackend = Types::BackendKind::Win32Hid,
+                .sourcePersistentKey = sourcePersistentKey,
             };
             binding.hidOpaque = true;
             const std::string deviceName =
@@ -693,7 +694,6 @@ namespace GameWIP::Input::Platform::Win32
             }
             else
             {
-                binding.sourceIndex = logicalDescriptor->sources.size();
                 logicalDescriptor->sources.push_back(std::move(source));
                 logicalDescriptor->connected = true;
                 logicalDescriptor->descriptorRevision = ++state.deviceRevision;

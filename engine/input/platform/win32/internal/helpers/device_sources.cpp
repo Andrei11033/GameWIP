@@ -301,9 +301,13 @@ namespace GameWIP::Input::Platform::Win32
         std::optional<Types::HidControlId> hid)
     {
         std::string sourcePrefix;
-        if(binding.sourceIndex < device.sources.size() && !device.sources[binding.sourceIndex].persistentKey.empty())
+        const auto source = std::find_if(device.sources.begin(), device.sources.end(), [&binding](const Types::SourceInfo &candidate)
         {
-            sourcePrefix = device.sources[binding.sourceIndex].persistentKey + ":";
+            return candidate.backend == binding.sourceBackend && candidate.persistentKey == binding.sourcePersistentKey;
+        });
+        if(source != device.sources.end() && !source->persistentKey.empty())
+        {
+            sourcePrefix = source->persistentKey + ":";
             if(!key.starts_with(sourcePrefix))
             {
                 key.insert(0, sourcePrefix);
@@ -458,7 +462,8 @@ namespace GameWIP::Input::Platform::Win32
                 .nativeSlot = slot,
                 .id = logicalId,
                 .connected = connected,
-                .sourceIndex = 0,
+                .sourceBackend = source.backend,
+                .sourcePersistentKey = source.persistentKey,
             };
             if(newLogicalDevice)
             {
@@ -481,7 +486,6 @@ namespace GameWIP::Input::Platform::Win32
             }
             else
             {
-                binding.sourceIndex = descriptor->sources.size();
                 descriptor->sources.push_back(std::move(source));
                 const Types::SourceInfo &registeredSource = descriptor->sources.back();
                 if(static_cast<unsigned int>(registeredSource.identityConfidence) > static_cast<unsigned int>(descriptor->identityConfidence))

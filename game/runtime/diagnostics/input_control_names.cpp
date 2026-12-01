@@ -100,6 +100,12 @@ namespace
         StandardName{Standard::Gamepad::Capture, "Capture"},
         StandardName{Standard::Gamepad::Mute, "Mute"}};
 
+    constexpr std::array kSensorNames{
+        StandardName{Standard::Sensor::Acceleration, "Acceleration"},
+        StandardName{Standard::Sensor::AngularVelocity, "Angular Velocity"},
+        StandardName{Standard::Sensor::MagneticField, "Magnetic Field"},
+        StandardName{Standard::Sensor::Orientation, "Orientation"}};
+
 } // namespace
 
 namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
@@ -209,6 +215,16 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
         else if(id.domain == Domain::Pointer && id.code == Standard::Pointer::Position.code)
         {
             return "Position";
+        }
+        else if(id.domain == Domain::Sensor)
+        {
+            for(const StandardName &entry : kSensorNames)
+            {
+                if(entry.id == id)
+                {
+                    return std::string(entry.name);
+                }
+            }
         }
 
         return {};

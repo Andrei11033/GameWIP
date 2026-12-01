@@ -3,6 +3,7 @@
 #pragma once
 
 #include "input/system.h"
+#include "input/internal/decoder_state.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -58,11 +59,37 @@ namespace GameWIP::Input::Internal
         /// @brief Latest state for every element seen during this session.
         std::vector<Types::ElementState> states{};
 
+        // Retired identities retained for native backend bindings after grouping.
+        std::vector<std::pair<Types::DeviceId, Types::DeviceId>> deviceAliases{};
+        std::vector<std::pair<Types::ElementId, Types::ElementId>> elementAliases{};
+
+        // Source ownership retained when a control key is not source-scoped.
+        struct ElementSourceBinding
+        {
+            Types::ElementId element{};
+            Types::DeviceId device{};
+            std::size_t sourceIndex = 0;
+        };
+        std::vector<ElementSourceBinding> elementSourceBindings{};
+
+        struct DeviceIdentityAlias
+        {
+            std::string key{};
+            Types::DeviceId device{};
+        };
+        std::vector<DeviceIdentityAlias> deviceIdentityAliases{};
+
         // Pending frame data
         /// @brief Events accumulated since the previous successful capture.
         std::vector<Types::Event> pendingEvents{};
         /// @brief Raw reports accumulated since the previous successful capture.
         std::vector<Types::RawReport> pendingRawReports{};
+        /// @brief Last event sequence already processed by the decoder pipeline.
+        std::uint64_t decoderProcessedSequence = 0;
+        /// @brief First pending raw report not yet processed by decoders.
+        std::size_t decoderRawReportCursor = 0;
+        /// @brief Whether the caller requested raw reports in captured frames.
+        bool captureRawReportsRequested = false;
         /// @brief Text accumulated since the previous successful capture.
         std::string pendingTextUtf8{};
         /// @brief Number of events discarded since the previous successful capture.
@@ -71,6 +98,12 @@ namespace GameWIP::Input::Internal
         bool pendingDiscontinuity = false;
         /// @brief Health counters for the current open session.
         Types::Health health{};
+        /// @brief Pipeline failure waiting to be returned by capture.
+        GameWIP::Status::Types::Status pendingDecoderFailure{};
+
+        // Optional decoder pipeline
+        /// @brief Registered device decoders; absent when unused.
+        std::unique_ptr<DecoderManager> decoders{};
 
         /// @brief Appends an event or records a bounded-queue drop.
         /// @param event Event to append.
@@ -80,6 +113,12 @@ namespace GameWIP::Input::Internal
         /// @param id Runtime device ID to find.
         /// @return Device descriptor index, or `devices.size()` when absent.
         [[nodiscard]] std::size_t findDeviceIndex(Types::DeviceId id) const noexcept;
+
+        /// @brief Resolves a retired device identity to its current logical device.
+        [[nodiscard]] Types::DeviceId resolveDeviceId(Types::DeviceId id) const noexcept;
+
+        /// @brief Resolves a retired element identity to its current logical element.
+        [[nodiscard]] Types::ElementId resolveElementId(Types::ElementId id) const noexcept;
 
         /// @brief Finds an element descriptor by runtime ID.
         /// @param id Runtime element ID to find.

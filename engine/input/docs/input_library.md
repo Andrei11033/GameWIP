@@ -18,6 +18,7 @@ applications may preassign.
 
 - @subpage input_quick_start - Open a session, attach a platform source,
   capture frames, discover devices, and inspect controls.
+- @subpage input_decoders - Register optional device decoders.
 
 ## Generated API reference
 

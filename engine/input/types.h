@@ -366,7 +366,8 @@ namespace GameWIP::Input::Types
         Keyboard, ///< Keyboard or keypad control.
         Mouse,    ///< Pointing-device control.
         Gamepad,  ///< Conventional gamepad control.
-        Pointer   ///< Window-level pointer control.
+        Pointer,  ///< Window-level pointer control.
+        Sensor    ///< Generic physical or spatial sensor.
     };
 
     /// @brief Strongly typed identity for a well-known input control.
@@ -630,6 +631,7 @@ namespace GameWIP::Input::Types
         std::uint64_t totalDroppedEvents = 0;   ///< Events discarded after the bounded queue filled.
         std::uint64_t totalInvalidReports = 0;  ///< Reports rejected by a backend or producer.
         std::uint64_t totalBackendFailures = 0; ///< Backend failures observed by the system.
+        std::uint64_t totalDecoderFailures = 0; ///< Decoder startup or runtime failures.
         std::size_t activeDeviceCount = 0;      ///< Currently connected device count.
     };
 

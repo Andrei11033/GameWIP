@@ -204,6 +204,8 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
             return "gamepad";
         case Domain::Pointer:
             return "pointer";
+        case Domain::Sensor:
+            return "sensor";
         }
         return "unknown";
     }

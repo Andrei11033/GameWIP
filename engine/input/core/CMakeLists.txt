@@ -1,1 +1,21 @@
-target_sources(Input PRIVATE frame.cpp synthetic.cpp system.cpp value.cpp)
+target_sources(
+    Input
+    PRIVATE
+        backend_writer_devices.cpp
+        backend_writer_elements.cpp
+        backend_writer_groups.cpp
+        backend_writer_sources.cpp
+        backend_writer_values.cpp
+        decoder.cpp
+        decoder_apply.cpp
+        decoder_apply_elements.cpp
+        decoder_apply_groups.cpp
+        decoder_apply_values.cpp
+        decoder_batch.cpp
+        decoder_batch_descriptors.cpp
+        decoder_writer.cpp
+        frame.cpp
+        synthetic.cpp
+        system.cpp
+        value.cpp
+)

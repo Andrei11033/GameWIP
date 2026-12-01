@@ -4,10 +4,12 @@
 #include "input/platform/win32/internal/win32_attachment_state.h"
 #include "input/platform/win32/internal/device_helpers.h"
 #include "input/platform/win32/internal/win32_keyboard_mapping.h"
+#include "input/internal/backend_writer.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <new>
+#include <string>
 #include <utility>
 
 namespace GameWIP::Input::Platform::Win32
@@ -73,11 +75,6 @@ namespace GameWIP::Input::Platform::Win32
         attachment.rawKeyboardTransitionNext = 0;
     }
 
-    [[nodiscard]] static Types::Value zeroFor(const Types::ElementInfo &info) noexcept
-    {
-        return Internal::zeroValue(info.kind);
-    }
-
     void publish(
         SystemState &state,
         Types::ElementId id,
@@ -86,63 +83,7 @@ namespace GameWIP::Input::Platform::Win32
         Types::Timestamp timestamp,
         Types::EventCause cause) noexcept
     {
-        Types::ElementState *elementState = findState(state, id);
-        Types::ElementInfo *element = findElement(state, id);
-
-        if(elementState == nullptr || element == nullptr)
-        {
-            ++state.health.totalInvalidReports;
-            state.pendingDiscontinuity = true;
-            return;
-        }
-
-        if(Internal::valueKind(value) != element->kind)
-        {
-            ++state.health.totalInvalidReports;
-            state.pendingDiscontinuity = true;
-            return;
-        }
-
-        const bool previousKnown = elementState->validity == Types::ValueValidity::Valid;
-        const Types::Value previous = elementState->value;
-        Types::Value next = value;
-
-        if(relative)
-        {
-            next = previousKnown ? previous : zeroFor(*element);
-            if(!Internal::addRelative(next, value))
-            {
-                ++state.health.totalInvalidReports;
-                state.pendingDiscontinuity = true;
-                elementState->validity = Types::ValueValidity::Stale;
-                return;
-            }
-        }
-
-        if(previousKnown && !relative && previous == next)
-        {
-            ++elementState->repeatCount;
-            elementState->lastObservation = timestamp.receivedAt == Types::Clock::time_point{} ? now() : timestamp;
-            return;
-        }
-
-        if(const bool *nextBool = std::get_if<bool>(&next); nextBool != nullptr)
-        {
-            const bool *previousBool = previousKnown ? std::get_if<bool>(&previous) : nullptr;
-            if(*nextBool && (previousBool == nullptr || !*previousBool))
-            {
-                ++elementState->becameTrueCount;
-            }
-            else if(previousBool != nullptr && *previousBool && !*nextBool)
-            {
-                ++elementState->becameFalseCount;
-            }
-        }
-
-        elementState->value = next;
-        elementState->validity = Types::ValueValidity::Valid;
-        elementState->lastObservation = timestamp.receivedAt == Types::Clock::time_point{} ? now() : timestamp;
-        appendElementEvent(state, id, relative ? value : next, previous, previousKnown, cause);
+        (void)Internal::BackendWriter{state}.report(id, value, relative, timestamp, cause, false);
     }
 
     /// ------------------------------------------------------------
@@ -363,6 +304,7 @@ namespace GameWIP::Input::Platform::Win32
         const Types::Configuration &configuration,
         Types::DeviceId device,
         Types::BackendKind backend,
+        std::string_view sourcePersistentKey,
         std::span<const std::byte> bytes) noexcept
     {
         if(!configuration.captureRawReports)
@@ -382,6 +324,7 @@ namespace GameWIP::Input::Platform::Win32
             Types::RawReport report{
                 .device = device,
                 .backend = backend,
+                .sourcePersistentKey = std::string{sourcePersistentKey},
                 .timestamp = now(),
             };
             report.bytes.assign(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(count));

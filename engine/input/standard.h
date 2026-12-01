@@ -194,5 +194,14 @@ namespace GameWIP::Input::Standard
         inline constexpr Types::StandardId Position{Types::StandardDomain::Pointer, 0x01}; ///< Client-relative pointer position in pixels.
     } // namespace Pointer
 
+    /// @brief GameWIP standard vocabulary for generic sensor controls.
+    namespace Sensor
+    {
+        inline constexpr Types::StandardId Acceleration{Types::StandardDomain::Sensor, 0x01}; ///< Linear acceleration in metres per second squared.
+        inline constexpr Types::StandardId AngularVelocity{Types::StandardDomain::Sensor, 0x02}; ///< Angular velocity in radians per second.
+        inline constexpr Types::StandardId MagneticField{Types::StandardDomain::Sensor, 0x03}; ///< Magnetic field strength in tesla.
+        inline constexpr Types::StandardId Orientation{Types::StandardDomain::Sensor, 0x04}; ///< Orientation as a quaternion.
+    } // namespace Sensor
+
     // NOLINTEND(readability-identifier-naming)
 } // namespace GameWIP::Input::Standard

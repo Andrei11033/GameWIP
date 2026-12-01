@@ -94,7 +94,8 @@ namespace GameWIP::Input::Internal::Win32
             // Published Input binding
             Types::DeviceId id{};
             bool connected = false;
-            std::size_t sourceIndex = 0;
+            Types::BackendKind sourceBackend = Types::BackendKind::Synthetic;
+            std::string sourcePersistentKey{};
             std::vector<ElementBinding> elements{};
 
             // HID descriptor elements
@@ -249,6 +250,7 @@ namespace GameWIP::Input::Platform::Win32
         const Types::Configuration &configuration,
         Types::DeviceId device,
         Types::BackendKind backend,
+        std::string_view sourcePersistentKey,
         std::span<const std::byte> bytes) noexcept;
 
     /// ------------------------------------------------------------

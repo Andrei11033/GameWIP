@@ -48,10 +48,10 @@ By default, Windows tries each available input backend. Set
 `Configuration::enabledBackends` before `System::open()` to select
 `Win32RawInput`, `Win32Hid`, `XInput`, `GameInput`, `DirectInput`, or
 `Win32WindowMessage`; an empty list disables them all. `Attachment::backends()`
-reports which providers started, were disabled, or were unavailable. A disabled
-provider is not initialized or polled.
+reports which backends started, were disabled, or were unavailable. A disabled
+backend is not initialized or polled.
 
-The window-message provider supplies a keyboard fallback without physical-device
+The window-message backend supplies a keyboard fallback without physical-device
 identity. Raw Input preserves physical-device identity for keyboard and mouse
 reports.
 

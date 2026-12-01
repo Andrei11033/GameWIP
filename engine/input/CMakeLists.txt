@@ -28,6 +28,7 @@ gamewip_generate_export_header(
 
 # Keep installation and generated API documentation on the same header inventory.
 set(INPUT_PUBLIC_HEADERS
+    "${CMAKE_CURRENT_SOURCE_DIR}/decoder.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/frame.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/input.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/query.h"

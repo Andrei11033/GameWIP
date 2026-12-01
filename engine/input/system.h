@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string_view>
 
 namespace GameWIP::Input::Types
 {
@@ -37,6 +38,9 @@ namespace GameWIP::Input::Types
 
 namespace GameWIP::Input
 {
+    class Decoder;
+    struct DecoderOptions;
+
     namespace Internal
     {
         struct SystemState;
@@ -82,6 +86,24 @@ namespace GameWIP::Input
         /// @param configuration Open-time behavior and bounded queue capacities.
         /// @return Operation status.
         [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> open(const Types::Configuration &configuration = {}) noexcept;
+
+        /// @brief Registers an optional device decoder before opening the system.
+        /// @param id Stable decoder identifier used to namespace its controls.
+        /// @param decoder Decoder implementation.
+        /// @return Operation status.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> addDecoder(
+            std::string_view id,
+            std::unique_ptr<Decoder> decoder) noexcept;
+
+        /// @brief Registers a decoder with per-session options.
+        /// @param id Stable decoder identifier used to namespace its controls.
+        /// @param decoder Decoder implementation.
+        /// @param options Raw-report access and proposal limits.
+        /// @return Operation status.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> addDecoder(
+            std::string_view id,
+            std::unique_ptr<Decoder> decoder,
+            const DecoderOptions &options) noexcept;
 
         /// @brief Closes the current capture session.
         /// @return Operation status.

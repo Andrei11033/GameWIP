@@ -118,7 +118,13 @@ namespace GameWIP::Input::Platform::Win32
                     // Capture the raw report and decode the usage.
                     if(keyboard != nullptr)
                     {
-                        appendRawReport(state, state.configuration, keyboard->id, Types::BackendKind::Win32RawInput, rawBytes);
+                        appendRawReport(
+                            state,
+                            state.configuration,
+                            keyboard->id,
+                            Types::BackendKind::Win32RawInput,
+                            keyboard->sourcePersistentKey,
+                            rawBytes);
                     }
                     const std::uint32_t usage = rawKeyboardUsage(raw.data.keyboard);
                     if(keyboard == nullptr || usage == 0)
@@ -153,10 +159,18 @@ namespace GameWIP::Input::Platform::Win32
 
                             // Build a source-specific persistent key.
                             std::string persistentKey;
-                            std::string_view sourcePersistentKey = descriptor.persistentKey;
-                            if(keyboard->sourceIndex < descriptor.sources.size() && !descriptor.sources[keyboard->sourceIndex].persistentKey.empty())
+                            std::string_view sourcePersistentKey{};
+                            const auto source = std::find_if(
+                                descriptor.sources.begin(),
+                                descriptor.sources.end(),
+                                [keyboard](const Types::SourceInfo &candidate)
+                                {
+                                    return candidate.backend == keyboard->sourceBackend &&
+                                           candidate.persistentKey == keyboard->sourcePersistentKey;
+                                });
+                            if(source != descriptor.sources.end())
                             {
-                                sourcePersistentKey = descriptor.sources[keyboard->sourceIndex].persistentKey;
+                                sourcePersistentKey = source->persistentKey;
                             }
 
                             if(!sourcePersistentKey.empty())
@@ -290,7 +304,13 @@ namespace GameWIP::Input::Platform::Win32
                     }
 
                     // Preserve the native report.
-                    appendRawReport(state, state.configuration, mouse->id, Types::BackendKind::Win32RawInput, rawBytes);
+                    appendRawReport(
+                        state,
+                        state.configuration,
+                        mouse->id,
+                        Types::BackendKind::Win32RawInput,
+                        mouse->sourcePersistentKey,
+                        rawBytes);
                     outHandled = true;
                     return GameWIP::Status::Types::Status{};
                 }

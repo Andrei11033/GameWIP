@@ -131,7 +131,7 @@ namespace GameWIP::Input::Platform::Win32
 
     void publishHidReport(SystemState &state, DeviceBinding &device, std::span<const std::byte> report) noexcept
     {
-        appendRawReport(state, state.configuration, device.id, Types::BackendKind::Win32Hid, report);
+        appendRawReport(state, state.configuration, device.id, Types::BackendKind::Win32Hid, device.sourcePersistentKey, report);
 
         if(report.empty())
         {

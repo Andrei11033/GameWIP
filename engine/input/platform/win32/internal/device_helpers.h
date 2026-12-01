@@ -47,13 +47,6 @@ namespace GameWIP::Input::Platform::Win32
     /// Device state and registration
     /// ------------------------------------------------------------
 
-    void appendElementEvent(
-        SystemState &state,
-        Types::ElementId id,
-        Types::Value value,
-        Types::Value previous,
-        bool previousKnown,
-        Types::EventCause cause = Types::EventCause::Reported) noexcept;
     void invalidateDevice(SystemState &state, AttachmentState &attachment, DeviceBinding &device, Types::EventCause cause) noexcept;
     void reconnectDevice(SystemState &state, DeviceBinding &device) noexcept;
     Types::ElementId addElement(

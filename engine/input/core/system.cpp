@@ -4,7 +4,9 @@
 #include "input/internal/system_state.h"
 #include "input/internal/results.h"
 #include "input/internal/value.h"
+#include "input/decoder.h"
 
+#include <algorithm>
 #include <atomic>
 #include <new>
 #include <utility>
@@ -78,6 +80,8 @@ namespace GameWIP::Input
 
     std::size_t Internal::SystemState::findDeviceIndex(Types::DeviceId id) const noexcept
     {
+        id = resolveDeviceId(id);
+
         for(std::size_t index = 0; index < devices.size(); ++index)
         {
             if(devices[index].id == id)
@@ -89,8 +93,46 @@ namespace GameWIP::Input
         return devices.size();
     }
 
+    Types::DeviceId Internal::SystemState::resolveDeviceId(Types::DeviceId id) const noexcept
+    {
+        for(std::size_t pass = 0; pass < deviceAliases.size(); ++pass)
+        {
+            const auto alias = std::find_if(deviceAliases.begin(), deviceAliases.end(), [id](const auto &entry)
+            {
+                return entry.first == id;
+            });
+            if(alias == deviceAliases.end() || alias->second == id)
+            {
+                break;
+            }
+            id = alias->second;
+        }
+
+        return id;
+    }
+
+    Types::ElementId Internal::SystemState::resolveElementId(Types::ElementId id) const noexcept
+    {
+        for(std::size_t pass = 0; pass < elementAliases.size(); ++pass)
+        {
+            const auto alias = std::find_if(elementAliases.begin(), elementAliases.end(), [id](const auto &entry)
+            {
+                return entry.first == id;
+            });
+            if(alias == elementAliases.end() || alias->second == id)
+            {
+                break;
+            }
+            id = alias->second;
+        }
+
+        return id;
+    }
+
     std::pair<std::size_t, std::size_t> Internal::SystemState::findElementIndex(Types::ElementId id) const noexcept
     {
+        id = resolveElementId(id);
+        id.device = resolveDeviceId(id.device);
         const std::size_t deviceIndex = findDeviceIndex(id.device);
         if(deviceIndex == devices.size())
         {
@@ -111,6 +153,9 @@ namespace GameWIP::Input
 
     std::size_t Internal::SystemState::findStateIndex(Types::ElementId id) const noexcept
     {
+        id = resolveElementId(id);
+        id.device = resolveDeviceId(id.device);
+
         if(!id.isValid() || id.device.instance != instance || id.slot == 0)
         {
             return states.size();
@@ -163,8 +208,11 @@ namespace GameWIP::Input
         }
 
         // Validate queue capacities before allocating session state.
+        impl_->captureRawReportsRequested = configuration.captureRawReports;
+        const bool captureRawReports = impl_->captureRawReportsRequested ||
+                                       (impl_->decoders != nullptr && impl_->decoders->requestsRawReports());
         if(configuration.eventCapacity == 0 || configuration.maximumPendingTextBytes == 0 ||
-           (configuration.captureRawReports && (configuration.rawReportCapacity == 0 || configuration.maximumRawReportBytes == 0)))
+           (captureRawReports && (configuration.rawReportCapacity == 0 || configuration.maximumRawReportBytes == 0)))
         {
             return Internal::result(status(StatusCode::InvalidArgument));
         }
@@ -174,6 +222,7 @@ namespace GameWIP::Input
             // Establish configuration, ownership, and instance identity.
             impl_->sessionLifetime = std::make_shared<std::byte>();
             impl_->configuration = configuration;
+            impl_->configuration.captureRawReports = false;
             impl_->ownerThread = std::this_thread::get_id();
             impl_->instance = nextSystemInstance.fetch_add(1, std::memory_order_relaxed);
 
@@ -193,17 +242,19 @@ namespace GameWIP::Input
             impl_->nativeContext = nullptr;
             impl_->devices.clear();
             impl_->states.clear();
+            impl_->deviceAliases.clear();
+            impl_->elementAliases.clear();
+            impl_->elementSourceBindings.clear();
+            impl_->deviceIdentityAliases.clear();
             impl_->pendingEvents.clear();
             impl_->pendingRawReports.clear();
+            impl_->decoderProcessedSequence = 0;
+            impl_->decoderRawReportCursor = 0;
             impl_->pendingTextUtf8.clear();
+            impl_->pendingDecoderFailure = {};
 
             // Reserve configured queue capacities before opening the session.
             impl_->pendingEvents.reserve(configuration.eventCapacity);
-
-            if(configuration.captureRawReports)
-            {
-                impl_->pendingRawReports.reserve(configuration.rawReportCapacity);
-            }
 
             if(configuration.enableText)
             {
@@ -214,12 +265,94 @@ namespace GameWIP::Input
             impl_->pendingDroppedEvents = 0;
             impl_->pendingDiscontinuity = false;
             impl_->health = {};
+
+            // Start registered decoders after session storage is ready.
+            if(impl_->decoders != nullptr)
+            {
+                const auto decoderResult = impl_->decoders->start();
+                impl_->health.totalDecoderFailures = impl_->decoders->failureCount();
+                if(!decoderResult.ok())
+                {
+                    impl_->sessionLifetime.reset();
+                    return Internal::result(decoderResult.status());
+                }
+            }
+
+            // Reserve raw report storage only for enabled consumers.
+            const bool captureDecoderReports = impl_->captureRawReportsRequested ||
+                                                 (impl_->decoders != nullptr && impl_->decoders->wantsRawReports());
+            impl_->configuration.captureRawReports = captureDecoderReports;
+            if(captureDecoderReports)
+            {
+                try
+                {
+                    impl_->pendingRawReports.reserve(configuration.rawReportCapacity);
+                }
+                catch(const std::bad_alloc &)
+                {
+                    if(impl_->decoders != nullptr)
+                    {
+                        impl_->decoders->stop();
+                    }
+                    impl_->sessionLifetime.reset();
+                    return Internal::result(status(StatusCode::OutOfMemory));
+                }
+            }
+
             impl_->open = true;
             return GameWIP::Status::Types::Result<void>::success();
         }
         catch(const std::bad_alloc &)
         {
             impl_->open = false;
+            return Internal::result(status(StatusCode::OutOfMemory));
+        }
+    }
+
+    GameWIP::Status::Types::Result<void> System::addDecoder(std::string_view id, std::unique_ptr<Decoder> decoder) noexcept
+    {
+        return addDecoder(id, std::move(decoder), DecoderOptions{});
+    }
+
+    GameWIP::Status::Types::Result<void> System::addDecoder(
+        std::string_view id,
+        std::unique_ptr<Decoder> decoder,
+        const DecoderOptions &options) noexcept
+    {
+        if(impl_ == nullptr)
+        {
+            return Internal::result(status(StatusCode::OutOfMemory));
+        }
+
+        if(impl_->open)
+        {
+            return Internal::result(status(StatusCode::AlreadyOpen));
+        }
+
+        try
+        {
+            if(impl_->decoders != nullptr)
+            {
+                return impl_->decoders->add(id, std::move(decoder), options);
+            }
+
+            std::unique_ptr<Internal::DecoderManager> manager{new(std::nothrow) Internal::DecoderManager{}};
+            if(manager == nullptr)
+            {
+                return Internal::result(status(StatusCode::OutOfMemory));
+            }
+
+            const auto addResult = manager->add(id, std::move(decoder), options);
+            if(!addResult.ok())
+            {
+                return Internal::result(addResult.status());
+            }
+
+            impl_->decoders = std::move(manager);
+            return GameWIP::Status::Types::Result<void>::success();
+        }
+        catch(const std::bad_alloc &)
+        {
             return Internal::result(status(StatusCode::OutOfMemory));
         }
     }
@@ -247,6 +380,11 @@ namespace GameWIP::Input
             impl_->nativeClose(*impl_, impl_->nativeContext);
         }
 
+        if(impl_->decoders != nullptr)
+        {
+            impl_->decoders->stop();
+        }
+
         impl_->nativeBeforeCapture = nullptr;
         impl_->nativeClose = nullptr;
         impl_->nativeContext = nullptr;
@@ -254,9 +392,17 @@ namespace GameWIP::Input
         impl_->open = false;
         impl_->devices.clear();
         impl_->states.clear();
+        impl_->deviceAliases.clear();
+        impl_->elementAliases.clear();
+        impl_->elementSourceBindings.clear();
+        impl_->deviceIdentityAliases.clear();
         impl_->pendingEvents.clear();
         impl_->pendingRawReports.clear();
+        impl_->decoderProcessedSequence = 0;
+        impl_->decoderRawReportCursor = 0;
         impl_->pendingTextUtf8.clear();
+        impl_->pendingDecoderFailure = {};
+        impl_->captureRawReportsRequested = false;
         impl_->health.activeDeviceCount = 0;
         return GameWIP::Status::Types::Result<void>::success();
     }
@@ -284,21 +430,44 @@ namespace GameWIP::Input
             return Internal::failedResult<Types::CaptureInfo>(ownerStatus);
         }
 
+        if(!impl_->pendingDecoderFailure.ok())
+        {
+            const OperationStatus decoderStatus = impl_->pendingDecoderFailure;
+            impl_->pendingDecoderFailure = {};
+            return Internal::failedResult<Types::CaptureInfo>(decoderStatus);
+        }
+
         // Collect native input before publishing this frame.
         if(impl_->nativeBeforeCapture != nullptr)
         {
             impl_->nativeBeforeCapture(*impl_, impl_->nativeContext);
         }
 
+        if(!impl_->pendingDecoderFailure.ok())
+        {
+            const OperationStatus decoderStatus = impl_->pendingDecoderFailure;
+            impl_->pendingDecoderFailure = {};
+            return Internal::failedResult<Types::CaptureInfo>(decoderStatus);
+        }
+
         try
         {
+            // Let opted-in decoders inspect and propose changes before frame publication.
+            if(impl_->decoders != nullptr)
+            {
+                const OperationStatus decoderStatus = Internal::processDecoders(*impl_);
+                if(!decoderStatus.ok())
+                {
+                    return Internal::failedResult<Types::CaptureInfo>(decoderStatus);
+                }
+            }
+
             // Reserve frame and queue storage before moving interval data.
             impl_->pendingEvents.reserve(impl_->configuration.eventCapacity);
             destination.events_.reserve(impl_->configuration.eventCapacity);
 
-            if(impl_->configuration.captureRawReports)
+            if(impl_->captureRawReportsRequested)
             {
-                impl_->pendingRawReports.reserve(impl_->configuration.rawReportCapacity);
                 destination.rawReports_.reserve(impl_->configuration.rawReportCapacity);
             }
 
@@ -322,12 +491,23 @@ namespace GameWIP::Input
 
             // Transfer this interval's events and reports.
             destination.events_.swap(impl_->pendingEvents);
-            destination.rawReports_.swap(impl_->pendingRawReports);
+            if(impl_->captureRawReportsRequested)
+            {
+                destination.rawReports_.swap(impl_->pendingRawReports);
+            }
+            else
+            {
+                destination.rawReports_.clear();
+                impl_->pendingRawReports.clear();
+            }
             destination.textUtf8_.swap(impl_->pendingTextUtf8);
 
             impl_->pendingEvents.clear();
             impl_->pendingRawReports.clear();
+            impl_->decoderProcessedSequence = 0;
+            impl_->decoderRawReportCursor = 0;
             impl_->pendingTextUtf8.clear();
+            impl_->pendingDecoderFailure = {};
 
             // Reset transition counters and relative values for the next frame.
             for(Types::ElementState &state : impl_->states)
@@ -398,7 +578,7 @@ namespace GameWIP::Input
         }
 
         const std::size_t index = impl_->findDeviceIndex(id);
-        if(index == impl_->devices.size())
+        if(index == impl_->devices.size() || impl_->devices[index].id != id)
         {
             return Internal::failedResult<const Types::DeviceInfo *>(status(StatusCode::NotFound));
         }
@@ -425,7 +605,7 @@ namespace GameWIP::Input
         }
 
         const Types::ElementInfo *info = impl_->findElement(id);
-        if(info == nullptr)
+        if(info == nullptr || info->id != id)
         {
             return Internal::failedResult<const Types::ElementInfo *>(status(StatusCode::NotFound));
         }

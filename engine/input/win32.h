@@ -19,7 +19,7 @@ namespace GameWIP::Input::Platform::Win32
     /// @details Available on Windows; the caller owns the window
     /// and forwards its messages; the attachment does not create or subclass the
     /// window or start a worker thread. It enables available Raw Input, HID,
-    /// XInput, GameInput, DirectInput, and window-message providers by default.
+    /// XInput, GameInput, DirectInput, and window-message backends by default.
     /// Confidently identified sources are grouped while controls remain individually
     /// addressable; raw reports can be retained for opaque HID devices.
     class Attachment final
@@ -85,12 +85,12 @@ namespace GameWIP::Input::Platform::Win32
             std::int64_t lParam) noexcept;
 
         // ------------------------------------------------------------
-        // Provider polling
+        // Backend polling
         // ------------------------------------------------------------
 
-        /// @brief Polls initialized native providers and publishes observations.
-        /// @details System::capture polls providers before publishing its frame.
-        /// Provider failures do not prevent remaining providers from polling; the first failure is returned.
+        /// @brief Polls initialized native backends and publishes observations.
+        /// @details System::capture polls backends before publishing its frame.
+        /// Backend failures do not prevent remaining backends from polling; the first failure is returned.
         /// @return Operation status.
         [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> poll() noexcept;
 
