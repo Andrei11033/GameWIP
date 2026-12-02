@@ -33,10 +33,7 @@ namespace GameWIP::Input
             return OperationResult::failure(Status(code));
         }
 
-        [[nodiscard]] bool locateSource(
-            Internal::SystemState &state,
-            Internal::DecoderSourceRecord &record,
-            SourceLocation &location) noexcept
+        [[nodiscard]] bool locateSource(Internal::SystemState &state, Internal::DecoderSourceRecord &record, SourceLocation &location) noexcept
         {
             std::size_t matches = 0;
             bool hasPreferred = false;
@@ -47,13 +44,12 @@ namespace GameWIP::Input
                 for(std::size_t sourceIndex = 0; sourceIndex < device.sources.size(); ++sourceIndex)
                 {
                     const Types::SourceInfo &source = device.sources[sourceIndex];
-                    const bool matchesSource = !record.persistentKey.empty()
-                                                   ? source.backend == record.descriptor.backend && source.persistentKey == record.persistentKey
-                                                   : state.resolveDeviceId(record.device) == device.id && source.persistentKey.empty() &&
-                                                         source.backend == record.descriptor.backend &&
-                                                         source.backendName == record.descriptor.backendName &&
-                                                         source.vendorId == record.descriptor.vendorId &&
-                                                         source.productId == record.descriptor.productId;
+                    const bool matchesSource =
+                        !record.persistentKey.empty()
+                            ? source.backend == record.descriptor.backend && source.persistentKey == record.persistentKey
+                            : state.resolveDeviceId(record.device) == device.id && source.persistentKey.empty() &&
+                                  source.backend == record.descriptor.backend && source.backendName == record.descriptor.backendName &&
+                                  source.vendorId == record.descriptor.vendorId && source.productId == record.descriptor.productId;
                     if(!matchesSource)
                     {
                         continue;
@@ -106,10 +102,13 @@ namespace GameWIP::Input
                 std::size_t mergedSourceCount = 0;
                 for(const BackendSourceRef source : proposal.sources)
                 {
-                    auto record = std::find_if(sources_.begin(), sources_.end(), [source](const auto &candidate)
-                    {
-                        return candidate.id == source && candidate.reported;
-                    });
+                    auto record = std::find_if(
+                        sources_.begin(),
+                        sources_.end(),
+                        [source](const auto &candidate)
+                        {
+                            return candidate.id == source && candidate.reported;
+                        });
                     if(record == sources_.end())
                     {
                         return failure(StatusCode::NotFound);

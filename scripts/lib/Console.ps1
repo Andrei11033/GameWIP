@@ -269,7 +269,7 @@ function Read-GameWipActionChoice
             return $choice
         }
 
-        $value = [string]$choice.Value
+        $value = ([string]$choice.Value).Trim()
 
         $selectedKey = $AllowedKeys | Where-Object { [string]$_ -ieq $value } | Select-Object -First 1
 

@@ -17,6 +17,7 @@ namespace GameWIP::Input::Internal
 
     struct DecoderProposal
     {
+        // Proposal identity
         enum class Kind : std::uint8_t
         {
             GroupSources,
@@ -29,24 +30,33 @@ namespace GameWIP::Input::Internal
         std::string key{};
         std::string name{};
         std::string persistentKey{};
+
+        // Referenced backend objects
         std::vector<BackendSourceRef> sources{};
         BackendSourceRef source{};
+
+        // Decoded control description
         Types::IdentityConfidence confidence = Types::IdentityConfidence::None;
         Types::ControlIdentity identity{};
         Types::ValueKind valueKind = Types::ValueKind::None;
         Types::ReportingMode reporting = Types::ReportingMode::Absolute;
         Types::ValueProvenance provenance = Types::ValueProvenance::NativeDecoded;
         std::vector<Types::ComponentInfo> components{};
+
+        // Reported value
         Types::Value value{};
         Types::Timestamp timestamp{};
     };
 
     struct DecoderWriterState
     {
+        // Active callback
         std::string_view decoderId{};
         std::vector<DecoderProposal> *proposals = nullptr;
         std::size_t maximumProposals = 0;
         bool immediate = false;
+
+        // Callback failure
         GameWIP::Status::Types::Status failure{};
     };
 
@@ -58,28 +68,38 @@ namespace GameWIP::Input::Internal
 
     struct DecoderSourceRecord
     {
+        // Backend and merged-device identity
         std::string key{};
         BackendSourceRef id{};
         Types::DeviceId device{};
         std::size_t sourceIndex = 0;
+
+        // Latest descriptor snapshot
         SourceDescriptorView descriptor{};
         std::string backendName{};
         std::string name{};
         std::string manufacturer{};
         std::string persistentKey{};
+
+        // Batch state
         bool seen = false;
         bool reported = false;
     };
 
     struct DecoderElementRecord
     {
+        // Backend and decoded-control identity
         std::string key{};
         BackendElementRef id{};
         Types::ElementId element{};
+
+        // Latest descriptor snapshot
         ElementDescriptorView descriptor{};
         std::string name{};
         std::string persistentKey{};
         std::vector<Types::ComponentInfo> components{};
+
+        // Batch state
         bool seen = false;
         bool reported = false;
     };
@@ -124,16 +144,20 @@ namespace GameWIP::Input::Internal
 
         struct Entry
         {
+            // Decoder instance and lifecycle
             std::string id{};
             std::unique_ptr<Decoder> decoder{};
             DecoderOptions options{};
             bool enabled = true;
             bool started = false;
             bool cleanupPending = false;
+
+            // Current callback output and published controls
             std::vector<DecoderProposal> proposals{};
             std::vector<DecodedElementRecord> elements{};
         };
 
+        // Active decoder instances and batch state
         std::vector<Entry> entries_{};
         std::vector<DecoderProposalBatch> proposalBatches_{};
         std::vector<DecoderSourceRecord> sources_{};

@@ -301,10 +301,13 @@ namespace GameWIP::Input::Platform::Win32
         std::optional<Types::HidControlId> hid)
     {
         std::string sourcePrefix;
-        const auto source = std::find_if(device.sources.begin(), device.sources.end(), [&binding](const Types::SourceInfo &candidate)
-        {
-            return candidate.backend == binding.sourceBackend && candidate.persistentKey == binding.sourcePersistentKey;
-        });
+        const auto source = std::find_if(
+            device.sources.begin(),
+            device.sources.end(),
+            [&binding](const Types::SourceInfo &candidate)
+            {
+                return candidate.backend == binding.sourceBackend && candidate.persistentKey == binding.sourcePersistentKey;
+            });
         if(source != device.sources.end() && !source->persistentKey.empty())
         {
             sourcePrefix = source->persistentKey + ":";

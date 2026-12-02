@@ -2,7 +2,7 @@
 
 Include `input/decoder.h` to add optional device-specific decoding. Input does
 not enable decoders by default or interpret vendor-specific reports itself.
-Without a registered decoder, the normal capture path is unchanged.
+Without an added decoder, the normal capture path is unchanged.
 
 Register a decoder before opening the system:
 
@@ -12,8 +12,11 @@ Register a decoder before opening the system:
 
 #include <memory>
 
+// Provided by the optional decoder module.
+std::unique_ptr<GameWIP::Input::Decoder> createDualSenseDecoder();
+
 GameWIP::Input::System input;
-const auto added = input.addDecoder("dualsense", std::make_unique<DualSenseDecoder>(), {.rawReports = true});
+const auto added = input.addDecoder("dualsense", createDualSenseDecoder(), {.rawReports = true});
 if(!added.ok())
 {
     return;
@@ -25,9 +28,10 @@ if(!input.open().ok())
 }
 ```
 
-`System` owns the decoder and calls it on the owner thread. Its identifier
-namespaces the decoder's local control keys. `input/decoder.h` is optional and
-is not included by `input/input.h`.
+`System` owns each decoder and calls it on the owner thread. It copies the
+identifier and rejects duplicates. An extension can wrap `addDecoder` with its
+own identifier and options.
+`input/decoder.h` is optional and is not included by `input/input.h`.
 
 ## Decoder batches
 

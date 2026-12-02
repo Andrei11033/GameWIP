@@ -4,10 +4,7 @@
 
 namespace GameWIP::Input::Internal::Helpers
 {
-    std::string sourceKey(
-        const Types::DeviceInfo &device,
-        const Types::SourceInfo &source,
-        std::size_t sourceIndex)
+    std::string sourceKey(const Types::DeviceInfo &device, const Types::SourceInfo &source, std::size_t sourceIndex)
     {
         std::string key = std::to_string(static_cast<unsigned int>(source.backend));
         key.push_back(':');

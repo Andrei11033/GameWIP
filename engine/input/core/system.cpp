@@ -97,10 +97,13 @@ namespace GameWIP::Input
     {
         for(std::size_t pass = 0; pass < deviceAliases.size(); ++pass)
         {
-            const auto alias = std::find_if(deviceAliases.begin(), deviceAliases.end(), [id](const auto &entry)
-            {
-                return entry.first == id;
-            });
+            const auto alias = std::find_if(
+                deviceAliases.begin(),
+                deviceAliases.end(),
+                [id](const auto &entry)
+                {
+                    return entry.first == id;
+                });
             if(alias == deviceAliases.end() || alias->second == id)
             {
                 break;
@@ -115,10 +118,13 @@ namespace GameWIP::Input
     {
         for(std::size_t pass = 0; pass < elementAliases.size(); ++pass)
         {
-            const auto alias = std::find_if(elementAliases.begin(), elementAliases.end(), [id](const auto &entry)
-            {
-                return entry.first == id;
-            });
+            const auto alias = std::find_if(
+                elementAliases.begin(),
+                elementAliases.end(),
+                [id](const auto &entry)
+                {
+                    return entry.first == id;
+                });
             if(alias == elementAliases.end() || alias->second == id)
             {
                 break;
@@ -209,8 +215,7 @@ namespace GameWIP::Input
 
         // Validate queue capacities before allocating session state.
         impl_->captureRawReportsRequested = configuration.captureRawReports;
-        const bool captureRawReports = impl_->captureRawReportsRequested ||
-                                       (impl_->decoders != nullptr && impl_->decoders->requestsRawReports());
+        const bool captureRawReports = impl_->captureRawReportsRequested || (impl_->decoders != nullptr && impl_->decoders->requestsRawReports());
         if(configuration.eventCapacity == 0 || configuration.maximumPendingTextBytes == 0 ||
            (captureRawReports && (configuration.rawReportCapacity == 0 || configuration.maximumRawReportBytes == 0)))
         {
@@ -279,8 +284,8 @@ namespace GameWIP::Input
             }
 
             // Reserve raw report storage only for enabled consumers.
-            const bool captureDecoderReports = impl_->captureRawReportsRequested ||
-                                                 (impl_->decoders != nullptr && impl_->decoders->wantsRawReports());
+            const bool captureDecoderReports =
+                impl_->captureRawReportsRequested || (impl_->decoders != nullptr && impl_->decoders->wantsRawReports());
             impl_->configuration.captureRawReports = captureDecoderReports;
             if(captureDecoderReports)
             {
@@ -336,7 +341,7 @@ namespace GameWIP::Input
                 return impl_->decoders->add(id, std::move(decoder), options);
             }
 
-            std::unique_ptr<Internal::DecoderManager> manager{new(std::nothrow) Internal::DecoderManager{}};
+            std::unique_ptr<Internal::DecoderManager> manager{new (std::nothrow) Internal::DecoderManager{}};
             if(manager == nullptr)
             {
                 return Internal::result(status(StatusCode::OutOfMemory));

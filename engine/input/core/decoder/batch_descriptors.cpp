@@ -31,10 +31,10 @@ namespace GameWIP::Input
             const Types::SourceInfo &source) noexcept
         {
             return record.descriptor.origin == device.origin && record.descriptor.backend == source.backend &&
-                   record.backendName == source.backendName && record.name == device.name &&
-                   record.manufacturer == device.manufacturer && record.persistentKey == source.persistentKey &&
-                   record.descriptor.identityConfidence == source.identityConfidence && record.descriptor.vendorId == source.vendorId &&
-                   record.descriptor.productId == source.productId && record.descriptor.connected == source.active;
+                   record.backendName == source.backendName && record.name == device.name && record.manufacturer == device.manufacturer &&
+                   record.persistentKey == source.persistentKey && record.descriptor.identityConfidence == source.identityConfidence &&
+                   record.descriptor.vendorId == source.vendorId && record.descriptor.productId == source.productId &&
+                   record.descriptor.connected == source.active;
         }
 
         [[nodiscard]] std::size_t sourceForElement(
@@ -67,8 +67,7 @@ namespace GameWIP::Input
                 ++matchingCount;
                 if(!source.persistentKey.empty() && !element.persistentKey.empty() &&
                    (element.persistentKey == source.persistentKey ||
-                    (element.persistentKey.starts_with(source.persistentKey) &&
-                     element.persistentKey.size() > source.persistentKey.size() &&
+                    (element.persistentKey.starts_with(source.persistentKey) && element.persistentKey.size() > source.persistentKey.size() &&
                      element.persistentKey[source.persistentKey.size()] == ':')))
                 {
                     explicitSource = index;
@@ -130,20 +129,26 @@ namespace GameWIP::Input
             {
                 const Types::SourceInfo &source = device.sources[sourceIndex];
                 std::string key = Internal::Helpers::sourceKey(device, source, sourceIndex);
-                auto record = std::find_if(sources_.begin(), sources_.end(), [&key](const auto &candidate)
-                {
-                    return candidate.key == key;
-                });
+                auto record = std::find_if(
+                    sources_.begin(),
+                    sources_.end(),
+                    [&key](const auto &candidate)
+                    {
+                        return candidate.key == key;
+                    });
                 if(record == sources_.end() && source.persistentKey.empty())
                 {
-                    record = std::find_if(sources_.begin(), sources_.end(), [&state, &device, &source, sourceIndex](const auto &candidate)
-                    {
-                        return candidate.persistentKey.empty() && candidate.descriptor.backend == source.backend &&
-                               candidate.descriptor.backendName == source.backendName &&
-                               candidate.descriptor.vendorId == source.vendorId && candidate.descriptor.productId == source.productId &&
-                               state.resolveDeviceId(candidate.device) == state.resolveDeviceId(device.id) &&
-                               candidate.sourceIndex == sourceIndex;
-                    });
+                    record = std::find_if(
+                        sources_.begin(),
+                        sources_.end(),
+                        [&state, &device, &source, sourceIndex](const auto &candidate)
+                        {
+                            return candidate.persistentKey.empty() && candidate.descriptor.backend == source.backend &&
+                                   candidate.descriptor.backendName == source.backendName && candidate.descriptor.vendorId == source.vendorId &&
+                                   candidate.descriptor.productId == source.productId &&
+                                   state.resolveDeviceId(candidate.device) == state.resolveDeviceId(device.id) &&
+                                   candidate.sourceIndex == sourceIndex;
+                        });
                 }
                 if(record == sources_.end())
                 {
@@ -211,10 +216,13 @@ namespace GameWIP::Input
                 bool decodedElement = false;
                 for(const Entry &entry : entries_)
                 {
-                    const auto ownedElement = std::find_if(entry.elements.begin(), entry.elements.end(), [&state, &element](const auto &candidate)
-                    {
-                        return state.resolveElementId(candidate.element) == element.id;
-                    });
+                    const auto ownedElement = std::find_if(
+                        entry.elements.begin(),
+                        entry.elements.end(),
+                        [&state, &element](const auto &candidate)
+                        {
+                            return state.resolveElementId(candidate.element) == element.id;
+                        });
                     if(ownedElement != entry.elements.end())
                     {
                         decodedElement = true;
@@ -233,10 +241,13 @@ namespace GameWIP::Input
                 }
 
                 const std::string sourceIdentity = Internal::Helpers::sourceKey(device, device.sources[sourceIndex], sourceIndex);
-                const auto source = std::find_if(sources_.begin(), sources_.end(), [&sourceIdentity](const auto &candidate)
-                {
-                    return candidate.key == sourceIdentity;
-                });
+                const auto source = std::find_if(
+                    sources_.begin(),
+                    sources_.end(),
+                    [&sourceIdentity](const auto &candidate)
+                    {
+                        return candidate.key == sourceIdentity;
+                    });
                 if(source == sources_.end())
                 {
                     continue;
@@ -245,10 +256,13 @@ namespace GameWIP::Input
                 std::string key = std::to_string(source->id.value);
                 key.push_back(':');
                 key.append(element.persistentKey.empty() ? std::to_string(element.id.slot) : element.persistentKey);
-                auto record = std::find_if(elements_.begin(), elements_.end(), [&key](const auto &candidate)
-                {
-                    return candidate.key == key;
-                });
+                auto record = std::find_if(
+                    elements_.begin(),
+                    elements_.end(),
+                    [&key](const auto &candidate)
+                    {
+                        return candidate.key == key;
+                    });
                 if(record == elements_.end())
                 {
                     if(nextElementSlot_ == 0)
@@ -265,9 +279,8 @@ namespace GameWIP::Input
 
                 const bool added = !record->reported;
                 const bool changed = added || record->element != element.id || record->name != element.name ||
-                                     record->persistentKey != element.persistentKey ||
-                                     record->descriptor.identity != element.identity || record->descriptor.kind != element.kind ||
-                                     record->descriptor.reporting != element.reporting ||
+                                     record->persistentKey != element.persistentKey || record->descriptor.identity != element.identity ||
+                                     record->descriptor.kind != element.kind || record->descriptor.reporting != element.reporting ||
                                      record->descriptor.provenance != element.provenance ||
                                      !Internal::Helpers::sameComponents(record->components, element.components);
                 record->seen = true;

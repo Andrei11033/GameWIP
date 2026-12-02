@@ -91,10 +91,7 @@ namespace GameWIP::Input
         /// @param id Stable decoder identifier used to namespace its controls.
         /// @param decoder Decoder implementation.
         /// @return Operation status.
-        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> addDecoder(
-            std::string_view id,
-            std::unique_ptr<Decoder> decoder) noexcept;
-
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> addDecoder(std::string_view id, std::unique_ptr<Decoder> decoder) noexcept;
         /// @brief Registers a decoder with per-session options.
         /// @param id Stable decoder identifier used to namespace its controls.
         /// @param decoder Decoder implementation.

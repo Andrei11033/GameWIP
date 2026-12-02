@@ -25,10 +25,13 @@ namespace GameWIP::Input
         BackendWriter writer{state};
         for(const DecoderProposalBatch &batch : proposalBatches_)
         {
-            const auto entry = std::find_if(entries_.begin(), entries_.end(), [&batch](const Entry &candidate)
-            {
-                return candidate.id == batch.decoderId;
-            });
+            const auto entry = std::find_if(
+                entries_.begin(),
+                entries_.end(),
+                [&batch](const Entry &candidate)
+                {
+                    return candidate.id == batch.decoderId;
+                });
             if(entry == entries_.end())
             {
                 continue;
@@ -41,10 +44,13 @@ namespace GameWIP::Input
                     continue;
                 }
 
-                const auto element = std::find_if(entry->elements.begin(), entry->elements.end(), [&proposal](const auto &candidate)
-                {
-                    return candidate.source == proposal.source && candidate.key == proposal.key;
-                });
+                const auto element = std::find_if(
+                    entry->elements.begin(),
+                    entry->elements.end(),
+                    [&proposal](const auto &candidate)
+                    {
+                        return candidate.source == proposal.source && candidate.key == proposal.key;
+                    });
                 if(element == entry->elements.end())
                 {
                     return failure(StatusCode::NotFound);

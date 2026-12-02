@@ -42,9 +42,7 @@ namespace GameWIP::Input
             return key;
         }
 
-        [[nodiscard]] OperationResult appendProposal(
-            Internal::DecoderWriterState &state,
-            Internal::DecoderProposal proposal) noexcept
+        [[nodiscard]] OperationResult appendProposal(Internal::DecoderWriterState &state, Internal::DecoderProposal proposal) noexcept
         {
             if(state.proposals == nullptr)
             {
@@ -128,7 +126,11 @@ namespace GameWIP::Input
     {
         if(state_ == nullptr || !source.isValid() || localKey.empty() || localKey.find('\0') != std::string_view::npos ||
            !Internal::Helpers::validElementDescriptor(
-               descriptor.name, descriptor.identity, descriptor.kind, descriptor.reporting, descriptor.components))
+               descriptor.name,
+               descriptor.identity,
+               descriptor.kind,
+               descriptor.reporting,
+               descriptor.components))
         {
             return failure(StatusCode::InvalidArgument);
         }
@@ -140,9 +142,7 @@ namespace GameWIP::Input
             proposal.source = source;
             proposal.key = qualifiedKey(state_->decoderId, localKey);
             proposal.name = descriptor.name;
-            proposal.persistentKey = descriptor.persistentKey.empty()
-                                         ? proposal.key
-                                         : qualifiedKey(state_->decoderId, descriptor.persistentKey);
+            proposal.persistentKey = descriptor.persistentKey.empty() ? proposal.key : qualifiedKey(state_->decoderId, descriptor.persistentKey);
             proposal.identity = descriptor.identity;
             proposal.valueKind = descriptor.kind;
             proposal.reporting = descriptor.reporting;
@@ -156,9 +156,7 @@ namespace GameWIP::Input
         }
     }
 
-    GameWIP::Status::Types::Result<void> DecoderWriter::removeElement(
-        BackendSourceRef source,
-        std::string_view localKey) noexcept
+    GameWIP::Status::Types::Result<void> DecoderWriter::removeElement(BackendSourceRef source, std::string_view localKey) noexcept
     {
         if(state_ == nullptr || !source.isValid() || localKey.empty() || localKey.find('\0') != std::string_view::npos)
         {
@@ -189,8 +187,8 @@ namespace GameWIP::Input
         const Types::Value &value,
         Types::Timestamp timestamp) noexcept
     {
-        if(state_ == nullptr || !source.isValid() || localElementKey.empty() ||
-           localElementKey.find('\0') != std::string_view::npos || Internal::valueKind(value) == Types::ValueKind::None)
+        if(state_ == nullptr || !source.isValid() || localElementKey.empty() || localElementKey.find('\0') != std::string_view::npos ||
+           Internal::valueKind(value) == Types::ValueKind::None)
         {
             return failure(StatusCode::InvalidArgument);
         }

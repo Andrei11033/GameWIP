@@ -46,10 +46,13 @@ namespace GameWIP::Input::Synthetic
         [[nodiscard]] bool ownsDevice(const SourceState &source, const Internal::SystemState &state, Types::DeviceId id) noexcept
         {
             const Types::DeviceId current = state.resolveDeviceId(id);
-            return std::any_of(source.devices.begin(), source.devices.end(), [&state, current](const auto &device)
-            {
-                return state.resolveDeviceId(device.id) == current;
-            });
+            return std::any_of(
+                source.devices.begin(),
+                source.devices.end(),
+                [&state, current](const auto &device)
+                {
+                    return state.resolveDeviceId(device.id) == current;
+                });
         }
 
         template <typename SourceState>
@@ -57,18 +60,24 @@ namespace GameWIP::Input::Synthetic
         {
             id = state.resolveElementId(id);
             const Types::DeviceId device = state.resolveDeviceId(id.device);
-            return std::any_of(source.devices.begin(), source.devices.end(), [&state, device, id](const auto &ownedDevice)
-            {
-                if(state.resolveDeviceId(ownedDevice.id) != device)
+            return std::any_of(
+                source.devices.begin(),
+                source.devices.end(),
+                [&state, device, id](const auto &ownedDevice)
                 {
-                    return false;
-                }
+                    if(state.resolveDeviceId(ownedDevice.id) != device)
+                    {
+                        return false;
+                    }
 
-                return std::any_of(ownedDevice.elements.begin(), ownedDevice.elements.end(), [&state, id](Types::ElementId ownedElement)
-                {
-                    return state.resolveElementId(ownedElement) == id;
+                    return std::any_of(
+                        ownedDevice.elements.begin(),
+                        ownedDevice.elements.end(),
+                        [&state, id](Types::ElementId ownedElement)
+                        {
+                            return state.resolveElementId(ownedElement) == id;
+                        });
                 });
-            });
         }
 
         [[nodiscard]] Types::Timestamp timestampOrNow(Types::Timestamp timestamp) noexcept
@@ -439,10 +448,13 @@ namespace GameWIP::Input::Synthetic
         {
             return status(Code::NotFound);
         }
-        const auto owned = std::find_if(impl_->devices.begin(), impl_->devices.end(), [device](const auto &entry)
-        {
-            return entry.id == device;
-        });
+        const auto owned = std::find_if(
+            impl_->devices.begin(),
+            impl_->devices.end(),
+            [device](const auto &entry)
+            {
+                return entry.id == device;
+            });
         if(owned == impl_->devices.end())
         {
             return status(Code::NotFound);
@@ -536,13 +548,8 @@ namespace GameWIP::Input::Synthetic
             return status(Code::InvalidArgument);
         }
 
-        return Internal::BackendWriter{state}.report(
-            element,
-            value,
-            info->reporting == Types::ReportingMode::Relative,
-            timestampOrNow(when),
-            Types::EventCause::Synthesized,
-            true);
+        return Internal::BackendWriter{state}
+            .report(element, value, info->reporting == Types::ReportingMode::Relative, timestampOrNow(when), Types::EventCause::Synthesized, true);
     }
 
     GameWIP::Status::Types::Status Source::repeatStatus(Types::ElementId element, Types::Timestamp when) noexcept

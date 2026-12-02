@@ -10,10 +10,13 @@ namespace GameWIP::Input::Internal::Helpers
 {
     bool hasActiveSource(const Types::DeviceInfo &device) noexcept
     {
-        return std::any_of(device.sources.begin(), device.sources.end(), [](const Types::SourceInfo &source)
-        {
-            return source.active;
-        });
+        return std::any_of(
+            device.sources.begin(),
+            device.sources.end(),
+            [](const Types::SourceInfo &source)
+            {
+                return source.active;
+            });
     }
 
     std::size_t findMergeTarget(const SystemState &state, const Types::DeviceInfo &device) noexcept
@@ -28,8 +31,7 @@ namespace GameWIP::Input::Internal::Helpers
         {
             const Types::DeviceInfo &candidate = state.devices[index];
             if(candidate.persistentKey == device.persistentKey &&
-               static_cast<unsigned int>(candidate.identityConfidence) >=
-                   static_cast<unsigned int>(Types::IdentityConfidence::ConnectionPath))
+               static_cast<unsigned int>(candidate.identityConfidence) >= static_cast<unsigned int>(Types::IdentityConfidence::ConnectionPath))
             {
                 return index;
             }
@@ -45,9 +47,8 @@ namespace GameWIP::Input::Internal::Helpers
         if(alias != state.deviceIdentityAliases.end())
         {
             const std::size_t index = state.findDeviceIndex(alias->device);
-            if(index != state.devices.size() &&
-               static_cast<unsigned int>(state.devices[index].identityConfidence) >=
-                   static_cast<unsigned int>(Types::IdentityConfidence::ConnectionPath))
+            if(index != state.devices.size() && static_cast<unsigned int>(state.devices[index].identityConfidence) >=
+                                                    static_cast<unsigned int>(Types::IdentityConfidence::ConnectionPath))
             {
                 return index;
             }
@@ -63,10 +64,13 @@ namespace GameWIP::Input::Internal::Helpers
             return false;
         }
 
-        return std::any_of(device.sources.begin(), device.sources.end(), [&source](const Types::SourceInfo &candidate)
-        {
-            return candidate.backend == source.backend && candidate.persistentKey == source.persistentKey;
-        });
+        return std::any_of(
+            device.sources.begin(),
+            device.sources.end(),
+            [&source](const Types::SourceInfo &candidate)
+            {
+                return candidate.backend == source.backend && candidate.persistentKey == source.persistentKey;
+            });
     }
 
     bool hasElementKey(const Types::DeviceInfo &device, const Types::ElementInfo &element) noexcept
@@ -76,15 +80,16 @@ namespace GameWIP::Input::Internal::Helpers
             return false;
         }
 
-        return std::any_of(device.elements.begin(), device.elements.end(), [&element](const Types::ElementInfo &candidate)
-        {
-            return candidate.persistentKey == element.persistentKey;
-        });
+        return std::any_of(
+            device.elements.begin(),
+            device.elements.end(),
+            [&element](const Types::ElementInfo &candidate)
+            {
+                return candidate.persistentKey == element.persistentKey;
+            });
     }
 
-    bool sameComponents(
-        std::span<const Types::ComponentInfo> left,
-        std::span<const Types::ComponentInfo> right) noexcept
+    bool sameComponents(std::span<const Types::ComponentInfo> left, std::span<const Types::ComponentInfo> right) noexcept
     {
         if(left.size() != right.size())
         {
@@ -95,9 +100,9 @@ namespace GameWIP::Input::Internal::Helpers
         {
             const Types::NumericInfo &a = left[index].numeric;
             const Types::NumericInfo &b = right[index].numeric;
-            if(left[index].index != right[index].index || left[index].name != right[index].name ||
-               a.nativeStorage != b.nativeStorage || a.minimum != b.minimum || a.maximum != b.maximum || a.neutral != b.neutral ||
-               a.unit != b.unit || a.unitExponent != b.unitExponent || a.nullStateSupported != b.nullStateSupported)
+            if(left[index].index != right[index].index || left[index].name != right[index].name || a.nativeStorage != b.nativeStorage ||
+               a.minimum != b.minimum || a.maximum != b.maximum || a.neutral != b.neutral || a.unit != b.unit || a.unitExponent != b.unitExponent ||
+               a.nullStateSupported != b.nullStateSupported)
             {
                 return false;
             }
@@ -114,8 +119,7 @@ namespace GameWIP::Input::Internal::Helpers
         }
 
         return element.persistentKey == source.persistentKey ||
-               (element.persistentKey.size() > source.persistentKey.size() &&
-                element.persistentKey.starts_with(source.persistentKey) &&
+               (element.persistentKey.size() > source.persistentKey.size() && element.persistentKey.starts_with(source.persistentKey) &&
                 element.persistentKey[source.persistentKey.size()] == ':');
     }
 

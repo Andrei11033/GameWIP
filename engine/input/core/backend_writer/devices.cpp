@@ -79,8 +79,7 @@ namespace GameWIP::Input::Internal
                 return failure(StatusCode::SizeLimitExceeded);
             }
             const bool previouslyConnected = !newDevice && state_->devices[targetIndex].connected;
-            const Types::DeviceId id = newDevice ? Types::DeviceId{state_->instance, state_->nextDeviceSlot, 1}
-                                                  : state_->devices[targetIndex].id;
+            const Types::DeviceId id = newDevice ? Types::DeviceId{state_->instance, state_->nextDeviceSlot, 1} : state_->devices[targetIndex].id;
             const std::uint32_t nextDeviceSlot = newDevice ? state_->nextDeviceSlot + 1 : state_->nextDeviceSlot;
             std::uint32_t nextElementSlot = state_->nextElementSlot;
             Types::DeviceInfo updated = newDevice ? descriptor : state_->devices[targetIndex];
@@ -118,13 +117,15 @@ namespace GameWIP::Input::Internal
             {
                 if(Helpers::hasElementKey(updated, sourceElement))
                 {
-                    const auto existing = std::find_if(updated.elements.begin(), updated.elements.end(), [&sourceElement](const auto &candidate)
-                    {
-                        return candidate.persistentKey == sourceElement.persistentKey;
-                    });
+                    const auto existing = std::find_if(
+                        updated.elements.begin(),
+                        updated.elements.end(),
+                        [&sourceElement](const auto &candidate)
+                        {
+                            return candidate.persistentKey == sourceElement.persistentKey;
+                        });
                     if(existing->kind != sourceElement.kind || existing->reporting != sourceElement.reporting ||
-                       existing->identity != sourceElement.identity ||
-                       !Helpers::sameComponents(existing->components, sourceElement.components))
+                       existing->identity != sourceElement.identity || !Helpers::sameComponents(existing->components, sourceElement.components))
                     {
                         return failure(StatusCode::InvalidArgument);
                     }
@@ -171,8 +172,7 @@ namespace GameWIP::Input::Internal
                     matchingSource = sourceIndex;
                 }
 
-                if(matchingSource == descriptor.sources.size() ||
-                   Helpers::elementKeyBelongsToSource(element, descriptor.sources[matchingSource]))
+                if(matchingSource == descriptor.sources.size() || Helpers::elementKeyBelongsToSource(element, descriptor.sources[matchingSource]))
                 {
                     continue;
                 }
@@ -260,9 +260,9 @@ namespace GameWIP::Input::Internal
             }
             else
             {
-                const Types::EventKind kind = !previouslyConnected && registered.connected ? Types::EventKind::DeviceConnected
-                                                  : previouslyConnected && !registered.connected ? Types::EventKind::DeviceDisconnected
-                                                                                                  : Types::EventKind::DeviceChanged;
+                const Types::EventKind kind = !previouslyConnected && registered.connected   ? Types::EventKind::DeviceConnected
+                                              : previouslyConnected && !registered.connected ? Types::EventKind::DeviceDisconnected
+                                                                                             : Types::EventKind::DeviceChanged;
                 state_->appendEvent({
                     .kind = kind,
                     .cause = cause,

@@ -39,7 +39,7 @@ find_package(${GAMEWIP_CONSUMER_PACKAGE} ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG
 # Consumer target and focused probes
 # ------------------------------------------------------------
 
-add_executable(GameWIPIsolatedConsumer main.cpp ../consumer_probe.h)
+add_executable(GameWIPIsolatedConsumer main.cpp ../consumer_probe.cpp ../consumer_probe.h)
 # Add focused header probes only for the selected package so every installed
 # target is checked independently.
 if(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Logger")

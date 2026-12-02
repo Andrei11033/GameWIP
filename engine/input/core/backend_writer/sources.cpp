@@ -66,12 +66,13 @@ namespace GameWIP::Input::Internal
                 state_->appendEvent({
                     .kind = Types::EventKind::ElementInvalidated,
                     .cause = cause,
-                    .data = Types::ElementEvent{
-                        .id = element.id,
-                        .value = elementState.value,
-                        .previousValue = elementState.value,
-                        .previousKnown = false,
-                    },
+                    .data =
+                        Types::ElementEvent{
+                            .id = element.id,
+                            .value = elementState.value,
+                            .previousValue = elementState.value,
+                            .previousKnown = false,
+                        },
                 });
             }
 
@@ -102,11 +103,7 @@ namespace GameWIP::Input::Internal
         return {};
     }
 
-    Status BackendWriter::setSourceConnected(
-        Types::DeviceId id,
-        std::size_t sourceIndex,
-        bool connected,
-        Types::EventCause cause) noexcept
+    Status BackendWriter::setSourceConnected(Types::DeviceId id, std::size_t sourceIndex, bool connected, Types::EventCause cause) noexcept
     {
         if(state_ == nullptr || !state_->open)
         {
@@ -152,12 +149,13 @@ namespace GameWIP::Input::Internal
                         state_->appendEvent({
                             .kind = Types::EventKind::ElementInvalidated,
                             .cause = cause,
-                            .data = Types::ElementEvent{
-                                .id = element.id,
-                                .value = elementState.value,
-                                .previousValue = elementState.value,
-                                .previousKnown = false,
-                            },
+                            .data =
+                                Types::ElementEvent{
+                                    .id = element.id,
+                                    .value = elementState.value,
+                                    .previousValue = elementState.value,
+                                    .previousKnown = false,
+                                },
                         });
                     }
                     else if(elementState.validity == Types::ValueValidity::Unavailable)
@@ -179,9 +177,9 @@ namespace GameWIP::Input::Internal
             --state_->health.activeDeviceCount;
         }
 
-        const Types::EventKind kind = !previouslyConnected && device.connected ? Types::EventKind::DeviceConnected
-                                          : previouslyConnected && !device.connected ? Types::EventKind::DeviceDisconnected
-                                                                                     : Types::EventKind::DeviceChanged;
+        const Types::EventKind kind = !previouslyConnected && device.connected   ? Types::EventKind::DeviceConnected
+                                      : previouslyConnected && !device.connected ? Types::EventKind::DeviceDisconnected
+                                                                                 : Types::EventKind::DeviceChanged;
         state_->appendEvent({
             .kind = kind,
             .cause = cause,
@@ -247,12 +245,13 @@ namespace GameWIP::Input::Internal
                     state_->appendEvent({
                         .kind = Types::EventKind::ElementInvalidated,
                         .cause = cause,
-                        .data = Types::ElementEvent{
-                            .id = element->id,
-                            .value = elementState.value,
-                            .previousValue = elementState.value,
-                            .previousKnown = false,
-                        },
+                        .data =
+                            Types::ElementEvent{
+                                .id = element->id,
+                                .value = elementState.value,
+                                .previousValue = elementState.value,
+                                .previousKnown = false,
+                            },
                     });
                 }
                 element = updated.elements.erase(element);
@@ -292,8 +291,8 @@ namespace GameWIP::Input::Internal
                 --state_->health.activeDeviceCount;
             }
 
-            const Types::EventKind kind = previouslyConnected && !current.connected ? Types::EventKind::DeviceDisconnected
-                                                                                     : Types::EventKind::DeviceChanged;
+            const Types::EventKind kind =
+                previouslyConnected && !current.connected ? Types::EventKind::DeviceDisconnected : Types::EventKind::DeviceChanged;
             state_->appendEvent({
                 .kind = kind,
                 .cause = cause,
@@ -346,12 +345,13 @@ namespace GameWIP::Input::Internal
             state_->appendEvent({
                 .kind = Types::EventKind::ElementInvalidated,
                 .cause = cause,
-                .data = Types::ElementEvent{
-                    .id = element.id,
-                    .value = elementState.value,
-                    .previousValue = elementState.value,
-                    .previousKnown = false,
-                },
+                .data =
+                    Types::ElementEvent{
+                        .id = element.id,
+                        .value = elementState.value,
+                        .previousValue = elementState.value,
+                        .previousKnown = false,
+                    },
             });
         }
 

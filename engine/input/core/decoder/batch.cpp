@@ -42,8 +42,7 @@ namespace GameWIP::Input
 
         if(!descriptorsChanged)
         {
-            const bool hasPendingEvents = !state.pendingEvents.empty() &&
-                                         state.pendingEvents.back().sequence > state.decoderProcessedSequence;
+            const bool hasPendingEvents = !state.pendingEvents.empty() && state.pendingEvents.back().sequence > state.decoderProcessedSequence;
             const bool hasPendingRawReports = wantsRawReports() && state.decoderRawReportCursor < state.pendingRawReports.size();
             if(!hasPendingEvents && !hasPendingRawReports && !state.pendingDiscontinuity)
             {
@@ -100,9 +99,9 @@ namespace GameWIP::Input
                     observations_.push_back({
                         .sequence = event.sequence,
                         .element = element.id,
-                        .kind = event.kind == Types::EventKind::ElementRepeated ? ObservationKind::Repeat
-                                  : event.kind == Types::EventKind::ElementInvalidated ? ObservationKind::Invalidated
-                                                                                       : ObservationKind::Value,
+                        .kind = event.kind == Types::EventKind::ElementRepeated      ? ObservationKind::Repeat
+                                : event.kind == Types::EventKind::ElementInvalidated ? ObservationKind::Invalidated
+                                                                                     : ObservationKind::Value,
                         .value = elementEvent->value,
                         .previousValue = elementEvent->previousValue,
                         .timestamp = event.timestamp,
@@ -111,10 +110,13 @@ namespace GameWIP::Input
                     });
                 }
 
-                const bool wantsRawReports = std::any_of(entries_.begin(), entries_.end(), [](const Entry &entry)
-                {
-                    return entry.enabled && entry.options.rawReports;
-                });
+                const bool wantsRawReports = std::any_of(
+                    entries_.begin(),
+                    entries_.end(),
+                    [](const Entry &entry)
+                    {
+                        return entry.enabled && entry.options.rawReports;
+                    });
                 if(wantsRawReports)
                 {
                     const std::size_t firstRawReport = std::min(state.decoderRawReportCursor, state.pendingRawReports.size());
@@ -131,9 +133,8 @@ namespace GameWIP::Input
                                 continue;
                             }
 
-                            const bool matches = report.sourcePersistentKey.empty()
-                                                     ? state.resolveDeviceId(source.device) == deviceId
-                                                     : source.persistentKey == report.sourcePersistentKey;
+                            const bool matches = report.sourcePersistentKey.empty() ? state.resolveDeviceId(source.device) == deviceId
+                                                                                    : source.persistentKey == report.sourcePersistentKey;
                             if(!matches)
                             {
                                 continue;

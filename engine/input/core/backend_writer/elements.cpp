@@ -49,10 +49,13 @@ namespace GameWIP::Input::Internal
         // Update an existing persistent control without changing its ID.
         if(!element.persistentKey.empty())
         {
-            const auto existing = std::find_if(device.elements.begin(), device.elements.end(), [&element](const auto &candidate)
-            {
-                return candidate.persistentKey == element.persistentKey;
-            });
+            const auto existing = std::find_if(
+                device.elements.begin(),
+                device.elements.end(),
+                [&element](const auto &candidate)
+                {
+                    return candidate.persistentKey == element.persistentKey;
+                });
             if(existing != device.elements.end())
             {
                 if(existing->kind != element.kind || existing->reporting != element.reporting)
@@ -65,7 +68,8 @@ namespace GameWIP::Input::Internal
                     Types::ElementInfo updated = element;
                     updated.id = existing->id;
                     const bool changed = existing->name != updated.name || existing->identity != updated.identity ||
-                                         existing->authoritativeBackend != updated.authoritativeBackend || existing->provenance != updated.provenance ||
+                                         existing->authoritativeBackend != updated.authoritativeBackend ||
+                                         existing->provenance != updated.provenance ||
                                          !Helpers::sameComponents(existing->components, updated.components);
                     if(changed)
                     {
@@ -164,12 +168,13 @@ namespace GameWIP::Input::Internal
             state_->appendEvent({
                 .kind = Types::EventKind::ElementInvalidated,
                 .cause = cause,
-                .data = Types::ElementEvent{
-                    .id = element.id,
-                    .value = elementState.value,
-                    .previousValue = elementState.value,
-                    .previousKnown = false,
-                },
+                .data =
+                    Types::ElementEvent{
+                        .id = element.id,
+                        .value = elementState.value,
+                        .previousValue = elementState.value,
+                        .previousKnown = false,
+                    },
             });
         }
 

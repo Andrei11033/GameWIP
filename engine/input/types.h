@@ -628,11 +628,14 @@ namespace GameWIP::Input::Types
     /// @brief Health counters accumulated during the current open session.
     struct Health
     {
+        // Cumulative losses and failures
         std::uint64_t totalDroppedEvents = 0;   ///< Events discarded after the bounded queue filled.
         std::uint64_t totalInvalidReports = 0;  ///< Reports rejected by a backend or producer.
         std::uint64_t totalBackendFailures = 0; ///< Backend failures observed by the system.
         std::uint64_t totalDecoderFailures = 0; ///< Decoder startup or runtime failures.
-        std::size_t activeDeviceCount = 0;      ///< Currently connected device count.
+
+        // Current availability
+        std::size_t activeDeviceCount = 0; ///< Currently connected device count.
     };
 
     /// @brief Open-time behavior and bounded-storage configuration.

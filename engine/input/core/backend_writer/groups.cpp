@@ -73,12 +73,17 @@ namespace GameWIP::Input::Internal
 
             Types::DeviceInfo merged = state_->devices[indices.front()];
             std::vector<std::string> identityKeys{};
-            const bool mergedConnected = std::any_of(indices.begin(), indices.end(), [this](std::size_t index)
-            {
-                return state_->devices[index].connected;
-            });
+            const bool mergedConnected = std::any_of(
+                indices.begin(),
+                indices.end(),
+                [this](std::size_t index)
+                {
+                    return state_->devices[index].connected;
+                });
             const std::size_t connectedBefore = static_cast<std::size_t>(std::count_if(
-                indices.begin(), indices.end(), [this](std::size_t index)
+                indices.begin(),
+                indices.end(),
+                [this](std::size_t index)
                 {
                     return state_->devices[index].connected;
                 }));
@@ -153,15 +158,17 @@ namespace GameWIP::Input::Internal
 
                 for(const Types::ElementInfo &sourceElement : sourceDevice.elements)
                 {
-                    const auto existing = std::find_if(merged.elements.begin(), merged.elements.end(), [&sourceElement](const auto &candidate)
-                    {
-                        return !sourceElement.persistentKey.empty() && candidate.persistentKey == sourceElement.persistentKey;
-                    });
+                    const auto existing = std::find_if(
+                        merged.elements.begin(),
+                        merged.elements.end(),
+                        [&sourceElement](const auto &candidate)
+                        {
+                            return !sourceElement.persistentKey.empty() && candidate.persistentKey == sourceElement.persistentKey;
+                        });
                     if(existing != merged.elements.end())
                     {
                         if(existing->kind != sourceElement.kind || existing->reporting != sourceElement.reporting ||
-                           existing->identity != sourceElement.identity ||
-                           !Helpers::sameComponents(existing->components, sourceElement.components))
+                           existing->identity != sourceElement.identity || !Helpers::sameComponents(existing->components, sourceElement.components))
                         {
                             return Status(StatusCode::InvalidArgument);
                         }

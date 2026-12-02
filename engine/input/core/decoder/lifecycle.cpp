@@ -41,10 +41,13 @@ namespace GameWIP::Input
         {
             return failure(StatusCode::InvalidArgument);
         }
-        if(std::any_of(entries_.begin(), entries_.end(), [id](const Entry &entry)
-           {
-               return entry.id == id;
-           }))
+        if(std::any_of(
+               entries_.begin(),
+               entries_.end(),
+               [id](const Entry &entry)
+               {
+                   return entry.id == id;
+               }))
         {
             return failure(StatusCode::AlreadyExists);
         }
@@ -182,26 +185,35 @@ namespace GameWIP::Input
 
     bool Internal::DecoderManager::hasEnabledDecoders() const noexcept
     {
-        return std::any_of(entries_.begin(), entries_.end(), [](const Entry &entry)
-        {
-            return entry.enabled;
-        });
+        return std::any_of(
+            entries_.begin(),
+            entries_.end(),
+            [](const Entry &entry)
+            {
+                return entry.enabled;
+            });
     }
 
     bool Internal::DecoderManager::wantsRawReports() const noexcept
     {
-        return std::any_of(entries_.begin(), entries_.end(), [](const Entry &entry)
-        {
-            return entry.enabled && entry.options.rawReports;
-        });
+        return std::any_of(
+            entries_.begin(),
+            entries_.end(),
+            [](const Entry &entry)
+            {
+                return entry.enabled && entry.options.rawReports;
+            });
     }
 
     bool Internal::DecoderManager::requestsRawReports() const noexcept
     {
-        return std::any_of(entries_.begin(), entries_.end(), [](const Entry &entry)
-        {
-            return entry.options.rawReports;
-        });
+        return std::any_of(
+            entries_.begin(),
+            entries_.end(),
+            [](const Entry &entry)
+            {
+                return entry.options.rawReports;
+            });
     }
 
     std::uint64_t Internal::DecoderManager::failureCount() const noexcept

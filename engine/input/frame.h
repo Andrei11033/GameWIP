@@ -34,11 +34,14 @@ namespace GameWIP::Input::Types
     /// @brief One optional native report retained for diagnostics or replay.
     struct RawReport
     {
+        // Report source
         DeviceId device{};                            ///< Device that produced the report.
         BackendKind backend = BackendKind::Synthetic; ///< Backend that produced the report.
         std::string sourcePersistentKey{};            ///< Source-specific identity when available.
-        Timestamp timestamp{};                        ///< Native and portable receipt time.
-        std::vector<std::byte> bytes{};               ///< Raw report bytes in backend-defined format.
+
+        // Report data
+        Timestamp timestamp{};          ///< Native and portable receipt time.
+        std::vector<std::byte> bytes{}; ///< Raw report bytes in backend-defined format.
     };
 
     /// @brief Caller-owned snapshot of latest state and interval events.

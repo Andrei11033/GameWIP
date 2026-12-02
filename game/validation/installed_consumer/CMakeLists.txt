@@ -31,7 +31,7 @@ find_package(TestSupport ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 # Consumer target
 # ------------------------------------------------------------
 
-add_executable(GameWIPInstalledConsumer main.cpp consumer_probe.h)
+add_executable(GameWIPInstalledConsumer main.cpp consumer_probe.cpp consumer_probe.h)
 target_compile_features(GameWIPInstalledConsumer PRIVATE cxx_std_23)
 target_compile_definitions(GameWIPInstalledConsumer PRIVATE GAMEWIP_CONSUMER_COMBINED=1)
 target_link_libraries(

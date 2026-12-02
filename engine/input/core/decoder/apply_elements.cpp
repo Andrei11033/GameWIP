@@ -28,10 +28,13 @@ namespace GameWIP::Input
 
         for(const DecoderProposalBatch &batch : proposalBatches_)
         {
-            const auto entry = std::find_if(entries_.begin(), entries_.end(), [&batch](const Entry &candidate)
-            {
-                return candidate.id == batch.decoderId;
-            });
+            const auto entry = std::find_if(
+                entries_.begin(),
+                entries_.end(),
+                [&batch](const Entry &candidate)
+                {
+                    return candidate.id == batch.decoderId;
+                });
             if(entry == entries_.end())
             {
                 continue;
@@ -41,10 +44,13 @@ namespace GameWIP::Input
             {
                 if(proposal.kind == DecoderProposal::Kind::AddElement)
                 {
-                    const auto source = std::find_if(sources_.begin(), sources_.end(), [&proposal](const auto &candidate)
-                    {
-                        return candidate.id == proposal.source && candidate.reported;
-                    });
+                    const auto source = std::find_if(
+                        sources_.begin(),
+                        sources_.end(),
+                        [&proposal](const auto &candidate)
+                        {
+                            return candidate.id == proposal.source && candidate.reported;
+                        });
                     if(source == sources_.end())
                     {
                         return failure(StatusCode::NotFound);
@@ -70,10 +76,13 @@ namespace GameWIP::Input
                         return OperationResult::failure(registration.status());
                     }
 
-                    const auto existing = std::find_if(entry->elements.begin(), entry->elements.end(), [&proposal](const auto &candidate)
-                    {
-                        return candidate.source == proposal.source && candidate.key == proposal.key;
-                    });
+                    const auto existing = std::find_if(
+                        entry->elements.begin(),
+                        entry->elements.end(),
+                        [&proposal](const auto &candidate)
+                        {
+                            return candidate.source == proposal.source && candidate.key == proposal.key;
+                        });
                     if(existing == entry->elements.end())
                     {
                         entry->elements.push_back({proposal.key, proposal.source, registration.value()});
@@ -85,10 +94,13 @@ namespace GameWIP::Input
                 }
                 else if(proposal.kind == DecoderProposal::Kind::RemoveElement)
                 {
-                    const auto existing = std::find_if(entry->elements.begin(), entry->elements.end(), [&proposal](const auto &candidate)
-                    {
-                        return candidate.source == proposal.source && candidate.key == proposal.key;
-                    });
+                    const auto existing = std::find_if(
+                        entry->elements.begin(),
+                        entry->elements.end(),
+                        [&proposal](const auto &candidate)
+                        {
+                            return candidate.source == proposal.source && candidate.key == proposal.key;
+                        });
                     if(existing == entry->elements.end())
                     {
                         continue;

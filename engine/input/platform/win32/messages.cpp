@@ -165,8 +165,7 @@ namespace GameWIP::Input::Platform::Win32
                                 descriptor.sources.end(),
                                 [keyboard](const Types::SourceInfo &candidate)
                                 {
-                                    return candidate.backend == keyboard->sourceBackend &&
-                                           candidate.persistentKey == keyboard->sourcePersistentKey;
+                                    return candidate.backend == keyboard->sourceBackend && candidate.persistentKey == keyboard->sourcePersistentKey;
                                 });
                             if(source != descriptor.sources.end())
                             {
@@ -304,13 +303,7 @@ namespace GameWIP::Input::Platform::Win32
                     }
 
                     // Preserve the native report.
-                    appendRawReport(
-                        state,
-                        state.configuration,
-                        mouse->id,
-                        Types::BackendKind::Win32RawInput,
-                        mouse->sourcePersistentKey,
-                        rawBytes);
+                    appendRawReport(state, state.configuration, mouse->id, Types::BackendKind::Win32RawInput, mouse->sourcePersistentKey, rawBytes);
                     outHandled = true;
                     return GameWIP::Status::Types::Status{};
                 }

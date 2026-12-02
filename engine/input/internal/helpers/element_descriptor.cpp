@@ -16,8 +16,7 @@ namespace GameWIP::Input::Internal::Helpers
         Types::ReportingMode reporting,
         std::span<const Types::ComponentInfo> components) noexcept
     {
-        if(name.empty() || kind == Types::ValueKind::None ||
-           (identity.standard.has_value() && !identity.standard->isValid()) ||
+        if(name.empty() || kind == Types::ValueKind::None || (identity.standard.has_value() && !identity.standard->isValid()) ||
            (identity.hid.has_value() && !identity.hid->isValid()) ||
            (reporting == Types::ReportingMode::Relative && kind == Types::ValueKind::Boolean) ||
            (reporting == Types::ReportingMode::Relative &&

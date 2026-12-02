@@ -32,12 +32,13 @@ namespace GameWIP::Input::Internal
                 .timestamp = timestamp,
                 .kind = Types::EventKind::ElementChanged,
                 .cause = cause,
-                .data = Types::ElementEvent{
-                    .id = id,
-                    .value = value,
-                    .previousValue = previous,
-                    .previousKnown = previousKnown,
-                },
+                .data =
+                    Types::ElementEvent{
+                        .id = id,
+                        .value = value,
+                        .previousValue = previous,
+                        .previousKnown = previousKnown,
+                    },
             });
         }
     } // namespace
@@ -102,8 +103,8 @@ namespace GameWIP::Input::Internal
         if(previousKnown && !relative && previous == next && !publishRepeated)
         {
             ++elementState.repeatCount;
-            elementState.lastObservation = timestamp.receivedAt == Types::Clock::time_point{} ? Types::Timestamp{.receivedAt = Types::Clock::now()}
-                                                                                              : timestamp;
+            elementState.lastObservation =
+                timestamp.receivedAt == Types::Clock::time_point{} ? Types::Timestamp{.receivedAt = Types::Clock::now()} : timestamp;
             return {};
         }
 
@@ -123,8 +124,8 @@ namespace GameWIP::Input::Internal
 
         elementState.value = next;
         elementState.validity = Types::ValueValidity::Valid;
-        elementState.lastObservation = timestamp.receivedAt == Types::Clock::time_point{} ? Types::Timestamp{.receivedAt = Types::Clock::now()}
-                                                                                           : timestamp;
+        elementState.lastObservation =
+            timestamp.receivedAt == Types::Clock::time_point{} ? Types::Timestamp{.receivedAt = Types::Clock::now()} : timestamp;
         appendElementEvent(*state_, id, relative ? value : next, previous, previousKnown, cause, elementState.lastObservation);
         return {};
     }

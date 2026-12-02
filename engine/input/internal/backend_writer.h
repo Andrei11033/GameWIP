@@ -47,10 +47,7 @@ namespace GameWIP::Input::Internal
         /// @param connected New connection state.
         /// @param cause Cause reported for the change.
         /// @return Operation status.
-        [[nodiscard]] GameWIP::Status::Types::Status setConnected(
-            Types::DeviceId id,
-            bool connected,
-            Types::EventCause cause) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Status setConnected(Types::DeviceId id, bool connected, Types::EventCause cause) noexcept;
 
         /// @brief Changes one source's connection state and invalidates only its controls.
         [[nodiscard]] GameWIP::Status::Types::Status setSourceConnected(
@@ -60,10 +57,7 @@ namespace GameWIP::Input::Internal
             Types::EventCause cause) noexcept;
 
         /// @brief Removes one source and the controls that it exclusively provides.
-        [[nodiscard]] GameWIP::Status::Types::Status removeSource(
-            Types::DeviceId device,
-            std::size_t sourceIndex,
-            Types::EventCause cause) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Status removeSource(Types::DeviceId device, std::size_t sourceIndex, Types::EventCause cause) noexcept;
 
         /// @brief Merges devices identified by a decoder while retaining the first device ID.
         [[nodiscard]] GameWIP::Status::Types::Status groupDevices(
