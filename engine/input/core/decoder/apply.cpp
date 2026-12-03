@@ -4,6 +4,7 @@
 #include "input/internal/system_state.h"
 #include "input/internal/backend_writer.h"
 
+#include <algorithm>
 #include <new>
 
 namespace GameWIP::Input
@@ -26,26 +27,80 @@ namespace GameWIP::Input
 
     OperationResult Internal::DecoderManager::apply(SystemState &state) noexcept
     {
-        if(proposalBatches_.empty())
-        {
-            return OperationResult::success();
-        }
-
         try
         {
+            if(proposalBatches_.empty())
+            {
+                if(auto result = applyDeviceMetadata(state); !result.ok())
+                {
+                    return result;
+                }
+                return applySuppressions(state);
+            }
+
+            // Return request failures when another proposal prevents their dispatch.
+            const auto rejectFeatureRequests = [this](const Status &status)
+            {
+                for(const DecoderProposalBatch &batch : proposalBatches_)
+                {
+                    const auto entry = std::find_if(
+                        entries_.begin(),
+                        entries_.end(),
+                        [&batch](const Entry &candidate)
+                        {
+                            return candidate.id == batch.decoderId;
+                        });
+                    if(entry == entries_.end() || !entry->options.featureReports)
+                    {
+                        continue;
+                    }
+
+                    for(const DecoderProposal &proposal : batch.proposals)
+                    {
+                        if(proposal.kind == DecoderProposal::Kind::RequestFeatureReport)
+                        {
+                            entry->completedFeatureReports.push_back({
+                                .source = proposal.source,
+                                .requestId = proposal.requestId,
+                                .status = status,
+                            });
+                        }
+                    }
+                }
+            };
+
             // Merge device sources before adding controls to their final device.
             if(auto result = applyGroups(state); !result.ok())
             {
+                rejectFeatureRequests(result.status());
                 return result;
             }
             refreshSourceBindings(state);
 
+            // Apply labels and capabilities after grouping resolves final logical devices.
+            if(auto result = applyDeviceMetadata(state); !result.ok())
+            {
+                rejectFeatureRequests(result.status());
+                return result;
+            }
+
             // Publish decoded descriptors before values that refer to them.
             if(auto result = applyElements(state); !result.ok())
             {
+                rejectFeatureRequests(result.status());
                 return result;
             }
-            return applyValues(state);
+            if(auto result = applySuppressions(state); !result.ok())
+            {
+                rejectFeatureRequests(result.status());
+                return result;
+            }
+            if(auto result = applyValues(state); !result.ok())
+            {
+                rejectFeatureRequests(result.status());
+                return result;
+            }
+            return applyFeatureRequests(state);
         }
         catch(const std::bad_alloc &)
         {
@@ -76,8 +131,32 @@ namespace GameWIP::Input
                 }
             }
 
+            for(const NativeElementSuppressionRecord &suppression : entry.nativeSuppressions)
+            {
+                const Status restoreStatus = state.restoreElement(suppression.inputElement);
+                if(!restoreStatus.ok() && restoreStatus.code() != StatusCode::NotFound)
+                {
+                    return restoreStatus;
+                }
+            }
+
             entry.elements.clear();
+            entry.nativeSuppressions.clear();
+            if(!entry.deviceMetadata.empty())
+            {
+                entry.deviceMetadata.clear();
+                deviceMetadataDirty_ = true;
+            }
             entry.cleanupPending = false;
+        }
+
+        if(deviceMetadataDirty_)
+        {
+            const auto metadataResult = applyDeviceMetadata(state);
+            if(!metadataResult.ok())
+            {
+                return metadataResult.status();
+            }
         }
         return {};
     }

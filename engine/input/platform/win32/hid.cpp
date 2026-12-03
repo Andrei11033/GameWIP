@@ -20,6 +20,52 @@
 namespace GameWIP::Input::Platform::Win32
 {
     /// ------------------------------------------------------------
+    /// HID source capabilities
+    /// ------------------------------------------------------------
+
+    [[nodiscard]] static Types::DeviceCategory categoriesFromHidUsage(USAGE usagePage, USAGE usage) noexcept
+    {
+        if(usagePage == 0x01)
+        {
+            switch(usage)
+            {
+            case 0x01:
+            case 0x02:
+                return Types::DeviceCategory::Pointer;
+            case 0x04:
+            case 0x05:
+            case 0x08:
+                return Types::DeviceCategory::GameController;
+            case 0x06:
+            case 0x07:
+                return Types::DeviceCategory::Keyboard;
+            default:
+                break;
+            }
+        }
+        else if(usagePage == 0x0D)
+        {
+            switch(usage)
+            {
+            case 0x02:
+            case 0x03:
+                return Types::DeviceCategory::Pen;
+            case 0x04:
+            case 0x05:
+                return Types::DeviceCategory::TouchSurface;
+            default:
+                break;
+            }
+        }
+        else if(usagePage == 0x20)
+        {
+            return Types::DeviceCategory::Sensor;
+        }
+
+        return Types::DeviceCategory::None;
+    }
+
+    /// ------------------------------------------------------------
     /// HID control mapping
     /// ------------------------------------------------------------
 
@@ -304,11 +350,39 @@ namespace GameWIP::Input::Platform::Win32
     /// HID device discovery
     /// ------------------------------------------------------------
 
+    [[nodiscard]] static Types::SourceInfo *findHidSource(Types::DeviceInfo &device, std::string_view persistentKey) noexcept
+    {
+        if(persistentKey.empty())
+        {
+            return nullptr;
+        }
+
+        const auto source = std::find_if(
+            device.sources.begin(),
+            device.sources.end(),
+            [persistentKey](const Types::SourceInfo &candidate)
+            {
+                return candidate.backend == Types::BackendKind::Win32Hid && candidate.persistentKey == persistentKey;
+            });
+        return source == device.sources.end() ? nullptr : &*source;
+    }
+
+    [[nodiscard]] static bool hasActiveSource(const Types::DeviceInfo &device) noexcept
+    {
+        return std::any_of(
+            device.sources.begin(),
+            device.sources.end(),
+            [](const Types::SourceInfo &source)
+            {
+                return source.active;
+            });
+    }
+
     [[nodiscard]] bool addHidDevice(SystemState &state, AttachmentState &attachment, HANDLE nativeDevice)
     {
         if(DeviceBinding *existing = findHidDevice(attachment, nativeDevice); existing != nullptr)
         {
-            reconnectDevice(state, *existing);
+            reconnectDevice(state, attachment, *existing);
             return true;
         }
 
@@ -344,6 +418,9 @@ namespace GameWIP::Input::Platform::Win32
             Types::DeviceInfo *logicalDescriptor = findLogicalDevice(state, logicalPersistentKey);
             const bool newLogicalDevice = logicalDescriptor == nullptr;
             const bool logicalWasConnected = logicalDescriptor != nullptr && logicalDescriptor->connected;
+            bool sourceAdded = true;
+            bool sourceWasActive = false;
+            bool descriptorMetadataChanged = false;
 
             if(!newLogicalDevice)
             {
@@ -366,10 +443,14 @@ namespace GameWIP::Input::Platform::Win32
                 .backendName = "Win32 HID",
                 .active = true,
                 .persistentKey = sourcePersistentKey,
+                .transportLocator = nativeName,
                 .identityConfidence = sourcePersistentKey.empty() ? Types::IdentityConfidence::None : Types::IdentityConfidence::ConnectionPath,
                 .vendorId = static_cast<std::uint16_t>(nativeInfo.hid.dwVendorId),
                 .productId = static_cast<std::uint16_t>(nativeInfo.hid.dwProductId),
+                .categories = categoriesFromHidUsage(nativeInfo.hid.usUsagePage, nativeInfo.hid.usUsage),
             };
+            const std::optional<std::uint16_t> sourceVendorId = source.vendorId;
+            const std::optional<std::uint16_t> sourceProductId = source.productId;
             if(newLogicalDevice)
             {
                 Types::DeviceInfo nextDescriptor{
@@ -382,6 +463,7 @@ namespace GameWIP::Input::Platform::Win32
                     .identityConfidence = logicalIdentityConfidence,
                     .vendorId = source.vendorId,
                     .productId = source.productId,
+                    .categories = source.categories,
                     .connected = true,
                     .descriptorRevision = ++state.deviceRevision,
                     .sources = {source},
@@ -391,36 +473,51 @@ namespace GameWIP::Input::Platform::Win32
             }
             else
             {
-                logicalDescriptor->sources.push_back(std::move(source));
-                logicalDescriptor->connected = true;
-                logicalDescriptor->descriptorRevision = ++state.deviceRevision;
+                Types::SourceInfo *existingSource = findHidSource(*logicalDescriptor, sourcePersistentKey);
+                if(existingSource == nullptr)
+                {
+                    logicalDescriptor->sources.push_back(std::move(source));
+                    logicalDescriptor->categories |= logicalDescriptor->sources.back().categories;
+                }
+                else
+                {
+                    sourceAdded = false;
+                    sourceWasActive = existingSource->active;
+                }
+
                 if(static_cast<unsigned int>(logicalIdentityConfidence) > static_cast<unsigned int>(logicalDescriptor->identityConfidence))
                 {
                     logicalDescriptor->identityConfidence = logicalIdentityConfidence;
+                    descriptorMetadataChanged = true;
                 }
 
-                if(!logicalDescriptor->vendorId.has_value())
+                if(!logicalDescriptor->vendorId.has_value() && sourceVendorId.has_value())
                 {
-                    logicalDescriptor->vendorId = logicalDescriptor->sources.back().vendorId;
+                    logicalDescriptor->vendorId = sourceVendorId;
+                    descriptorMetadataChanged = true;
                 }
 
-                if(!logicalDescriptor->productId.has_value())
+                if(!logicalDescriptor->productId.has_value() && sourceProductId.has_value())
                 {
-                    logicalDescriptor->productId = logicalDescriptor->sources.back().productId;
+                    logicalDescriptor->productId = sourceProductId;
+                    descriptorMetadataChanged = true;
                 }
 
                 if(!deviceStrings.product.empty() && isGenericDeviceName(logicalDescriptor->name))
                 {
                     logicalDescriptor->name = deviceStrings.product;
+                    descriptorMetadataChanged = true;
                 }
 
                 if(logicalDescriptor->manufacturer.empty() && !deviceStrings.manufacturer.empty())
                 {
                     logicalDescriptor->manufacturer = deviceStrings.manufacturer;
+                    descriptorMetadataChanged = true;
                 }
             }
 
             Types::DeviceInfo &descriptor = *logicalDescriptor;
+            const std::size_t initialElementCount = descriptor.elements.size();
 
             // Read and validate the HID button and value capabilities.
             constexpr std::size_t maximumElements = 4096;
@@ -601,10 +698,31 @@ namespace GameWIP::Input::Platform::Win32
                 return false;
             }
             binding.hidUsageScratch.resize(std::max<ULONG>(usageCapacity, 1));
+            if(state.captureParsedHidFields)
+            {
+                binding.hidFieldScratch.reserve(binding.hidElements.size());
+            }
 
-            // Attach the source and publish the descriptor change.
+            // Attach the native handle and refresh its shared source state.
             attachment.devices.push_back(std::move(binding));
-            publishDeviceRegistration(state, descriptor, newLogicalDevice, logicalWasConnected, true);
+            if(Types::SourceInfo *registeredSource = findHidSource(descriptor, sourcePersistentKey); registeredSource != nullptr)
+            {
+                registeredSource->active = true;
+            }
+            descriptor.connected = hasActiveSource(descriptor);
+
+            const bool sourceChanged = sourceAdded || (findHidSource(descriptor, sourcePersistentKey) != nullptr && !sourceWasActive);
+            const bool descriptorChanged = sourceChanged || descriptorMetadataChanged || initialElementCount != descriptor.elements.size() ||
+                                           logicalWasConnected != descriptor.connected;
+            if(newLogicalDevice || descriptorChanged)
+            {
+                if(!newLogicalDevice)
+                {
+                    descriptor.descriptorRevision = ++state.deviceRevision;
+                }
+
+                publishDeviceRegistration(state, descriptor, newLogicalDevice, logicalWasConnected, descriptor.connected);
+            }
             return true;
         }
         catch(const std::bad_alloc &)
@@ -618,7 +736,7 @@ namespace GameWIP::Input::Platform::Win32
     {
         if(DeviceBinding *existing = findHidDevice(attachment, nativeDevice); existing != nullptr)
         {
-            reconnectDevice(state, *existing);
+            reconnectDevice(state, attachment, *existing);
             return true;
         }
 
@@ -643,6 +761,9 @@ namespace GameWIP::Input::Platform::Win32
             Types::DeviceInfo *logicalDescriptor = findLogicalDevice(state, logicalPersistentKey);
             const bool newLogicalDevice = logicalDescriptor == nullptr;
             const bool logicalWasConnected = logicalDescriptor != nullptr && logicalDescriptor->connected;
+            bool sourceAdded = true;
+            bool sourceWasActive = false;
+            bool descriptorMetadataChanged = false;
 
             if(!newLogicalDevice)
             {
@@ -670,10 +791,15 @@ namespace GameWIP::Input::Platform::Win32
                 .backendName = "Win32 HID",
                 .active = true,
                 .persistentKey = sourcePersistentKey,
+                .transportLocator = nativeName,
                 .identityConfidence = sourcePersistentKey.empty() ? Types::IdentityConfidence::None : Types::IdentityConfidence::ConnectionPath,
                 .vendorId = hasNativeInfo ? std::optional<std::uint16_t>{static_cast<std::uint16_t>(nativeInfo.hid.dwVendorId)} : std::nullopt,
                 .productId = hasNativeInfo ? std::optional<std::uint16_t>{static_cast<std::uint16_t>(nativeInfo.hid.dwProductId)} : std::nullopt,
+                .categories =
+                    hasNativeInfo ? categoriesFromHidUsage(nativeInfo.hid.usUsagePage, nativeInfo.hid.usUsage) : Types::DeviceCategory::None,
             };
+            const std::optional<std::uint16_t> sourceVendorId = source.vendorId;
+            const std::optional<std::uint16_t> sourceProductId = source.productId;
             if(newLogicalDevice)
             {
                 Types::DeviceInfo nextDescriptor{
@@ -685,6 +811,7 @@ namespace GameWIP::Input::Platform::Win32
                     .identityConfidence = logicalIdentityConfidence,
                     .vendorId = source.vendorId,
                     .productId = source.productId,
+                    .categories = source.categories,
                     .connected = true,
                     .descriptorRevision = ++state.deviceRevision,
                     .sources = {source},
@@ -694,29 +821,69 @@ namespace GameWIP::Input::Platform::Win32
             }
             else
             {
-                logicalDescriptor->sources.push_back(std::move(source));
-                logicalDescriptor->connected = true;
-                logicalDescriptor->descriptorRevision = ++state.deviceRevision;
+                Types::SourceInfo *existingSource = findHidSource(*logicalDescriptor, sourcePersistentKey);
+                if(existingSource == nullptr)
+                {
+                    logicalDescriptor->sources.push_back(std::move(source));
+                    logicalDescriptor->categories |= logicalDescriptor->sources.back().categories;
+                }
+                else
+                {
+                    sourceAdded = false;
+                    sourceWasActive = existingSource->active;
+                }
+
                 if(static_cast<unsigned int>(logicalIdentityConfidence) > static_cast<unsigned int>(logicalDescriptor->identityConfidence))
                 {
                     logicalDescriptor->identityConfidence = logicalIdentityConfidence;
+                    descriptorMetadataChanged = true;
+                }
+
+                if(!logicalDescriptor->vendorId.has_value() && sourceVendorId.has_value())
+                {
+                    logicalDescriptor->vendorId = sourceVendorId;
+                    descriptorMetadataChanged = true;
+                }
+
+                if(!logicalDescriptor->productId.has_value() && sourceProductId.has_value())
+                {
+                    logicalDescriptor->productId = sourceProductId;
+                    descriptorMetadataChanged = true;
                 }
 
                 if(!deviceStrings.product.empty() && isGenericDeviceName(logicalDescriptor->name))
                 {
                     logicalDescriptor->name = deviceStrings.product;
+                    descriptorMetadataChanged = true;
                 }
 
                 if(logicalDescriptor->manufacturer.empty() && !deviceStrings.manufacturer.empty())
                 {
                     logicalDescriptor->manufacturer = deviceStrings.manufacturer;
+                    descriptorMetadataChanged = true;
                 }
             }
 
-            // Attach the source and publish the device change.
+            // Attach the native handle and refresh its shared source state.
             attachment.devices.push_back(std::move(binding));
             Types::DeviceInfo &descriptor = *logicalDescriptor;
-            publishDeviceRegistration(state, descriptor, newLogicalDevice, logicalWasConnected, true);
+            if(Types::SourceInfo *registeredSource = findHidSource(descriptor, sourcePersistentKey); registeredSource != nullptr)
+            {
+                registeredSource->active = true;
+            }
+            descriptor.connected = hasActiveSource(descriptor);
+
+            const bool sourceChanged = sourceAdded || (findHidSource(descriptor, sourcePersistentKey) != nullptr && !sourceWasActive);
+            const bool descriptorChanged = sourceChanged || descriptorMetadataChanged || logicalWasConnected != descriptor.connected;
+            if(newLogicalDevice || descriptorChanged)
+            {
+                if(!newLogicalDevice)
+                {
+                    descriptor.descriptorRevision = ++state.deviceRevision;
+                }
+
+                publishDeviceRegistration(state, descriptor, newLogicalDevice, logicalWasConnected, descriptor.connected);
+            }
             return true;
         }
         catch(const std::bad_alloc &)

@@ -128,7 +128,7 @@ namespace GameWIP::Input::Platform::Win32
 
         if(DeviceBinding *existing = findNativeDevice(attachment, role, nativeDevice); existing != nullptr)
         {
-            reconnectDevice(state, *existing);
+            reconnectDevice(state, attachment, *existing);
             return true;
         }
         const std::uint32_t slot = static_cast<std::uint32_t>(attachment.devices.size() + 1);
@@ -165,6 +165,40 @@ namespace GameWIP::Input::Platform::Win32
         DeviceBinding &binding = attachment.devices.back();
         binding.nativeDevice = nativeDevice;
         return true;
+    }
+
+    [[nodiscard]] DeviceBinding *resolveRawDevice(SystemState &state, AttachmentState &attachment, DeviceRole role, HANDLE nativeDevice)
+    {
+        if(role != DeviceRole::Keyboard && role != DeviceRole::Mouse)
+        {
+            return nullptr;
+        }
+
+        // Register handles before routing their reports.
+        if(nativeDevice != nullptr)
+        {
+            if(DeviceBinding *existing = findNativeDevice(attachment, role, nativeDevice); existing != nullptr)
+            {
+                reconnectDevice(state, attachment, *existing);
+                return existing;
+            }
+
+            if(!addRawDevice(state, attachment, role, nativeDevice))
+            {
+                return nullptr;
+            }
+            return findNativeDevice(attachment, role, nativeDevice);
+        }
+
+        // Keep anonymous reports separate from enumerated physical devices.
+        if(DeviceBinding *fallback = findDevice(attachment, role, 0); fallback != nullptr)
+        {
+            return fallback;
+        }
+
+        const char *name = role == DeviceRole::Keyboard ? "Keyboard" : "Mouse";
+        addDevice(state, attachment, role, 0, name, {}, true);
+        return findDevice(attachment, role, 0);
     }
 
     [[nodiscard]] bool enumerateNativeDevices(SystemState &state, AttachmentState &attachment)

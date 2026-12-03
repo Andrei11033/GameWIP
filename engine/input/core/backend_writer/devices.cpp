@@ -205,6 +205,7 @@ namespace GameWIP::Input::Internal
             {
                 updated.identityConfidence = descriptor.identityConfidence;
             }
+            updated.categories |= Helpers::sourceCategories(updated.sources);
 
             // Commit the descriptor and initial control states.
             const std::uint64_t revision = state_->deviceRevision + 1;
@@ -212,6 +213,7 @@ namespace GameWIP::Input::Internal
 
             state_->devices.reserve(state_->devices.size() + (newDevice ? 1 : 0));
             state_->states.reserve(state_->states.size() + newStates.size());
+            state_->elementSuppressionCounts.reserve(state_->elementSuppressionCounts.size() + newStates.size());
             state_->elementSourceBindings.reserve(state_->elementSourceBindings.size() + newSourceBindings.size());
 
             // Publish one device lifecycle event for the descriptor update.
@@ -226,7 +228,7 @@ namespace GameWIP::Input::Internal
 
             for(Types::ElementState &elementState : newStates)
             {
-                state_->states.push_back(std::move(elementState));
+                state_->appendElementState(std::move(elementState));
             }
             for(const SystemState::ElementSourceBinding &binding : newSourceBindings)
             {

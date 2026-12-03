@@ -13,11 +13,6 @@ namespace GameWIP::Input
         using OperationResult = GameWIP::Status::Types::Result<void>;
         using Status = GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
-
-        [[nodiscard]] OperationResult failure(StatusCode code) noexcept
-        {
-            return OperationResult::failure(Status(code));
-        }
     } // namespace
 
     OperationResult Internal::DecoderManager::applyValues(SystemState &state)
@@ -41,6 +36,10 @@ namespace GameWIP::Input
             {
                 if(proposal.kind != DecoderProposal::Kind::ReportValue)
                 {
+                    if(proposal.kind == DecoderProposal::Kind::MarkDiscontinuity)
+                    {
+                        state.pendingDiscontinuity = true;
+                    }
                     continue;
                 }
 
@@ -53,13 +52,15 @@ namespace GameWIP::Input
                     });
                 if(element == entry->elements.end())
                 {
-                    return failure(StatusCode::NotFound);
+                    disableFailedDecoder(*entry, Types::DecoderFailureStage::Writer, Status(StatusCode::NotFound));
+                    break;
                 }
 
                 const Types::ElementInfo *descriptor = state.findElement(element->element);
                 if(descriptor == nullptr)
                 {
-                    return failure(StatusCode::NotFound);
+                    disableFailedDecoder(*entry, Types::DecoderFailureStage::Writer, Status(StatusCode::NotFound));
+                    break;
                 }
 
                 const Status reportStatus = writer.report(
@@ -71,7 +72,8 @@ namespace GameWIP::Input
                     false);
                 if(!reportStatus.ok())
                 {
-                    return OperationResult::failure(reportStatus);
+                    disableFailedDecoder(*entry, Types::DecoderFailureStage::Writer, reportStatus);
+                    break;
                 }
             }
         }

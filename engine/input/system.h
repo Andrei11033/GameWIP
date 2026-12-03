@@ -34,6 +34,32 @@ namespace GameWIP::Input::Types
 
     /// @brief Status and metadata returned by one frame capture.
     using CaptureResult = GameWIP::Status::Types::Result<CaptureInfo>;
+
+    /// @brief Point at which a decoder failed during an Input session.
+    enum class DecoderFailureStage : std::uint8_t
+    {
+        Start,        ///< Decoder session startup failed.
+        ProcessBatch, ///< Decoder callback failed while processing a batch.
+        Writer        ///< Decoder writer rejected a proposal during batch processing.
+    };
+
+    /// @brief One decoder failure retained for the current Input session.
+    struct DecoderFailureInfo
+    {
+        std::string_view decoderId{};                                  ///< Registered decoder identifier, borrowed from System.
+        DecoderFailureStage stage = DecoderFailureStage::ProcessBatch; ///< Failure stage.
+        GameWIP::Status::Types::Status status{};                       ///< Portable cause and optional diagnostic detail.
+    };
+
+    /// @brief One aggregated reason a backend or producer report was rejected.
+    struct InvalidReportFailureInfo
+    {
+        std::optional<Types::BackendKind> backend{}; ///< Backend responsible, when known.
+        std::optional<Types::DeviceId> device{};     ///< Device associated with the report, when known.
+        std::string_view context{};                  ///< Static explanation owned by the Input implementation.
+        GameWIP::Status::Types::Status status{};     ///< Portable cause and optional native error code.
+        std::uint64_t occurrences = 0;               ///< Number of matching failures in the session.
+    };
 } // namespace GameWIP::Input::Types
 
 namespace GameWIP::Input
@@ -150,6 +176,17 @@ namespace GameWIP::Input
         /// @brief Copies health counters accumulated during the current open session.
         /// @return A copy of health counters.
         [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<Types::Health> health() const noexcept;
+
+        /// @brief Borrows decoder failures recorded during the current open session.
+        /// @return One record for each decoder disabled after a failure, in failure order.
+        /// @note The span is owned by System and is invalidated by close. Call again to observe failures added later in the session.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<std::span<const Types::DecoderFailureInfo>> decoderFailures() const noexcept;
+
+        /// @brief Borrows aggregated invalid-report reasons recorded during the current open session.
+        /// @return One record per backend, device, cause, and context combination.
+        /// @note The span is owned by System and is invalidated by close. Details are retained only when an invalid report occurs.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<std::span<const Types::InvalidReportFailureInfo>> invalidReportFailures()
+            const noexcept;
 
         /// @brief Copies one device descriptor into caller-owned storage.
         /// @param id Runtime device identity to copy.

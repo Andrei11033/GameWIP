@@ -36,4 +36,13 @@ namespace GameWIP::Input::Internal::Helpers
         key.append(elementKey);
         return key;
     }
+
+    std::string sharedDecoderElementKey(std::string_view elementKey)
+    {
+        std::string key{"decoder:"};
+        key.append(std::to_string(elementKey.size()));
+        key.push_back(':');
+        key.append(elementKey);
+        return key;
+    }
 } // namespace GameWIP::Input::Internal::Helpers

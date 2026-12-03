@@ -48,7 +48,7 @@ namespace GameWIP::Input::Platform::Win32
     /// ------------------------------------------------------------
 
     void invalidateDevice(SystemState &state, AttachmentState &attachment, DeviceBinding &device, Types::EventCause cause) noexcept;
-    void reconnectDevice(SystemState &state, DeviceBinding &device) noexcept;
+    void reconnectDevice(SystemState &state, AttachmentState &attachment, DeviceBinding &device) noexcept;
     Types::ElementId addElement(
         SystemState &state,
         Types::DeviceInfo &device,

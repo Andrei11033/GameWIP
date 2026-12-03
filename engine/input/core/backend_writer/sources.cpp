@@ -218,6 +218,7 @@ namespace GameWIP::Input::Internal
         {
             Types::DeviceInfo updated = current;
             updated.sources.erase(updated.sources.begin() + static_cast<std::ptrdiff_t>(sourceIndex));
+            updated.categories = Helpers::sourceCategories(updated.sources);
 
             for(auto element = updated.elements.begin(); element != updated.elements.end();)
             {
@@ -254,6 +255,7 @@ namespace GameWIP::Input::Internal
                             },
                     });
                 }
+                state_->clearElementSuppressions(element->id);
                 element = updated.elements.erase(element);
             }
 
@@ -353,6 +355,7 @@ namespace GameWIP::Input::Internal
                         .previousKnown = false,
                     },
             });
+            state_->clearElementSuppressions(element.id);
         }
 
         const bool wasConnected = device.connected;

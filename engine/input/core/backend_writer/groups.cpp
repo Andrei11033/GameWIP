@@ -6,7 +6,9 @@
 #include "input/internal/helpers/backend_writer_helpers.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <functional>
+#include <limits>
 #include <new>
 #include <string>
 #include <utility>
@@ -19,6 +21,61 @@ namespace GameWIP::Input::Internal
     {
         using Status = GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
+
+        [[nodiscard]] Status validateSuppressionMerges(
+            const SystemState &state,
+            const std::vector<std::pair<Types::ElementId, Types::ElementId>> &remaps) noexcept
+        {
+            const std::uint64_t maximumCount = std::numeric_limits<std::uint32_t>::max();
+            for(std::size_t index = 0; index < remaps.size(); ++index)
+            {
+                const Types::ElementId destination = remaps[index].second;
+                if(remaps[index].first.slot == 0 || destination.slot == 0)
+                {
+                    return Status(StatusCode::InvalidData);
+                }
+
+                const std::size_t destinationIndex = static_cast<std::size_t>(destination.slot - 1);
+                if(destinationIndex >= state.elementSuppressionCounts.size())
+                {
+                    return Status(StatusCode::InvalidData);
+                }
+
+                const bool alreadyChecked = std::any_of(
+                    remaps.begin(),
+                    remaps.begin() + static_cast<std::ptrdiff_t>(index),
+                    [destination](const auto &candidate)
+                    {
+                        return candidate.second == destination && candidate.first.slot != destination.slot;
+                    });
+                if(alreadyChecked || remaps[index].first.slot == destination.slot)
+                {
+                    continue;
+                }
+
+                std::uint64_t mergedCount = state.elementSuppressionCounts[destinationIndex];
+                for(const auto &[source, target] : remaps)
+                {
+                    if(target != destination || source.slot == target.slot)
+                    {
+                        continue;
+                    }
+
+                    const std::size_t sourceIndex = static_cast<std::size_t>(source.slot - 1);
+                    if(sourceIndex >= state.elementSuppressionCounts.size())
+                    {
+                        return Status(StatusCode::InvalidData);
+                    }
+
+                    mergedCount += state.elementSuppressionCounts[sourceIndex];
+                    if(mergedCount > maximumCount)
+                    {
+                        return Status(StatusCode::SizeLimitExceeded);
+                    }
+                }
+            }
+            return {};
+        }
 
     } // namespace
 
@@ -202,8 +259,15 @@ namespace GameWIP::Input::Internal
                 mergedIds.push_back(sourceDevice.id);
             }
 
+            // Validate suppression-count transfers before mutating session state.
+            if(const Status suppressionStatus = validateSuppressionMerges(*state_, elementRemaps); !suppressionStatus.ok())
+            {
+                return suppressionStatus;
+            }
+
             merged.persistentKey.assign(persistentKey);
             merged.identityConfidence = confidence;
+            merged.categories |= Helpers::sourceCategories(merged.sources);
             const std::uint64_t revision = state_->deviceRevision + 1;
             merged.descriptorRevision = revision;
 
@@ -233,6 +297,7 @@ namespace GameWIP::Input::Internal
                     continue;
                 }
 
+                state_->mergeElementSuppressions(oldId, newId);
                 state_->elementAliases.emplace_back(oldId, newId);
                 const std::size_t stateIndex = static_cast<std::size_t>(oldId.slot - 1);
                 if(stateIndex < state_->states.size() && state_->states[stateIndex].id == oldId)

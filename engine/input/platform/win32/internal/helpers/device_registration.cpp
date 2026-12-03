@@ -75,6 +75,7 @@ namespace GameWIP::Input::Platform::Win32
 
         // Restore event, binding, and state collections.
         state_.states.resize(initialStateCount_);
+        state_.elementSuppressionCounts.resize(initialStateCount_);
         attachment_.devices.resize(initialBindingCount_);
         state_.pendingEvents.resize(initialEventCount_);
 

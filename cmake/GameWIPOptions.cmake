@@ -30,6 +30,8 @@ option(GAMEWIP_BUILD_TESTS "Build the standalone GameWIPTests executable" ${_gam
 
 option(GAMEWIP_BUILD_BENCHMARKS "Build the standalone GameWIPBenchmarks executable" ${_gamewip_default_build_benchmarks})
 
+option(GAMEWIP_BUILD_INPUT_EXTENSIONS "Build available Input extensions" ON)
+
 # Startup validation
 option(GAMEWIP_ENABLE_STARTUP_TESTS "Compile correctness tests into the game for opt-in --startup-tests execution" ${_gamewip_default_startup_tests})
 

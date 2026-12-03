@@ -113,7 +113,7 @@ namespace GameWIP::Input::Internal
 
             element.id = id;
             device.elements.push_back(element);
-            state_->states.push_back(std::move(initialState));
+            state_->appendElementState(std::move(initialState));
             ++state_->nextElementSlot;
 
             const std::uint64_t revision = ++state_->deviceRevision;
@@ -177,6 +177,8 @@ namespace GameWIP::Input::Internal
                     },
             });
         }
+
+        state_->clearElementSuppressions(element.id);
 
         device.elements.erase(device.elements.begin() + static_cast<std::ptrdiff_t>(elementIndex));
         const std::uint64_t revision = ++state_->deviceRevision;

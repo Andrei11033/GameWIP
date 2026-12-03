@@ -34,7 +34,7 @@ namespace GameWIP::Input
                    record.backendName == source.backendName && record.name == device.name && record.manufacturer == device.manufacturer &&
                    record.persistentKey == source.persistentKey && record.descriptor.identityConfidence == source.identityConfidence &&
                    record.descriptor.vendorId == source.vendorId && record.descriptor.productId == source.productId &&
-                   record.descriptor.connected == source.active;
+                   record.descriptor.connected == source.active && record.descriptor.categories == source.categories;
         }
 
         [[nodiscard]] std::size_t sourceForElement(
@@ -163,10 +163,12 @@ namespace GameWIP::Input
 
                 const bool added = !record->reported;
                 const bool changed = added || !sameSource(*record, device, source);
+                const bool capabilitiesChanged = added || record->descriptor.categories != source.categories;
                 record->seen = true;
                 record->key = std::move(key);
                 record->device = device.id;
                 record->sourceIndex = sourceIndex;
+                record->transportLocator = source.transportLocator;
                 if(changed)
                 {
                     record->backendName = source.backendName;
@@ -183,6 +185,7 @@ namespace GameWIP::Input
                     record->descriptor.vendorId = source.vendorId;
                     record->descriptor.productId = source.productId;
                     record->descriptor.connected = source.active;
+                    record->descriptor.categories = source.categories;
                     sourceChanges_.push_back({
                         .change = added ? DescriptorChange::Added : DescriptorChange::Updated,
                         .source = record->id,
@@ -190,6 +193,7 @@ namespace GameWIP::Input
                     });
                     record->reported = true;
                 }
+                deviceMetadataDirty_ = deviceMetadataDirty_ || capabilitiesChanged;
             }
         }
 
@@ -206,6 +210,7 @@ namespace GameWIP::Input
                 .descriptor = record.descriptor,
             });
             record.reported = false;
+            deviceMetadataDirty_ = true;
         }
 
         // Publish element descriptor changes against their owning source.

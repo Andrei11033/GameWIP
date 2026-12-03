@@ -131,26 +131,34 @@ namespace GameWIP::Input::Platform::Win32
 
     void publishHidReport(SystemState &state, DeviceBinding &device, std::span<const std::byte> report) noexcept
     {
-        appendRawReport(state, state.configuration, device.id, Types::BackendKind::Win32Hid, device.sourcePersistentKey, report);
-
         if(report.empty())
         {
-            ++state.health.totalInvalidReports;
-            state.pendingDiscontinuity = true;
+            appendRawReport(state, state.configuration, device.id, Types::BackendKind::Win32Hid, device.sourcePersistentKey, report);
+            state.recordInvalidReport(
+                GameWIP::Status::Types::Code::InvalidData,
+                "Win32 HID supplied an empty Input report.",
+                Types::BackendKind::Win32Hid,
+                device.id);
             return;
         }
 
         if(device.hidOpaque)
         {
+            appendRawReport(state, state.configuration, device.id, Types::BackendKind::Win32Hid, device.sourcePersistentKey, report);
             return;
         }
 
         if(device.hidPreparsedData.empty())
         {
-            ++state.health.totalInvalidReports;
-            state.pendingDiscontinuity = true;
+            appendRawReport(state, state.configuration, device.id, Types::BackendKind::Win32Hid, device.sourcePersistentKey, report);
+            state.recordInvalidReport(
+                GameWIP::Status::Types::Code::InvalidData,
+                "The HID device has no preparsed descriptor data.",
+                Types::BackendKind::Win32Hid,
+                device.id);
             return;
         }
+        device.hidFieldScratch.clear();
         auto preparsed = reinterpret_cast<PHIDP_PREPARSED_DATA>(device.hidPreparsedData.data());
         ULONG usageLength = 0;
         const BYTE reportId = std::to_integer<BYTE>(report.front());
@@ -174,8 +182,16 @@ namespace GameWIP::Input::Platform::Win32
                 static_cast<ULONG>(report.size()));
             if(usageStatus != HIDP_STATUS_SUCCESS && usageStatus != HIDP_STATUS_BUTTON_NOT_PRESSED)
             {
-                ++state.health.totalInvalidReports;
-                state.pendingDiscontinuity = true;
+                appendRawReport(state, state.configuration, device.id, Types::BackendKind::Win32Hid, device.sourcePersistentKey, report);
+                state.recordInvalidReport(
+                    GameWIP::Status::Types::Code::NativeFailure,
+                    "HidP_GetUsagesEx rejected the Input report.",
+                    Types::BackendKind::Win32Hid,
+                    device.id,
+                    GameWIP::Status::Types::NativeCode{
+                        .domain = GameWIP::Status::Types::NativeCodeDomain::NtStatus,
+                        .value = static_cast<std::int64_t>(usageStatus),
+                    });
                 return;
             }
         }
@@ -198,6 +214,20 @@ namespace GameWIP::Input::Platform::Win32
                         break;
                     }
                 }
+                if(state.captureParsedHidFields)
+                {
+                    device.hidFieldScratch.push_back({
+                        .identity =
+                            {
+                                .usagePage = element.usagePage,
+                                .usage = element.usage,
+                                .collection = element.linkCollection,
+                                .reportId = element.reportId,
+                                .component = element.component,
+                            },
+                        .value = pressed,
+                    });
+                }
                 publish(state, element.id, pressed, false);
                 continue;
             }
@@ -217,9 +247,32 @@ namespace GameWIP::Input::Platform::Win32
                 continue;
             }
             const Types::Value value = hidValue(element, rawValue);
+            if(state.captureParsedHidFields)
+            {
+                device.hidFieldScratch.push_back({
+                    .identity =
+                        {
+                            .usagePage = element.usagePage,
+                            .usage = element.usage,
+                            .collection = element.linkCollection,
+                            .reportId = element.reportId,
+                            .component = element.component,
+                        },
+                    .value = value,
+                });
+            }
             publish(state, element.id, value, !element.absolute);
             publishNormalizedGamepad(state, device, element, value);
         }
+
+        appendRawReport(
+            state,
+            state.configuration,
+            device.id,
+            Types::BackendKind::Win32Hid,
+            device.sourcePersistentKey,
+            report,
+            device.hidFieldScratch);
     }
 
 } // namespace GameWIP::Input::Platform::Win32

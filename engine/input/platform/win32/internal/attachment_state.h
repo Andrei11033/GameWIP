@@ -135,6 +135,7 @@ namespace GameWIP::Input::Internal::Win32
 
             // HID parser storage
             std::vector<HidElement> hidElements{};
+            std::vector<Types::HidFieldValue> hidFieldScratch{};
             std::vector<NormalizedElement> normalizedElements{};
             std::vector<std::byte> hidPreparsedData{};
             std::vector<USAGE_AND_PAGE> hidUsageScratch{};
@@ -251,7 +252,8 @@ namespace GameWIP::Input::Platform::Win32
         Types::DeviceId device,
         Types::BackendKind backend,
         std::string_view sourcePersistentKey,
-        std::span<const std::byte> bytes) noexcept;
+        std::span<const std::byte> bytes,
+        std::span<const Types::HidFieldValue> fields = {}) noexcept;
 
     /// ------------------------------------------------------------
     /// Text input
@@ -335,6 +337,7 @@ namespace GameWIP::Input::Platform::Win32
     void unregisterRawInput(AttachmentState &attachment) noexcept;
     [[nodiscard]] bool enumerateNativeDevices(SystemState &state, AttachmentState &attachment);
     [[nodiscard]] bool addRawDevice(SystemState &state, AttachmentState &attachment, DeviceRole role, HANDLE nativeDevice);
+    [[nodiscard]] DeviceBinding *resolveRawDevice(SystemState &state, AttachmentState &attachment, DeviceRole role, HANDLE nativeDevice);
     [[nodiscard]] bool addHidDevice(SystemState &state, AttachmentState &attachment, HANDLE nativeDevice);
     [[nodiscard]] bool addOpaqueHidDevice(SystemState &state, AttachmentState &attachment, HANDLE nativeDevice);
     void publishHidReport(SystemState &state, DeviceBinding &device, std::span<const std::byte> report) noexcept;

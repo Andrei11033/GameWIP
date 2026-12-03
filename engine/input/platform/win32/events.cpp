@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <new>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace GameWIP::Input::Platform::Win32
@@ -277,8 +278,10 @@ namespace GameWIP::Input::Platform::Win32
 
             if(keyboard == nullptr)
             {
-                ++state.health.totalInvalidReports;
-                state.pendingDiscontinuity = true;
+                state.recordInvalidReport(
+                    GameWIP::Status::Types::Code::NotFound,
+                    "A queued keyboard transition has no registered keyboard device.",
+                    Types::BackendKind::Win32WindowMessage);
                 continue;
             }
 
@@ -286,8 +289,11 @@ namespace GameWIP::Input::Platform::Win32
             ElementBinding *element = standardElement(*keyboard, standard);
             if(element == nullptr)
             {
-                ++state.health.totalInvalidReports;
-                state.pendingDiscontinuity = true;
+                state.recordInvalidReport(
+                    GameWIP::Status::Types::Code::NotFound,
+                    "A queued keyboard transition has no matching key element.",
+                    Types::BackendKind::Win32WindowMessage,
+                    keyboard->id);
                 continue;
             }
 
@@ -305,7 +311,8 @@ namespace GameWIP::Input::Platform::Win32
         Types::DeviceId device,
         Types::BackendKind backend,
         std::string_view sourcePersistentKey,
-        std::span<const std::byte> bytes) noexcept
+        std::span<const std::byte> bytes,
+        std::span<const Types::HidFieldValue> fields) noexcept
     {
         if(!configuration.captureRawReports)
         {
@@ -318,7 +325,14 @@ namespace GameWIP::Input::Platform::Win32
             return;
         }
 
-        const std::size_t count = std::min(bytes.size(), configuration.maximumRawReportBytes);
+        const std::size_t byteCount = std::min(bytes.size(), configuration.maximumRawReportBytes);
+        const std::size_t fieldOffset = state.pendingHidFields.size();
+        const std::size_t remainingFieldCapacity = state.captureParsedHidFields && configuration.maximumRawReportFields > fieldOffset
+                                                       ? configuration.maximumRawReportFields - fieldOffset
+                                                       : 0;
+        const std::size_t fieldCount = std::min(fields.size(), remainingFieldCapacity);
+        const std::size_t initialFieldCount = state.pendingHidFields.size();
+        bool reportAdded = false;
         try
         {
             Types::RawReport report{
@@ -327,17 +341,30 @@ namespace GameWIP::Input::Platform::Win32
                 .sourcePersistentKey = std::string{sourcePersistentKey},
                 .timestamp = now(),
             };
-            report.bytes.assign(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(count));
+            report.bytes.assign(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(byteCount));
             state.pendingRawReports.push_back(std::move(report));
+            reportAdded = true;
+            state.pendingHidFields.insert(state.pendingHidFields.end(), fields.begin(), fields.begin() + static_cast<std::ptrdiff_t>(fieldCount));
+            state.pendingRawReportFieldRanges.push_back({fieldOffset, fieldCount});
 
-            if(count != bytes.size())
+            const bool bytesTruncated = byteCount != bytes.size();
+            const bool fieldsTruncated = state.captureParsedHidFields && fieldCount != fields.size();
+            if(bytesTruncated || fieldsTruncated)
             {
-                ++state.health.totalInvalidReports;
-                state.pendingDiscontinuity = true;
+                const std::string_view reason = bytesTruncated && fieldsTruncated
+                                                    ? "Raw report bytes and parsed HID fields exceeded their capture limits."
+                                                : bytesTruncated ? "Raw report bytes exceeded the configured capture limit."
+                                                                 : "Parsed HID fields exceeded their configured capture limit.";
+                state.recordInvalidReport(GameWIP::Status::Types::Code::SizeLimitExceeded, reason, backend, device);
             }
         }
         catch(const std::bad_alloc &)
         {
+            if(reportAdded)
+            {
+                state.pendingRawReports.pop_back();
+            }
+            state.pendingHidFields.resize(initialFieldCount);
             state.pendingDiscontinuity = true;
         }
     }

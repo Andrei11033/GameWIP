@@ -34,20 +34,11 @@ namespace GameWIP::Input
         elementChanges_.clear();
         observations_.clear();
         rawReports_.clear();
+        rawReportsWithoutFields_.clear();
 
         if(immediate && !descriptorsChanged)
         {
             return GameWIP::Status::Types::Result<void>::success();
-        }
-
-        if(!descriptorsChanged)
-        {
-            const bool hasPendingEvents = !state.pendingEvents.empty() && state.pendingEvents.back().sequence > state.decoderProcessedSequence;
-            const bool hasPendingRawReports = wantsRawReports() && state.decoderRawReportCursor < state.pendingRawReports.size();
-            if(!hasPendingEvents && !hasPendingRawReports && !state.pendingDiscontinuity)
-            {
-                return GameWIP::Status::Types::Result<void>::success();
-            }
         }
 
         try
@@ -60,6 +51,34 @@ namespace GameWIP::Input
                     return result;
                 }
             }
+            retireFeatureTransports();
+
+            // Poll only opted-in asynchronous Feature requests.
+            if(!immediate)
+            {
+                if(auto result = pollFeatureReports(); !result.ok())
+                {
+                    return result;
+                }
+            }
+
+            if(!descriptorsChanged)
+            {
+                const bool hasPendingEvents = !state.pendingEvents.empty() && state.pendingEvents.back().sequence > state.decoderProcessedSequence;
+                const bool hasPendingRawReports = wantsRawReports() && state.decoderRawReportCursor < state.pendingRawReports.size();
+                const bool hasFeatureCompletions = std::any_of(
+                    entries_.begin(),
+                    entries_.end(),
+                    [](const Entry &entry)
+                    {
+                        return entry.enabled && !entry.completedFeatureReports.empty();
+                    });
+                if(!hasPendingEvents && !hasPendingRawReports && !hasFeatureCompletions && !state.pendingDiscontinuity)
+                {
+                    return GameWIP::Status::Types::Result<void>::success();
+                }
+            }
+
             // Build value and raw-report views once per frame capture.
             if(!immediate)
             {
@@ -150,11 +169,21 @@ namespace GameWIP::Input
 
                         if(matchingSource != nullptr)
                         {
+                            std::span<const Types::HidFieldValue> fields{};
+                            if(index < state.pendingRawReportFieldRanges.size())
+                            {
+                                const Internal::RawReportFieldRange range = state.pendingRawReportFieldRanges[index];
+                                if(range.offset <= state.pendingHidFields.size() && range.count <= state.pendingHidFields.size() - range.offset)
+                                {
+                                    fields = std::span<const Types::HidFieldValue>(state.pendingHidFields).subspan(range.offset, range.count);
+                                }
+                            }
                             rawReports_.push_back({
                                 .source = matchingSource->id,
                                 .backend = report.backend,
                                 .timestamp = report.timestamp,
                                 .bytes = report.bytes,
+                                .fields = fields,
                             });
                         }
                     }
@@ -166,9 +195,30 @@ namespace GameWIP::Input
                 .elements = elementChanges_,
                 .observations = observations_,
                 .rawReports = rawReports_,
+                .featureReports = {},
                 .immediate = immediate,
                 .discontinuity = state.pendingDiscontinuity,
             };
+
+            // Build one reusable view for decoders that need report bytes only.
+            const bool hasFieldConsumer = wantsParsedHidFields();
+            const bool hasByteOnlyConsumer = std::any_of(
+                entries_.begin(),
+                entries_.end(),
+                [](const Entry &entry)
+                {
+                    return entry.enabled && entry.options.rawReports && !entry.options.parsedHidFields;
+                });
+            if(hasFieldConsumer && hasByteOnlyConsumer)
+            {
+                rawReportsWithoutFields_.reserve(rawReports_.size());
+                for(const RawReportView &report : rawReports_)
+                {
+                    RawReportView byteOnlyReport = report;
+                    byteOnlyReport.fields = {};
+                    rawReportsWithoutFields_.push_back(byteOnlyReport);
+                }
+            }
             const auto processResult = process(batch);
             if(!processResult.ok())
             {

@@ -5,6 +5,7 @@
 
 #include "input/internal/value.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <new>
@@ -15,6 +16,23 @@ namespace GameWIP::Input::Types
 {
     namespace
     {
+        [[nodiscard]] std::size_t stateIndex(std::span<const ElementState> states, ElementId id) noexcept
+        {
+            const auto state = std::lower_bound(
+                states.begin(),
+                states.end(),
+                id.slot,
+                [](const ElementState &candidate, std::uint32_t slot)
+                {
+                    return candidate.id.slot < slot;
+                });
+            if(state == states.end() || state->id != id)
+            {
+                return states.size();
+            }
+            return static_cast<std::size_t>(state - states.begin());
+        }
+
         [[nodiscard]] std::optional<Scalar> subtract(const Scalar &current, const Scalar &previous) noexcept
         {
             return std::visit(
@@ -183,12 +201,13 @@ namespace GameWIP::Input::Types
                 continue;
             }
 
-            const std::size_t stateIndex = static_cast<std::size_t>(elementEvent->id.slot - 1);
-            if(stateIndex >= states.size() || states[stateIndex].id != elementEvent->id)
+            const std::size_t stateIndexForEvent = stateIndex(states, elementEvent->id);
+            if(stateIndexForEvent == states.size())
             {
                 continue;
             }
 
+            const std::size_t stateIndex = stateIndexForEvent;
             const ElementState &state = states[stateIndex];
             const ValueKind kind = Internal::valueKind(state.value);
             const std::size_t componentTotalForState = Internal::componentCount(kind);
@@ -308,8 +327,8 @@ namespace GameWIP::Input::Types
             return nullptr;
         }
 
-        const std::size_t index = static_cast<std::size_t>(id.slot - 1);
-        return index < states_.size() && states_[index].id == id ? &states_[index] : nullptr;
+        const std::size_t index = stateIndex(states_, id);
+        return index < states_.size() ? &states_[index] : nullptr;
     }
 
     const Value *Frame::value(ElementId id) const noexcept
@@ -331,12 +350,12 @@ namespace GameWIP::Input::Types
 
     std::uint32_t Frame::changeCount(ElementId id) const noexcept
     {
-        if(state(id) == nullptr || id.slot == 0)
+        const std::size_t index = stateIndex(states_, id);
+        if(index == states_.size())
         {
             return 0;
         }
 
-        const std::size_t index = static_cast<std::size_t>(id.slot - 1);
         return index < elementChanges_.size() ? elementChanges_[index].changeCount : 0;
     }
 
@@ -359,19 +378,14 @@ namespace GameWIP::Input::Types
 
     const Frame::ComponentChangeSummary *Frame::componentChange(ComponentId id) const noexcept
     {
-        if(state(id.element) == nullptr || id.element.slot == 0)
+        const std::size_t stateIndexForElement = stateIndex(states_, id.element);
+        if(stateIndexForElement == states_.size() || stateIndexForElement + 1 >= componentOffsets_.size())
         {
             return nullptr;
         }
 
-        const std::size_t stateIndex = static_cast<std::size_t>(id.element.slot - 1);
-        if(stateIndex + 1 >= componentOffsets_.size())
-        {
-            return nullptr;
-        }
-
-        const std::size_t offset = componentOffsets_[stateIndex];
-        const std::size_t end = componentOffsets_[stateIndex + 1];
+        const std::size_t offset = componentOffsets_[stateIndexForElement];
+        const std::size_t end = componentOffsets_[stateIndexForElement + 1];
         if(id.index >= end - offset)
         {
             return nullptr;

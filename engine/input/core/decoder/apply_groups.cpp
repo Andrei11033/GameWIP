@@ -6,6 +6,8 @@
 #include "input/internal/helpers/decoder_helpers.h"
 
 #include <algorithm>
+#include <iterator>
+#include <string_view>
 #include <vector>
 
 namespace GameWIP::Input
@@ -75,6 +77,69 @@ namespace GameWIP::Input
             }
             return false;
         }
+
+        [[nodiscard]] OperationResult prioritizeExistingGroupIdentity(
+            Internal::SystemState &state,
+            std::string_view identityKey,
+            std::vector<Types::DeviceId> &devices,
+            std::vector<std::size_t> &sourceOffsets,
+            std::vector<Types::DeviceId> &groupMembers)
+        {
+            const auto alias = std::find_if(
+                state.deviceIdentityAliases.begin(),
+                state.deviceIdentityAliases.end(),
+                [identityKey](const Internal::SystemState::DeviceIdentityAlias &candidate)
+                {
+                    return candidate.key == identityKey;
+                });
+            if(alias == state.deviceIdentityAliases.end())
+            {
+                return OperationResult::success();
+            }
+
+            // Reuse a retained identity owner when a reconnect proposes another source first.
+            const Types::DeviceId canonicalId = state.resolveDeviceId(alias->device);
+            const std::size_t canonicalIndex = state.findDeviceIndex(canonicalId);
+            if(canonicalIndex == state.devices.size())
+            {
+                return OperationResult::success();
+            }
+
+            auto selected = std::find(devices.begin(), devices.end(), canonicalId);
+            if(selected == devices.end())
+            {
+                if(state.devices[canonicalIndex].connected)
+                {
+                    return failure(StatusCode::ResourceBusy);
+                }
+
+                devices.insert(devices.begin(), canonicalId);
+            }
+            else if(selected != devices.begin())
+            {
+                std::rotate(devices.begin(), selected, std::next(selected));
+            }
+
+            // Rebuild offsets after changing the merge order.
+            groupMembers.assign(devices.begin(), devices.end());
+            sourceOffsets.clear();
+            sourceOffsets.reserve(devices.size());
+
+            std::size_t sourceCount = 0;
+            for(const Types::DeviceId device : devices)
+            {
+                const std::size_t deviceIndex = state.findDeviceIndex(device);
+                if(deviceIndex == state.devices.size())
+                {
+                    return failure(StatusCode::NotFound);
+                }
+
+                sourceOffsets.push_back(sourceCount);
+                sourceCount += state.devices[deviceIndex].sources.size();
+            }
+
+            return OperationResult::success();
+        }
     } // namespace
 
     OperationResult Internal::DecoderManager::applyGroups(SystemState &state)
@@ -132,6 +197,11 @@ namespace GameWIP::Input
                     }
                 }
 
+                if(auto result = prioritizeExistingGroupIdentity(state, proposal.key, devices, sourceOffsets, groupMembers); !result.ok())
+                {
+                    return result;
+                }
+
                 // Preserve every source index across the merge, including ungrouped sources on those devices.
                 for(DecoderSourceRecord &record : sources_)
                 {
@@ -163,6 +233,7 @@ namespace GameWIP::Input
                 {
                     return OperationResult::failure(groupStatus);
                 }
+                deviceMetadataDirty_ = true;
 
                 const Types::DeviceId target = state.resolveDeviceId(groupMembers.front());
                 for(const GroupedSourceBinding &binding : bindings)

@@ -4,6 +4,7 @@
 #include "input/internal/decoder_state.h"
 #include "input/internal/helpers/element_descriptor.h"
 #include "input/internal/value.h"
+#include "unicode/unicode.h"
 
 #include <new>
 #include <string>
@@ -14,6 +15,7 @@ namespace GameWIP::Input
     namespace
     {
         using OperationResult = GameWIP::Status::Types::Result<void>;
+        using RequestResult = GameWIP::Status::Types::Result<std::uint64_t>;
         using Status = GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
@@ -119,6 +121,38 @@ namespace GameWIP::Input
         }
     }
 
+    GameWIP::Status::Types::Result<void> DecoderWriter::setDeviceMetadata(BackendSourceRef source, const DeviceMetadataView &metadata) noexcept
+    {
+        constexpr std::uint8_t knownCategories =
+            static_cast<std::uint8_t>(Types::DeviceCategory::Keyboard) | static_cast<std::uint8_t>(Types::DeviceCategory::Pointer) |
+            static_cast<std::uint8_t>(Types::DeviceCategory::GameController) | static_cast<std::uint8_t>(Types::DeviceCategory::TouchSurface) |
+            static_cast<std::uint8_t>(Types::DeviceCategory::Sensor) | static_cast<std::uint8_t>(Types::DeviceCategory::Pen);
+        const std::uint8_t categoryBits = static_cast<std::uint8_t>(metadata.categories);
+        if(state_ == nullptr || !source.isValid() || metadata.displayName.find('\0') != std::string_view::npos ||
+           (categoryBits & static_cast<std::uint8_t>(~knownCategories)) != 0)
+        {
+            return failure(StatusCode::InvalidArgument);
+        }
+        if(GameWIP::Unicode::Utf8::validate(metadata.displayName).outcome != GameWIP::Unicode::Types::ValidationOutcome::Valid)
+        {
+            return failure(StatusCode::EncodingFailed);
+        }
+
+        try
+        {
+            Internal::DecoderProposal proposal{};
+            proposal.kind = Internal::DecoderProposal::Kind::SetDeviceMetadata;
+            proposal.source = source;
+            proposal.displayName.assign(metadata.displayName);
+            proposal.categories = metadata.categories;
+            return appendProposal(*state_, std::move(proposal));
+        }
+        catch(const std::bad_alloc &)
+        {
+            return abortBatch(state_, StatusCode::OutOfMemory);
+        }
+    }
+
     GameWIP::Status::Types::Result<void> DecoderWriter::addElement(
         BackendSourceRef source,
         std::string_view localKey,
@@ -142,7 +176,10 @@ namespace GameWIP::Input
             proposal.source = source;
             proposal.key = qualifiedKey(state_->decoderId, localKey);
             proposal.name = descriptor.name;
-            proposal.persistentKey = descriptor.persistentKey.empty() ? proposal.key : qualifiedKey(state_->decoderId, descriptor.persistentKey);
+            if(!descriptor.persistentKey.empty())
+            {
+                proposal.persistentKey = qualifiedKey(state_->decoderId, descriptor.persistentKey);
+            }
             proposal.identity = descriptor.identity;
             proposal.valueKind = descriptor.kind;
             proposal.reporting = descriptor.reporting;
@@ -175,6 +212,32 @@ namespace GameWIP::Input
         {
             return abortBatch(state_, StatusCode::OutOfMemory);
         }
+    }
+
+    GameWIP::Status::Types::Result<void> DecoderWriter::suppressElement(BackendElementRef element) noexcept
+    {
+        if(state_ == nullptr || !element.isValid())
+        {
+            return failure(StatusCode::InvalidArgument);
+        }
+
+        Internal::DecoderProposal proposal{};
+        proposal.kind = Internal::DecoderProposal::Kind::SuppressElement;
+        proposal.element = element;
+        return appendProposal(*state_, std::move(proposal));
+    }
+
+    GameWIP::Status::Types::Result<void> DecoderWriter::restoreElement(BackendElementRef element) noexcept
+    {
+        if(state_ == nullptr || !element.isValid())
+        {
+            return failure(StatusCode::InvalidArgument);
+        }
+
+        Internal::DecoderProposal proposal{};
+        proposal.kind = Internal::DecoderProposal::Kind::RestoreElement;
+        proposal.element = element;
+        return appendProposal(*state_, std::move(proposal));
     }
 
     /// ------------------------------------------------------------
@@ -211,5 +274,61 @@ namespace GameWIP::Input
         {
             return abortBatch(state_, StatusCode::OutOfMemory);
         }
+    }
+
+    GameWIP::Status::Types::Result<void> DecoderWriter::markDiscontinuity() noexcept
+    {
+        if(state_ == nullptr)
+        {
+            return failure(StatusCode::NotOpen);
+        }
+        if(state_->immediate)
+        {
+            return failure(StatusCode::Unsupported);
+        }
+
+        Internal::DecoderProposal proposal{};
+        proposal.kind = Internal::DecoderProposal::Kind::MarkDiscontinuity;
+        return appendProposal(*state_, std::move(proposal));
+    }
+
+    GameWIP::Status::Types::Result<std::uint64_t> DecoderWriter::requestFeatureReport(BackendSourceRef source, std::uint8_t reportId) noexcept
+    {
+        if(state_ == nullptr || !source.isValid())
+        {
+            return RequestResult::failure(Status(StatusCode::InvalidArgument));
+        }
+        if(!state_->featureReportsEnabled)
+        {
+            return RequestResult::failure(Status(StatusCode::Unsupported));
+        }
+        if(state_->outstandingFeatureRequests == nullptr || state_->nextFeatureRequestId == nullptr)
+        {
+            return RequestResult::failure(Status(StatusCode::NotOpen));
+        }
+        if(*state_->outstandingFeatureRequests >= state_->maximumPendingFeatureRequests)
+        {
+            return RequestResult::failure(Status(StatusCode::ResourceBusy));
+        }
+        if(*state_->nextFeatureRequestId == 0)
+        {
+            return RequestResult::failure(Status(StatusCode::SizeLimitExceeded));
+        }
+
+        Internal::DecoderProposal proposal{};
+        proposal.kind = Internal::DecoderProposal::Kind::RequestFeatureReport;
+        proposal.source = source;
+        proposal.requestId = *state_->nextFeatureRequestId;
+        proposal.reportId = reportId;
+        const std::uint64_t requestId = proposal.requestId;
+        const auto result = appendProposal(*state_, std::move(proposal));
+        if(!result.ok())
+        {
+            return RequestResult::failure(result.status());
+        }
+
+        ++*state_->nextFeatureRequestId;
+        ++*state_->outstandingFeatureRequests;
+        return RequestResult::success(requestId);
     }
 } // namespace GameWIP::Input

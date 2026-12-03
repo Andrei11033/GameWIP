@@ -3,6 +3,8 @@
 #pragma once
 
 #include "input/decoder.h"
+#include "input/system.h"
+#include "hid/device.h"
 
 #include <cstdint>
 #include <memory>
@@ -15,28 +17,42 @@ namespace GameWIP::Input::Internal
 {
     struct SystemState;
 
+    /// ------------------------------------------------------------
+    /// Decoder proposals
+    /// ------------------------------------------------------------
+
     struct DecoderProposal
     {
-        // Proposal identity
+        // Proposal kind
         enum class Kind : std::uint8_t
         {
             GroupSources,
             AddElement,
             RemoveElement,
-            ReportValue
+            SetDeviceMetadata,
+            SuppressElement,
+            RestoreElement,
+            ReportValue,
+            MarkDiscontinuity,
+            RequestFeatureReport
         };
 
         Kind kind = Kind::GroupSources;
+
+        // Proposal identity
         std::string key{};
         std::string name{};
+        std::string displayName{};
         std::string persistentKey{};
 
         // Referenced backend objects
         std::vector<BackendSourceRef> sources{};
         BackendSourceRef source{};
+        BackendElementRef element{};
 
         // Decoded control description
         Types::IdentityConfidence confidence = Types::IdentityConfidence::None;
+        Types::DeviceCategory categories = Types::DeviceCategory::None;
         Types::ControlIdentity identity{};
         Types::ValueKind valueKind = Types::ValueKind::None;
         Types::ReportingMode reporting = Types::ReportingMode::Absolute;
@@ -46,6 +62,10 @@ namespace GameWIP::Input::Internal
         // Reported value
         Types::Value value{};
         Types::Timestamp timestamp{};
+
+        // Feature-report request
+        std::uint64_t requestId = 0;
+        std::uint8_t reportId = 0;
     };
 
     struct DecoderWriterState
@@ -56,6 +76,12 @@ namespace GameWIP::Input::Internal
         std::size_t maximumProposals = 0;
         bool immediate = false;
 
+        // Feature-report access
+        bool featureReportsEnabled = false;
+        std::size_t maximumPendingFeatureRequests = 0;
+        std::size_t *outstandingFeatureRequests = nullptr;
+        std::uint64_t *nextFeatureRequestId = nullptr;
+
         // Callback failure
         GameWIP::Status::Types::Status failure{};
     };
@@ -65,6 +91,10 @@ namespace GameWIP::Input::Internal
         std::string_view decoderId{};
         std::span<const DecoderProposal> proposals{};
     };
+
+    /// ------------------------------------------------------------
+    /// Descriptor records
+    /// ------------------------------------------------------------
 
     struct DecoderSourceRecord
     {
@@ -80,6 +110,7 @@ namespace GameWIP::Input::Internal
         std::string name{};
         std::string manufacturer{};
         std::string persistentKey{};
+        std::string transportLocator{};
 
         // Batch state
         bool seen = false;
@@ -106,10 +137,21 @@ namespace GameWIP::Input::Internal
 
     struct DecodedElementRecord
     {
+        // Published control identity
         std::string key{};
         BackendSourceRef source{};
         Types::ElementId element{};
     };
+
+    struct NativeElementSuppressionRecord
+    {
+        BackendElementRef element{};
+        Types::ElementId inputElement{};
+    };
+
+    /// ------------------------------------------------------------
+    /// Decoder lifecycle
+    /// ------------------------------------------------------------
 
     class DecoderManager final
     {
@@ -118,32 +160,91 @@ namespace GameWIP::Input::Internal
         DecoderManager(const DecoderManager &) = delete;
         DecoderManager &operator=(const DecoderManager &) = delete;
 
+        // Registration and lifecycle
         [[nodiscard]] GameWIP::Status::Types::Result<void> add(
             std::string_view id,
             std::unique_ptr<Decoder> decoder,
             const DecoderOptions &options) noexcept;
         [[nodiscard]] GameWIP::Status::Types::Result<void> start() noexcept;
         void stop() noexcept;
+
+        // Batch processing
         [[nodiscard]] GameWIP::Status::Types::Result<void> process(SystemState &state, bool immediate = false) noexcept;
         [[nodiscard]] GameWIP::Status::Types::Result<void> apply(SystemState &state) noexcept;
+
+        // Runtime state
         [[nodiscard]] bool hasEnabledDecoders() const noexcept;
         [[nodiscard]] bool wantsRawReports() const noexcept;
         [[nodiscard]] bool requestsRawReports() const noexcept;
+        [[nodiscard]] bool wantsParsedHidFields() const noexcept;
+        [[nodiscard]] bool requestsParsedHidFields() const noexcept;
         [[nodiscard]] std::uint64_t failureCount() const noexcept;
+        [[nodiscard]] std::span<const Types::DecoderFailureInfo> failures() const noexcept;
 
     private:
+        // Batch collection and validation
         [[nodiscard]] GameWIP::Status::Types::Result<void> process(const DecoderBatchView &batch);
         [[nodiscard]] GameWIP::Status::Types::Result<void> updateDescriptors(SystemState &state);
+
+        // Proposal application
         [[nodiscard]] GameWIP::Status::Types::Result<void> applyGroups(SystemState &state);
+        [[nodiscard]] GameWIP::Status::Types::Result<void> applyDeviceMetadata(SystemState &state);
         void refreshSourceBindings(SystemState &state);
         [[nodiscard]] GameWIP::Status::Types::Result<void> applyElements(SystemState &state);
+        [[nodiscard]] GameWIP::Status::Types::Result<void> applySuppressions(SystemState &state);
         [[nodiscard]] GameWIP::Status::Types::Result<void> applyValues(SystemState &state);
+
+        // Feature reports
+        [[nodiscard]] GameWIP::Status::Types::Result<void> applyFeatureRequests(SystemState &state);
+        [[nodiscard]] GameWIP::Status::Types::Result<void> pollFeatureReports() noexcept;
+        void retireFeatureTransports() noexcept;
+
+        // Failure cleanup
         [[nodiscard]] GameWIP::Status::Types::Status cleanupFailedDecoders(SystemState &state) noexcept;
 
         friend GameWIP::Status::Types::Status processDecoders(SystemState &state, bool immediate) noexcept;
 
         struct Entry
         {
+            // Feature-report transport records
+            struct FeatureTransport
+            {
+                // Open transport
+                BackendSourceRef source{};
+                std::string transportLocator{};
+                GameWIP::HID::DeviceConnection connection{};
+
+                // Reusable report storage
+                std::vector<std::byte> scratch{};
+            };
+
+            struct PendingFeatureRequest
+            {
+                // Request identity
+                BackendSourceRef source{};
+                std::uint64_t requestId = 0;
+                std::uint64_t transportRequestId = 0;
+
+                // Completion storage
+                std::vector<std::byte> bytes{};
+            };
+
+            struct CompletedFeatureReport
+            {
+                // Request result
+                BackendSourceRef source{};
+                std::uint64_t requestId = 0;
+                GameWIP::Status::Types::Status status{};
+                std::vector<std::byte> bytes{};
+            };
+
+            struct DeviceMetadataRecord
+            {
+                BackendSourceRef source{};
+                std::string displayName{};
+                Types::DeviceCategory categories = Types::DeviceCategory::None;
+            };
+
             // Decoder instance and lifecycle
             std::string id{};
             std::unique_ptr<Decoder> decoder{};
@@ -152,10 +253,24 @@ namespace GameWIP::Input::Internal
             bool started = false;
             bool cleanupPending = false;
 
-            // Current callback output and published controls
+            // Decoder proposals and published controls
             std::vector<DecoderProposal> proposals{};
             std::vector<DecodedElementRecord> elements{};
+            std::vector<NativeElementSuppressionRecord> nativeSuppressions{};
+            std::vector<DeviceMetadataRecord> deviceMetadata{};
+
+            // Feature-report request state
+            std::vector<FeatureTransport> featureTransports{};
+            std::vector<PendingFeatureRequest> pendingFeatureRequests{};
+            std::vector<CompletedFeatureReport> completedFeatureReports{};
+            std::vector<FeatureReportView> featureViews{};
+            std::size_t outstandingFeatureRequests = 0;
+            std::uint64_t nextFeatureRequestId = 1;
         };
+
+        // Failure reporting
+        void recordFailure(const Entry &entry, Types::DecoderFailureStage stage, GameWIP::Status::Types::Status status) noexcept;
+        void disableFailedDecoder(Entry &entry, Types::DecoderFailureStage stage, GameWIP::Status::Types::Status status) noexcept;
 
         // Active decoder instances and batch state
         std::vector<Entry> entries_{};
@@ -167,11 +282,14 @@ namespace GameWIP::Input::Internal
         std::vector<ElementChangeView> elementChanges_{};
         std::vector<ObservationView> observations_{};
         std::vector<RawReportView> rawReports_{};
+        std::vector<RawReportView> rawReportsWithoutFields_{};
+        std::vector<Types::DecoderFailureInfo> failures_{};
         std::uint64_t failureCount_ = 0;
         std::uint64_t descriptorRevision_ = 0;
         bool hasDescriptorRevision_ = false;
         std::uint64_t nextSourceId_ = 1;
         std::uint32_t nextElementSlot_ = 1;
+        bool deviceMetadataDirty_ = false;
     };
 
     [[nodiscard]] GameWIP::Status::Types::Status processDecoders(SystemState &state, bool immediate = false) noexcept;

@@ -62,22 +62,36 @@ namespace GameWIP::Input::Internal
         const std::size_t stateIndex = state_->findStateIndex(id);
         if(element == nullptr || stateIndex == state_->states.size())
         {
-            ++state_->health.totalInvalidReports;
-            state_->pendingDiscontinuity = true;
+            state_->recordInvalidReport(
+                StatusCode::NotFound,
+                "Value report references an unknown element.",
+                std::nullopt,
+                id.device.isValid() ? std::optional<Types::DeviceId>{id.device} : std::nullopt);
             return Status(StatusCode::NotFound);
+        }
+
+        if(state_->isElementSuppressed(id))
+        {
+            return {};
         }
 
         if(valueKind(value) != element->kind)
         {
-            ++state_->health.totalInvalidReports;
-            state_->pendingDiscontinuity = true;
+            state_->recordInvalidReport(
+                StatusCode::InvalidArgument,
+                "Value kind does not match the element descriptor.",
+                element->authoritativeBackend,
+                id.device);
             return Status(StatusCode::InvalidArgument);
         }
 
         if(relative != (element->reporting == Types::ReportingMode::Relative))
         {
-            ++state_->health.totalInvalidReports;
-            state_->pendingDiscontinuity = true;
+            state_->recordInvalidReport(
+                StatusCode::InvalidArgument,
+                "Reporting mode does not match the element descriptor.",
+                element->authoritativeBackend,
+                id.device);
             return Status(StatusCode::InvalidArgument);
         }
 
@@ -93,8 +107,11 @@ namespace GameWIP::Input::Internal
             next = previousKnown ? previous : zeroFor(*element);
             if(!addRelative(next, value))
             {
-                ++state_->health.totalInvalidReports;
-                state_->pendingDiscontinuity = true;
+                state_->recordInvalidReport(
+                    StatusCode::InvalidArgument,
+                    "Relative value could not be accumulated in the element value type.",
+                    element->authoritativeBackend,
+                    id.device);
                 elementState.validity = Types::ValueValidity::Stale;
                 return Status(StatusCode::InvalidArgument);
             }

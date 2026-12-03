@@ -58,7 +58,9 @@ namespace GameWIP::Input
 
                     const Types::DeviceId deviceId = state.resolveDeviceId(source->device);
                     const std::string sourceKey = source->persistentKey.empty() ? std::to_string(source->id.value) : source->persistentKey;
-                    const std::string persistentKey = Internal::Helpers::sourceElementKey(sourceKey, proposal.persistentKey);
+                    const std::string persistentKey = proposal.persistentKey.empty()
+                                                          ? Internal::Helpers::sourceElementKey(sourceKey, proposal.key)
+                                                          : Internal::Helpers::sharedDecoderElementKey(proposal.persistentKey);
                     Types::ElementInfo element{
                         .name = proposal.name,
                         .persistentKey = persistentKey,
@@ -106,10 +108,21 @@ namespace GameWIP::Input
                         continue;
                     }
 
-                    const Status removeStatus = writer.removeElement(existing->element, Types::EventCause::SourceChanged);
-                    if(!removeStatus.ok() && removeStatus.code() != StatusCode::NotFound)
+                    const Types::ElementId elementId = state.resolveElementId(existing->element);
+                    const bool retainedByAnotherSource = std::any_of(
+                        entry->elements.begin(),
+                        entry->elements.end(),
+                        [&state, existing, elementId](const DecodedElementRecord &candidate)
+                        {
+                            return &candidate != &*existing && state.resolveElementId(candidate.element) == elementId;
+                        });
+                    if(!retainedByAnotherSource)
                     {
-                        return OperationResult::failure(removeStatus);
+                        const Status removeStatus = writer.removeElement(elementId, Types::EventCause::SourceChanged);
+                        if(!removeStatus.ok() && removeStatus.code() != StatusCode::NotFound)
+                        {
+                            return OperationResult::failure(removeStatus);
+                        }
                     }
                     entry->elements.erase(existing);
                 }

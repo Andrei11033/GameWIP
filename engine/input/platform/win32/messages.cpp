@@ -65,8 +65,10 @@ namespace GameWIP::Input::Platform::Win32
 
                 if(GetRawInputData(rawHandle, RID_INPUT, nullptr, &byteCount, sizeof(RAWINPUTHEADER)) != 0 || byteCount == 0)
                 {
-                    ++state.health.totalInvalidReports;
-                    state.pendingDiscontinuity = true;
+                    state.recordInvalidReport(
+                        Code::NativeFailure,
+                        "GetRawInputData could not determine the packet size.",
+                        Types::BackendKind::Win32RawInput);
                     return status(Code::NativeFailure);
                 }
                 impl_->rawInputBuffer.resize(byteCount);
@@ -74,15 +76,25 @@ namespace GameWIP::Input::Platform::Win32
 
                 if(GetRawInputData(rawHandle, RID_INPUT, impl_->rawInputBuffer.data(), &received, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1))
                 {
-                    ++state.health.totalInvalidReports;
-                    state.pendingDiscontinuity = true;
-                    return nativeStatus(GetLastError());
+                    const DWORD nativeCode = GetLastError();
+                    state.recordInvalidReport(
+                        Code::NativeFailure,
+                        "GetRawInputData could not read the packet.",
+                        Types::BackendKind::Win32RawInput,
+                        std::nullopt,
+                        GameWIP::Status::Types::NativeCode{
+                            .domain = GameWIP::Status::Types::NativeCodeDomain::Win32Error,
+                            .value = static_cast<std::int64_t>(nativeCode),
+                        });
+                    return nativeStatus(nativeCode);
                 }
 
                 if(received < sizeof(RAWINPUTHEADER) || received > byteCount)
                 {
-                    ++state.health.totalInvalidReports;
-                    state.pendingDiscontinuity = true;
+                    state.recordInvalidReport(
+                        Code::InvalidData,
+                        "GetRawInputData returned an inconsistent packet size.",
+                        Types::BackendKind::Win32RawInput);
                     return status(Code::NativeFailure);
                 }
                 const std::span<const std::byte> rawBytes = std::span<const std::byte>(impl_->rawInputBuffer).first(received);
@@ -97,23 +109,15 @@ namespace GameWIP::Input::Platform::Win32
                     // Validate the packet size.
                     if(received < offsetof(RAWINPUT, data.keyboard) + sizeof(RAWKEYBOARD))
                     {
-                        ++state.health.totalInvalidReports;
-                        state.pendingDiscontinuity = true;
+                        state.recordInvalidReport(
+                            Code::InvalidData,
+                            "The Raw Input keyboard packet is shorter than RAWKEYBOARD.",
+                            Types::BackendKind::Win32RawInput);
                         return status(Code::NativeFailure);
                     }
 
-                    // Resolve the keyboard device.
-                    DeviceBinding *keyboard = findNativeDevice(*impl_, DeviceRole::Keyboard, raw.header.hDevice);
-                    if(keyboard == nullptr && raw.header.hDevice != nullptr)
-                    {
-                        (void)addRawDevice(state, *impl_, DeviceRole::Keyboard, raw.header.hDevice);
-                        keyboard = findNativeDevice(*impl_, DeviceRole::Keyboard, raw.header.hDevice);
-                    }
-
-                    if(keyboard == nullptr)
-                    {
-                        keyboard = findDevice(*impl_, DeviceRole::Keyboard, 0);
-                    }
+                    // Resolve the keyboard device, including anonymous reports.
+                    DeviceBinding *keyboard = resolveRawDevice(state, *impl_, DeviceRole::Keyboard, raw.header.hDevice);
 
                     // Capture the raw report and decode the usage.
                     if(keyboard != nullptr)
@@ -127,10 +131,21 @@ namespace GameWIP::Input::Platform::Win32
                             rawBytes);
                     }
                     const std::uint32_t usage = rawKeyboardUsage(raw.data.keyboard);
-                    if(keyboard == nullptr || usage == 0)
+                    if(keyboard == nullptr)
                     {
-                        ++state.health.totalInvalidReports;
-                        state.pendingDiscontinuity = true;
+                        state.recordInvalidReport(
+                            Code::NotFound,
+                            "The Raw Input keyboard handle could not be registered.",
+                            Types::BackendKind::Win32RawInput);
+                        return status(Code::Success);
+                    }
+                    if(usage == 0)
+                    {
+                        state.recordInvalidReport(
+                            Code::Unsupported,
+                            "The Raw Input keyboard packet has no recognized key usage.",
+                            Types::BackendKind::Win32RawInput,
+                            keyboard->id);
                         return status(Code::Success);
                     }
 
@@ -151,8 +166,11 @@ namespace GameWIP::Input::Platform::Win32
                             const std::size_t deviceIndex = state.findDeviceIndex(keyboard->id);
                             if(deviceIndex == state.devices.size())
                             {
-                                ++state.health.totalInvalidReports;
-                                state.pendingDiscontinuity = true;
+                                state.recordInvalidReport(
+                                    Code::NotFound,
+                                    "The Raw Input keyboard descriptor is no longer registered.",
+                                    Types::BackendKind::Win32RawInput,
+                                    keyboard->id);
                                 return status(Code::Success);
                             }
                             Types::DeviceInfo &descriptor = state.devices[deviceIndex];
@@ -205,8 +223,11 @@ namespace GameWIP::Input::Platform::Win32
 
                     if(element == nullptr)
                     {
-                        ++state.health.totalInvalidReports;
-                        state.pendingDiscontinuity = true;
+                        state.recordInvalidReport(
+                            Code::NotFound,
+                            "The Raw Input keyboard report has no matching element.",
+                            Types::BackendKind::Win32RawInput,
+                            keyboard->id);
                         return status(Code::Success);
                     }
 
@@ -228,23 +249,15 @@ namespace GameWIP::Input::Platform::Win32
                 {
                     if(received < offsetof(RAWINPUT, data.mouse) + sizeof(RAWMOUSE))
                     {
-                        ++state.health.totalInvalidReports;
-                        state.pendingDiscontinuity = true;
+                        state.recordInvalidReport(
+                            Code::InvalidData,
+                            "The Raw Input mouse packet is shorter than RAWMOUSE.",
+                            Types::BackendKind::Win32RawInput);
                         return status(Code::NativeFailure);
                     }
 
-                    // Resolve the mouse device.
-                    DeviceBinding *mouse = findNativeDevice(*impl_, DeviceRole::Mouse, raw.header.hDevice);
-                    if(mouse == nullptr && raw.header.hDevice != nullptr)
-                    {
-                        (void)addRawDevice(state, *impl_, DeviceRole::Mouse, raw.header.hDevice);
-                        mouse = findNativeDevice(*impl_, DeviceRole::Mouse, raw.header.hDevice);
-                    }
-
-                    if(mouse == nullptr)
-                    {
-                        mouse = findDevice(*impl_, DeviceRole::Mouse, 0);
-                    }
+                    // Resolve the mouse device, including anonymous reports.
+                    DeviceBinding *mouse = resolveRawDevice(state, *impl_, DeviceRole::Mouse, raw.header.hDevice);
 
                     if(mouse == nullptr)
                     {
@@ -314,8 +327,10 @@ namespace GameWIP::Input::Platform::Win32
                     const std::size_t reportDataOffset = offsetof(RAWINPUT, data.hid.bRawData);
                     if(received < reportDataOffset)
                     {
-                        ++state.health.totalInvalidReports;
-                        state.pendingDiscontinuity = true;
+                        state.recordInvalidReport(
+                            Code::InvalidData,
+                            "The Raw Input HID packet is shorter than its report header.",
+                            Types::BackendKind::Win32RawInput);
                         outHandled = true;
                         return status(Code::NativeFailure);
                     }
@@ -330,8 +345,15 @@ namespace GameWIP::Input::Platform::Win32
 
                     if(hid == nullptr)
                     {
-                        ++state.health.totalInvalidReports;
-                        state.pendingDiscontinuity = true;
+                        state.recordInvalidReport(
+                            Code::NotFound,
+                            "The Raw Input HID handle has no registered device.",
+                            Types::BackendKind::Win32RawInput);
+                        outHandled = true;
+                        return GameWIP::Status::Types::Status{};
+                    }
+                    if(!hid->connected)
+                    {
                         outHandled = true;
                         return GameWIP::Status::Types::Status{};
                     }
@@ -339,8 +361,11 @@ namespace GameWIP::Input::Platform::Win32
                     // Validate each report's bounds and descriptor size.
                     if(raw.data.hid.dwSizeHid == 0)
                     {
-                        ++state.health.totalInvalidReports;
-                        state.pendingDiscontinuity = true;
+                        state.recordInvalidReport(
+                            Code::InvalidData,
+                            "The Raw Input HID packet declares a zero-sized report.",
+                            Types::BackendKind::Win32RawInput,
+                            hid->id);
                         outHandled = true;
                         return GameWIP::Status::Types::Status{};
                     }
@@ -349,8 +374,11 @@ namespace GameWIP::Input::Platform::Win32
                     if(reportSize == 0 || reportCount > (static_cast<std::size_t>(received) - reportDataOffset) / reportSize ||
                        (hid->hidReportLength != 0 && reportSize != hid->hidReportLength))
                     {
-                        ++state.health.totalInvalidReports;
-                        state.pendingDiscontinuity = true;
+                        state.recordInvalidReport(
+                            Code::InvalidData,
+                            "The Raw Input HID report count or size does not match the packet and descriptor.",
+                            Types::BackendKind::Win32RawInput,
+                            hid->id);
                         outHandled = true;
                         return status(Code::NativeFailure);
                     }
@@ -545,8 +573,10 @@ namespace GameWIP::Input::Platform::Win32
                     if(impl_->pendingHighSurrogate != 0)
                     {
                         impl_->pendingHighSurrogate = 0;
-                        ++state.health.totalInvalidReports;
-                        state.pendingDiscontinuity = true;
+                        state.recordInvalidReport(
+                            Code::IncompleteEncoding,
+                            "WM_UNICHAR replaced an unmatched UTF-16 high surrogate.",
+                            Types::BackendKind::Win32WindowMessage);
                     }
                     appendText(state, *impl_, static_cast<char32_t>(wParam));
                 }

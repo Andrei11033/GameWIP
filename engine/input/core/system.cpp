@@ -51,6 +51,11 @@ namespace GameWIP::Input
 
     void Internal::SystemState::appendEvent(Types::Event event) noexcept
     {
+        if(const Types::ElementEvent *element = std::get_if<Types::ElementEvent>(&event.data); element != nullptr && isElementSuppressed(element->id))
+        {
+            return;
+        }
+
         if(pendingEvents.size() >= configuration.eventCapacity)
         {
             ++pendingDroppedEvents;
@@ -215,9 +220,11 @@ namespace GameWIP::Input
 
         // Validate queue capacities before allocating session state.
         impl_->captureRawReportsRequested = configuration.captureRawReports;
+        impl_->captureParsedHidFields = impl_->decoders != nullptr && impl_->decoders->requestsParsedHidFields();
         const bool captureRawReports = impl_->captureRawReportsRequested || (impl_->decoders != nullptr && impl_->decoders->requestsRawReports());
         if(configuration.eventCapacity == 0 || configuration.maximumPendingTextBytes == 0 ||
-           (captureRawReports && (configuration.rawReportCapacity == 0 || configuration.maximumRawReportBytes == 0)))
+           (captureRawReports && (configuration.rawReportCapacity == 0 || configuration.maximumRawReportBytes == 0)) ||
+           (impl_->captureParsedHidFields && configuration.maximumRawReportFields == 0))
         {
             return Internal::result(status(StatusCode::InvalidArgument));
         }
@@ -247,12 +254,21 @@ namespace GameWIP::Input
             impl_->nativeContext = nullptr;
             impl_->devices.clear();
             impl_->states.clear();
+            impl_->elementSuppressionCounts.clear();
+            impl_->suppressedElementCount = 0;
+            impl_->exposedDevices.clear();
+            impl_->exposedDevicesValid = false;
+            impl_->exposedDevicesRevision = 0;
             impl_->deviceAliases.clear();
             impl_->elementAliases.clear();
             impl_->elementSourceBindings.clear();
             impl_->deviceIdentityAliases.clear();
+            impl_->invalidReportFailures.clear();
             impl_->pendingEvents.clear();
             impl_->pendingRawReports.clear();
+            impl_->pendingHidFields.clear();
+            impl_->pendingRawReportFieldRanges.clear();
+            impl_->captureParsedHidFields = false;
             impl_->decoderProcessedSequence = 0;
             impl_->decoderRawReportCursor = 0;
             impl_->pendingTextUtf8.clear();
@@ -282,6 +298,7 @@ namespace GameWIP::Input
                     return Internal::result(decoderResult.status());
                 }
             }
+            impl_->captureParsedHidFields = impl_->decoders != nullptr && impl_->decoders->wantsParsedHidFields();
 
             // Reserve raw report storage only for enabled consumers.
             const bool captureDecoderReports =
@@ -292,6 +309,11 @@ namespace GameWIP::Input
                 try
                 {
                     impl_->pendingRawReports.reserve(configuration.rawReportCapacity);
+                    impl_->pendingRawReportFieldRanges.reserve(configuration.rawReportCapacity);
+                    if(impl_->captureParsedHidFields)
+                    {
+                        impl_->pendingHidFields.reserve(configuration.maximumRawReportFields);
+                    }
                 }
                 catch(const std::bad_alloc &)
                 {
@@ -397,12 +419,20 @@ namespace GameWIP::Input
         impl_->open = false;
         impl_->devices.clear();
         impl_->states.clear();
+        impl_->elementSuppressionCounts.clear();
+        impl_->suppressedElementCount = 0;
+        impl_->exposedDevices.clear();
+        impl_->exposedDevicesValid = false;
+        impl_->exposedDevicesRevision = 0;
         impl_->deviceAliases.clear();
         impl_->elementAliases.clear();
         impl_->elementSourceBindings.clear();
         impl_->deviceIdentityAliases.clear();
         impl_->pendingEvents.clear();
         impl_->pendingRawReports.clear();
+        impl_->pendingHidFields.clear();
+        impl_->pendingRawReportFieldRanges.clear();
+        impl_->captureParsedHidFields = false;
         impl_->decoderProcessedSequence = 0;
         impl_->decoderRawReportCursor = 0;
         impl_->pendingTextUtf8.clear();
@@ -482,12 +512,29 @@ namespace GameWIP::Input
                 destination.textUtf8_.reserve(impl_->configuration.maximumPendingTextBytes);
             }
 
-            destination.reserveChangeSummaryStorage(impl_->states);
+            // Copy all states unless a decoder hides controls.
+            if(impl_->suppressedElementCount == 0)
+            {
+                destination.states_ = impl_->states;
+            }
+            else
+            {
+                const std::size_t visibleStateCount = impl_->states.size() - impl_->suppressedElementCount;
+                destination.states_.clear();
+                destination.states_.reserve(visibleStateCount);
+                for(std::size_t index = 0; index < impl_->states.size(); ++index)
+                {
+                    if(index < impl_->elementSuppressionCounts.size() && impl_->elementSuppressionCounts[index] != 0)
+                    {
+                        continue;
+                    }
+                    destination.states_.push_back(impl_->states[index]);
+                }
+            }
+            destination.reserveChangeSummaryStorage(destination.states_);
 
             // Build frame metadata.
-            destination.states_.reserve(impl_->states.size());
-            destination.states_ = impl_->states;
-            destination.buildChangeSummaries(impl_->states, impl_->pendingEvents);
+            destination.buildChangeSummaries(destination.states_, impl_->pendingEvents);
             destination.sequence_ = impl_->nextSequence++;
             destination.deviceRevision_ = impl_->deviceRevision;
             destination.capturedAt_ = Types::Clock::now();
@@ -509,6 +556,8 @@ namespace GameWIP::Input
 
             impl_->pendingEvents.clear();
             impl_->pendingRawReports.clear();
+            impl_->pendingHidFields.clear();
+            impl_->pendingRawReportFieldRanges.clear();
             impl_->decoderProcessedSequence = 0;
             impl_->decoderRawReportCursor = 0;
             impl_->pendingTextUtf8.clear();
@@ -561,7 +610,14 @@ namespace GameWIP::Input
             return Internal::failedResult<std::span<const Types::DeviceInfo>>(ownerStatus);
         }
 
-        return GameWIP::Status::Types::Result<std::span<const Types::DeviceInfo>>::success(impl_->devices);
+        try
+        {
+            return GameWIP::Status::Types::Result<std::span<const Types::DeviceInfo>>::success(impl_->publicDevices());
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Internal::failedResult<std::span<const Types::DeviceInfo>>(status(StatusCode::OutOfMemory));
+        }
     }
 
     GameWIP::Status::Types::Result<const Types::DeviceInfo *> System::findDevice(Types::DeviceId id) const noexcept
@@ -588,7 +644,15 @@ namespace GameWIP::Input
             return Internal::failedResult<const Types::DeviceInfo *>(status(StatusCode::NotFound));
         }
 
-        return GameWIP::Status::Types::Result<const Types::DeviceInfo *>::success(&impl_->devices[index]);
+        try
+        {
+            const std::vector<Types::DeviceInfo> &devices = impl_->publicDevices();
+            return GameWIP::Status::Types::Result<const Types::DeviceInfo *>::success(&devices[index]);
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Internal::failedResult<const Types::DeviceInfo *>(status(StatusCode::OutOfMemory));
+        }
     }
 
     GameWIP::Status::Types::Result<const Types::ElementInfo *> System::findElement(Types::ElementId id) const noexcept
@@ -609,12 +673,35 @@ namespace GameWIP::Input
             return Internal::failedResult<const Types::ElementInfo *>(status(StatusCode::InvalidArgument));
         }
 
-        const Types::ElementInfo *info = impl_->findElement(id);
-        if(info == nullptr || info->id != id)
+        id = impl_->resolveElementId(id);
+        id.device = impl_->resolveDeviceId(id.device);
+        const std::size_t deviceIndex = impl_->findDeviceIndex(id.device);
+        if(deviceIndex == impl_->devices.size())
         {
             return Internal::failedResult<const Types::ElementInfo *>(status(StatusCode::NotFound));
         }
-        return GameWIP::Status::Types::Result<const Types::ElementInfo *>::success(info);
+
+        try
+        {
+            const std::vector<Types::DeviceInfo> &devices = impl_->publicDevices();
+            const auto &elements = devices[deviceIndex].elements;
+            const auto element = std::find_if(
+                elements.begin(),
+                elements.end(),
+                [id](const Types::ElementInfo &candidate)
+                {
+                    return candidate.id == id;
+                });
+            if(element == elements.end())
+            {
+                return Internal::failedResult<const Types::ElementInfo *>(status(StatusCode::NotFound));
+            }
+            return GameWIP::Status::Types::Result<const Types::ElementInfo *>::success(&*element);
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Internal::failedResult<const Types::ElementInfo *>(status(StatusCode::OutOfMemory));
+        }
     }
 
     GameWIP::Status::Types::Result<Types::Health> System::health() const noexcept
@@ -631,6 +718,43 @@ namespace GameWIP::Input
         }
 
         return GameWIP::Status::Types::Result<Types::Health>::success(impl_->health);
+    }
+
+    GameWIP::Status::Types::Result<std::span<const Types::DecoderFailureInfo>> System::decoderFailures() const noexcept
+    {
+        if(impl_ == nullptr)
+        {
+            return Internal::failedResult<std::span<const Types::DecoderFailureInfo>>(status(StatusCode::OutOfMemory));
+        }
+
+        const OperationStatus ownerStatus = requireOpenOwner(*impl_);
+        if(!ownerStatus.ok())
+        {
+            return Internal::failedResult<std::span<const Types::DecoderFailureInfo>>(ownerStatus);
+        }
+
+        std::span<const Types::DecoderFailureInfo> failures{};
+        if(impl_->decoders != nullptr)
+        {
+            failures = impl_->decoders->failures();
+        }
+        return GameWIP::Status::Types::Result<std::span<const Types::DecoderFailureInfo>>::success(failures);
+    }
+
+    GameWIP::Status::Types::Result<std::span<const Types::InvalidReportFailureInfo>> System::invalidReportFailures() const noexcept
+    {
+        if(impl_ == nullptr)
+        {
+            return Internal::failedResult<std::span<const Types::InvalidReportFailureInfo>>(status(StatusCode::OutOfMemory));
+        }
+
+        const OperationStatus ownerStatus = requireOpenOwner(*impl_);
+        if(!ownerStatus.ok())
+        {
+            return Internal::failedResult<std::span<const Types::InvalidReportFailureInfo>>(ownerStatus);
+        }
+
+        return GameWIP::Status::Types::Result<std::span<const Types::InvalidReportFailureInfo>>::success(impl_->invalidReportFailures);
     }
 
     GameWIP::Status::Types::Result<Types::DeviceInfo> System::copyDeviceInfo(Types::DeviceId id) const noexcept

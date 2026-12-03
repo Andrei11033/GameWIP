@@ -113,7 +113,7 @@ namespace GameWIP::Input::Platform::Win32
                         .numeric =
                             Types::NumericInfo{
                                 .nativeStorage = Types::NumericStorage::Float32,
-                                .minimum = -1.0F,
+                                .minimum = 0.0F,
                                 .maximum = 1.0F,
                                 .unit = Types::Unit::NormalizedByBackend,
                             },
@@ -240,7 +240,7 @@ namespace GameWIP::Input::Platform::Win32
 
             if(DeviceBinding *existing = findNativeDevice(attachment, role, nativeDevice); existing != nullptr)
             {
-                reconnectDevice(state, *existing);
+                reconnectDevice(state, attachment, *existing);
                 return;
             }
 

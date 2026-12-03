@@ -1,0 +1,46 @@
+include(GNUInstallDirs)
+
+if(NOT COMMAND gamewip_install_package)
+    include("${PROJECT_SOURCE_DIR}/cmake/GameWIPPackage.cmake")
+endif()
+
+add_library(InputDualSense STATIC)
+add_library(GameWIP::InputDualSense ALIAS InputDualSense)
+
+target_sources(
+    InputDualSense
+    PRIVATE decoder.cpp
+    PUBLIC FILE_SET public_headers TYPE HEADERS BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/../../.." FILES "${CMAKE_CURRENT_SOURCE_DIR}/decoder.h"
+)
+
+add_subdirectory(internal)
+
+target_include_directories(
+    InputDualSense
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../../..> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+
+target_compile_features(InputDualSense PUBLIC cxx_std_23)
+target_link_libraries(InputDualSense PUBLIC GameWIP::Input)
+
+set_target_properties(InputDualSense PROPERTIES POSITION_INDEPENDENT_CODE ON ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+if(GAMEWIP_BUILD_DOCS AND COMMAND gamewip_register_doxygen_inputs)
+    gamewip_register_doxygen_inputs("${CMAKE_CURRENT_SOURCE_DIR}/decoder.h")
+endif()
+
+install(
+    TARGETS InputDualSense
+    EXPORT InputDualSenseTargets
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    FILE_SET public_headers DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+)
+
+gamewip_install_package(TARGET InputDualSense CONFIG_TEMPLATE "${CMAKE_CURRENT_SOURCE_DIR}/InputDualSenseConfig.cmake.in")
+
+gamewip_register_input_extension(
+    NAME DualSense
+    TARGET InputDualSense
+    HEADER "input/extensions/dualsense/decoder.h"
+    ENTRY_POINT "GameWIP::Input::Extensions::DualSense::addTo"
+)

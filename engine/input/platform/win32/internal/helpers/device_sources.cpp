@@ -46,6 +46,30 @@ namespace GameWIP::Input::Platform::Win32
         return Types::BackendKind::Win32RawInput;
     }
 
+    [[nodiscard]] static Types::DeviceCategory categoriesForRole(DeviceRole role) noexcept
+    {
+        switch(role)
+        {
+        case DeviceRole::Keyboard:
+        case DeviceRole::MessageKeyboard:
+        case DeviceRole::DirectInputKeyboard:
+            return Types::DeviceCategory::Keyboard;
+        case DeviceRole::Mouse:
+        case DeviceRole::Pointer:
+        case DeviceRole::DirectInputMouse:
+            return Types::DeviceCategory::Pointer;
+        case DeviceRole::Gamepad:
+        case DeviceRole::GameInputController:
+        case DeviceRole::GameInputGamepad:
+        case DeviceRole::DirectInputController:
+            return Types::DeviceCategory::GameController;
+        case DeviceRole::Hid:
+            return Types::DeviceCategory::None;
+        }
+
+        return Types::DeviceCategory::None;
+    }
+
     [[nodiscard]] static std::string defaultSourceName(DeviceRole role)
     {
         switch(role)
@@ -385,7 +409,7 @@ namespace GameWIP::Input::Platform::Win32
                               ? Types::ValueProvenance::NativeApiProcessed
                               : Types::ValueProvenance::NativeDecoded,
         });
-        state.states.push_back({
+        state.appendElementState({
             .id = id,
             .reporting = reporting,
             .value = Internal::zeroValue(kind),
@@ -438,6 +462,7 @@ namespace GameWIP::Input::Platform::Win32
                 source.identityConfidence =
                     role == DeviceRole::Gamepad ? Types::IdentityConfidence::ModelOnly : Types::IdentityConfidence::ConnectionPath;
             }
+            source.categories |= categoriesForRole(role);
             source.active = connected;
 
             // Resolve the identity used to group backend sources.
@@ -480,6 +505,7 @@ namespace GameWIP::Input::Platform::Win32
                     .identityConfidence = deviceIdentityConfidence,
                     .vendorId = source.vendorId,
                     .productId = source.productId,
+                    .categories = source.categories,
                     .connected = connected,
                     .descriptorRevision = ++state.deviceRevision,
                     .sources = {source},
@@ -491,6 +517,7 @@ namespace GameWIP::Input::Platform::Win32
             {
                 descriptor->sources.push_back(std::move(source));
                 const Types::SourceInfo &registeredSource = descriptor->sources.back();
+                descriptor->categories |= registeredSource.categories;
                 if(static_cast<unsigned int>(registeredSource.identityConfidence) > static_cast<unsigned int>(descriptor->identityConfidence))
                 {
                     descriptor->identityConfidence = registeredSource.identityConfidence;

@@ -15,4 +15,7 @@ namespace GameWIP::Input::Internal::Helpers
 
     /// @brief Builds a source-scoped persistent key for a decoded control.
     [[nodiscard]] std::string sourceElementKey(std::string_view sourceKey, std::string_view elementKey);
+
+    /// @brief Builds a persistent key shared by decoder contributions across sources.
+    [[nodiscard]] std::string sharedDecoderElementKey(std::string_view elementKey);
 } // namespace GameWIP::Input::Internal::Helpers

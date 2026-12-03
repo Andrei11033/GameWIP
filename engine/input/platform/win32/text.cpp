@@ -41,8 +41,10 @@ namespace GameWIP::Input::Platform::Win32
         // Validate the UTF-8 text before creating an event.
         if(GameWIP::Unicode::Utf8::validate(utf8).outcome != GameWIP::Unicode::Types::ValidationOutcome::Valid)
         {
-            ++state.health.totalInvalidReports;
-            state.pendingDiscontinuity = true;
+            state.recordInvalidReport(
+                GameWIP::Status::Types::Code::InvalidEncoding,
+                "Win32 text input is not valid UTF-8.",
+                Types::BackendKind::Win32WindowMessage);
             return;
         }
 
@@ -95,8 +97,10 @@ namespace GameWIP::Input::Platform::Win32
         // Reject invalid Unicode scalars before encoding.
         if(!validScalar(scalar))
         {
-            ++state.health.totalInvalidReports;
-            state.pendingDiscontinuity = true;
+            state.recordInvalidReport(
+                GameWIP::Status::Types::Code::InvalidScalar,
+                "Win32 text input contains an invalid Unicode scalar.",
+                Types::BackendKind::Win32WindowMessage);
             return;
         }
 
@@ -104,8 +108,10 @@ namespace GameWIP::Input::Platform::Win32
         const auto encoded = GameWIP::Unicode::Utf8::encodeScalar(scalar);
         if(encoded.outcome != GameWIP::Unicode::Types::EncodeOutcome::Encoded)
         {
-            ++state.health.totalInvalidReports;
-            state.pendingDiscontinuity = true;
+            state.recordInvalidReport(
+                GameWIP::Status::Types::Code::EncodingFailed,
+                "Win32 text input could not be encoded as UTF-8.",
+                Types::BackendKind::Win32WindowMessage);
             return;
         }
 
@@ -125,8 +131,10 @@ namespace GameWIP::Input::Platform::Win32
         const LONG byteCount = ImmGetCompositionStringW(context, compositionFlag, nullptr, 0);
         if(byteCount < 0 || (byteCount % static_cast<LONG>(sizeof(wchar_t))) != 0)
         {
-            ++state.health.totalInvalidReports;
-            state.pendingDiscontinuity = true;
+            state.recordInvalidReport(
+                GameWIP::Status::Types::Code::InvalidData,
+                "The IME returned an invalid UTF-16 composition size.",
+                Types::BackendKind::Win32WindowMessage);
             return;
         }
 
@@ -137,24 +145,30 @@ namespace GameWIP::Input::Platform::Win32
             std::vector<char16_t> codeUnits(codeUnitCount);
             if(byteCount != 0 && ImmGetCompositionStringW(context, compositionFlag, codeUnits.data(), static_cast<DWORD>(byteCount)) != byteCount)
             {
-                ++state.health.totalInvalidReports;
-                state.pendingDiscontinuity = true;
+                state.recordInvalidReport(
+                    GameWIP::Status::Types::Code::PartialRead,
+                    "The IME returned fewer UTF-16 composition bytes than requested.",
+                    Types::BackendKind::Win32WindowMessage);
                 return;
             }
 
             const std::span<const char16_t> text(codeUnits.data(), codeUnits.size());
             if(GameWIP::Unicode::Utf16::validate(text).outcome != GameWIP::Unicode::Types::ValidationOutcome::Valid)
             {
-                ++state.health.totalInvalidReports;
-                state.pendingDiscontinuity = true;
+                state.recordInvalidReport(
+                    GameWIP::Status::Types::Code::InvalidEncoding,
+                    "The IME returned malformed UTF-16 composition text.",
+                    Types::BackendKind::Win32WindowMessage);
                 return;
             }
 
             const auto measurement = GameWIP::Unicode::Utf16::measureToUtf8(text);
             if(measurement.outcome != GameWIP::Unicode::Types::MeasureOutcome::Measured)
             {
-                ++state.health.totalInvalidReports;
-                state.pendingDiscontinuity = true;
+                state.recordInvalidReport(
+                    GameWIP::Status::Types::Code::InvalidEncoding,
+                    "The IME composition could not be measured as UTF-8.",
+                    Types::BackendKind::Win32WindowMessage);
                 return;
             }
 
@@ -163,8 +177,10 @@ namespace GameWIP::Input::Platform::Win32
             const auto conversion = GameWIP::Unicode::Utf16::convertToUtf8(text, std::span<char>(utf8.data(), utf8.size()));
             if(conversion.outcome != GameWIP::Unicode::Types::ConversionOutcome::Converted)
             {
-                ++state.health.totalInvalidReports;
-                state.pendingDiscontinuity = true;
+                state.recordInvalidReport(
+                    GameWIP::Status::Types::Code::EncodingFailed,
+                    "The IME composition could not be converted to UTF-8.",
+                    Types::BackendKind::Win32WindowMessage);
                 return;
             }
             std::size_t selectionStartBytes = 0;
@@ -197,8 +213,10 @@ namespace GameWIP::Input::Platform::Win32
         {
             if(attachment.pendingHighSurrogate != 0)
             {
-                ++state.health.totalInvalidReports;
-                state.pendingDiscontinuity = true;
+                state.recordInvalidReport(
+                    GameWIP::Status::Types::Code::IncompleteEncoding,
+                    "A second UTF-16 high surrogate arrived before the prior one was completed.",
+                    Types::BackendKind::Win32WindowMessage);
             }
             attachment.pendingHighSurrogate = codeUnit;
             return;
@@ -209,8 +227,10 @@ namespace GameWIP::Input::Platform::Win32
         {
             if(attachment.pendingHighSurrogate == 0)
             {
-                ++state.health.totalInvalidReports;
-                state.pendingDiscontinuity = true;
+                state.recordInvalidReport(
+                    GameWIP::Status::Types::Code::InvalidEncoding,
+                    "A UTF-16 low surrogate arrived without a preceding high surrogate.",
+                    Types::BackendKind::Win32WindowMessage);
                 return;
             }
             const char32_t scalar = static_cast<char32_t>(
@@ -225,8 +245,10 @@ namespace GameWIP::Input::Platform::Win32
         if(attachment.pendingHighSurrogate != 0)
         {
             attachment.pendingHighSurrogate = 0;
-            ++state.health.totalInvalidReports;
-            state.pendingDiscontinuity = true;
+            state.recordInvalidReport(
+                GameWIP::Status::Types::Code::IncompleteEncoding,
+                "A UTF-16 high surrogate was not followed by a low surrogate.",
+                Types::BackendKind::Win32WindowMessage);
         }
 
         appendText(state, attachment, static_cast<char32_t>(codeUnit));

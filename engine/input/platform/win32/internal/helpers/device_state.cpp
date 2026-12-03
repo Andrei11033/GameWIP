@@ -42,6 +42,33 @@ namespace GameWIP::Input::Platform::Win32
             });
     }
 
+    [[nodiscard]] static bool hasActiveSourceBinding(
+        const SystemState &state,
+        const AttachmentState &attachment,
+        const DeviceBinding &device) noexcept
+    {
+        if(device.sourcePersistentKey.empty())
+        {
+            return std::any_of(
+                attachment.devices.begin(),
+                attachment.devices.end(),
+                [&device](const DeviceBinding &candidate)
+                {
+                    return &candidate == &device && candidate.connected;
+                });
+        }
+
+        return std::any_of(
+            attachment.devices.begin(),
+            attachment.devices.end(),
+            [&state, &device](const DeviceBinding &candidate)
+            {
+                return candidate.connected && candidate.sourceBackend == device.sourceBackend &&
+                       candidate.sourcePersistentKey == device.sourcePersistentKey &&
+                       state.resolveDeviceId(candidate.id) == state.resolveDeviceId(device.id);
+            });
+    }
+
     [[nodiscard]] static bool hasActiveElementSource(
         const SystemState &state,
         const AttachmentState &attachment,
@@ -74,6 +101,7 @@ namespace GameWIP::Input::Platform::Win32
         {
             return;
         }
+
         const std::size_t deviceIndex = state.findDeviceIndex(device.id);
         if(deviceIndex == state.devices.size())
         {
@@ -81,15 +109,25 @@ namespace GameWIP::Input::Platform::Win32
             return;
         }
 
+        Types::DeviceInfo &descriptor = state.devices[deviceIndex];
+        const bool logicalWasConnected = descriptor.connected;
         device.connected = false;
+        bool sourceChanged = false;
         if(Types::SourceInfo *source = sourceInfo(state, device); source != nullptr)
         {
-            source->active = false;
+            const bool sourceWasActive = source->active;
+            source->active = hasActiveSourceBinding(state, attachment, device);
+            sourceChanged = sourceWasActive != source->active;
         }
 
-        Types::DeviceInfo &descriptor = state.devices[deviceIndex];
         descriptor.connected = hasActiveSource(descriptor);
-        descriptor.descriptorRevision = ++state.deviceRevision;
+        const bool logicalConnectionChanged = logicalWasConnected != descriptor.connected;
+        const bool descriptorChanged = sourceChanged || logicalConnectionChanged;
+        bool invalidatedElements = false;
+        if(descriptorChanged)
+        {
+            descriptor.descriptorRevision = ++state.deviceRevision;
+        }
 
         for(const Types::ElementInfo &element : descriptor.elements)
         {
@@ -102,7 +140,13 @@ namespace GameWIP::Input::Platform::Win32
             {
                 continue;
             }
+            if(elementState->validity == Types::ValueValidity::Unavailable)
+            {
+                continue;
+            }
+
             elementState->validity = Types::ValueValidity::Unavailable;
+            invalidatedElements = true;
             state.appendEvent({
                 .timestamp = now(),
                 .kind = Types::EventKind::ElementInvalidated,
@@ -117,28 +161,40 @@ namespace GameWIP::Input::Platform::Win32
             });
         }
 
-        if(descriptor.connected)
+        if(logicalConnectionChanged && descriptor.connected)
         {
             appendDeviceEvent(state, Types::EventKind::DeviceChanged, cause, descriptor.id, descriptor.descriptorRevision);
             Internal::processDecodersImmediately(state);
             return;
         }
 
-        if(state.health.activeDeviceCount != 0)
+        if(logicalConnectionChanged && !descriptor.connected)
         {
-            --state.health.activeDeviceCount;
+            if(state.health.activeDeviceCount != 0)
+            {
+                --state.health.activeDeviceCount;
+            }
+
+            appendDeviceEvent(state, Types::EventKind::DeviceDisconnected, cause, descriptor.id, state.deviceRevision);
+        }
+        else if(descriptorChanged)
+        {
+            appendDeviceEvent(state, Types::EventKind::DeviceChanged, cause, descriptor.id, descriptor.descriptorRevision);
         }
 
-        appendDeviceEvent(state, Types::EventKind::DeviceDisconnected, cause, descriptor.id, state.deviceRevision);
-        Internal::processDecodersImmediately(state);
+        if(descriptorChanged || invalidatedElements)
+        {
+            Internal::processDecodersImmediately(state);
+        }
     }
 
-    void reconnectDevice(SystemState &state, DeviceBinding &device) noexcept
+    void reconnectDevice(SystemState &state, AttachmentState &attachment, DeviceBinding &device) noexcept
     {
         if(device.connected)
         {
             return;
         }
+
         const std::size_t deviceIndex = state.findDeviceIndex(device.id);
         if(deviceIndex == state.devices.size())
         {
@@ -146,14 +202,21 @@ namespace GameWIP::Input::Platform::Win32
         }
         Types::DeviceInfo &descriptor = state.devices[deviceIndex];
         const bool logicalWasConnected = descriptor.connected;
+        Types::SourceInfo *source = sourceInfo(state, device);
+        const bool sourceWasActive = source != nullptr && source->active;
         device.connected = true;
-        if(Types::SourceInfo *source = sourceInfo(state, device); source != nullptr)
+        if(source != nullptr)
         {
-            source->active = true;
+            source->active = hasActiveSourceBinding(state, attachment, device);
         }
 
-        descriptor.connected = true;
-        descriptor.descriptorRevision = ++state.deviceRevision;
+        descriptor.connected = hasActiveSource(descriptor);
+        const bool sourceChanged = source != nullptr && sourceWasActive != source->active;
+        const bool logicalConnectionChanged = logicalWasConnected != descriptor.connected;
+        if(sourceChanged || logicalConnectionChanged)
+        {
+            descriptor.descriptorRevision = ++state.deviceRevision;
+        }
 
         for(const ElementBinding &binding : device.elements)
         {
@@ -164,7 +227,7 @@ namespace GameWIP::Input::Platform::Win32
             }
         }
 
-        if(!logicalWasConnected)
+        if(logicalConnectionChanged && descriptor.connected)
         {
             ++state.health.activeDeviceCount;
             appendDeviceEvent(
@@ -175,7 +238,7 @@ namespace GameWIP::Input::Platform::Win32
                 descriptor.descriptorRevision);
             Internal::processDecodersImmediately(state);
         }
-        else
+        else if(sourceChanged || logicalConnectionChanged)
         {
             appendDeviceEvent(state, Types::EventKind::DeviceChanged, Types::EventCause::SourceChanged, descriptor.id, descriptor.descriptorRevision);
             Internal::processDecodersImmediately(state);

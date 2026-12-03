@@ -249,7 +249,8 @@ namespace GameWIP::Input::Types
         DegreePerSecond,       ///< Degree per second.
         Tesla,                 ///< Tesla.
         Newton,                ///< Newton.
-        NormalizedByBackend    ///< Backend-defined normalized range.
+        NormalizedByBackend,   ///< Backend-defined normalized range.
+        Percent                ///< Percentage from zero to one hundred.
     };
 
     /// @brief Quality of the most recent element observation.
@@ -268,6 +269,41 @@ namespace GameWIP::Input::Types
         Virtual,               ///< Software-created or emulated device.
         OperatingSystemService ///< Operating-system input service.
     };
+
+    /// @brief Known capabilities of an input device or source.
+    /// @details Categories are optional, may be combined, and describe broad capabilities rather than device models.
+    enum class DeviceCategory : std::uint8_t
+    {
+        None = 0,
+        Keyboard = 1U << 0U,
+        Pointer = 1U << 1U,
+        GameController = 1U << 2U,
+        TouchSurface = 1U << 3U,
+        Sensor = 1U << 4U,
+        Pen = 1U << 5U
+    };
+
+    [[nodiscard]] constexpr DeviceCategory operator|(DeviceCategory left, DeviceCategory right) noexcept
+    {
+        return static_cast<DeviceCategory>(static_cast<std::uint8_t>(left) | static_cast<std::uint8_t>(right));
+    }
+
+    [[nodiscard]] constexpr DeviceCategory operator&(DeviceCategory left, DeviceCategory right) noexcept
+    {
+        return static_cast<DeviceCategory>(static_cast<std::uint8_t>(left) & static_cast<std::uint8_t>(right));
+    }
+
+    constexpr DeviceCategory &operator|=(DeviceCategory &left, DeviceCategory right) noexcept
+    {
+        left = left | right;
+        return left;
+    }
+
+    /// @brief Reports whether a capability is present in a category set.
+    [[nodiscard]] constexpr bool hasCategory(DeviceCategory categories, DeviceCategory category) noexcept
+    {
+        return (categories & category) == category && category != DeviceCategory::None;
+    }
 
     /// @brief Confidence level for a device's persistent identity.
     enum class IdentityConfidence : std::uint8_t
@@ -406,6 +442,13 @@ namespace GameWIP::Input::Types
         friend constexpr bool operator==(HidControlId, HidControlId) noexcept = default;
     };
 
+    /// @brief One HID field value decoded from a backend report.
+    struct HidFieldValue
+    {
+        HidControlId identity{}; ///< HID usage and component identity.
+        Value value{};           ///< Current value decoded by the backend.
+    };
+
     /// @brief Canonical identity exposed for one input control.
     /// @details Standard identity is preferred when recognized; HID identity remains available for unusual and vendor-defined controls.
     struct ControlIdentity
@@ -495,13 +538,22 @@ namespace GameWIP::Input::Types
     /// exposes one physical device through more than one input interface.
     struct SourceInfo
     {
-        BackendKind backend = BackendKind::Synthetic;                     ///< Backend category.
-        std::string backendName{};                                        ///< Human-readable UTF-8 backend name.
-        bool active = false;                                              ///< Whether this source is currently active.
+        // Backend identity
+        BackendKind backend = BackendKind::Synthetic; ///< Backend category.
+        std::string backendName{};                    ///< Human-readable UTF-8 backend name.
+        bool active = false;                          ///< Whether this source is currently active.
+
+        // Persistent identity and transport
         std::string persistentKey{};                                      ///< Source-specific persistent identity when available.
+        std::string transportLocator{};                                   ///< Opaque locator accepted by a source transport when available.
         IdentityConfidence identityConfidence = IdentityConfidence::None; ///< Confidence in persistentKey.
-        std::optional<std::uint16_t> vendorId{};                          ///< Optional source vendor identifier.
-        std::optional<std::uint16_t> productId{};                         ///< Optional source product identifier.
+
+        // Vendor identity
+        std::optional<std::uint16_t> vendorId{};  ///< Optional source vendor identifier.
+        std::optional<std::uint16_t> productId{}; ///< Optional source product identifier.
+
+        // Known capabilities
+        DeviceCategory categories = DeviceCategory::None; ///< Capabilities identified by this backend source.
     };
 
     /// @brief Stable descriptor for one logical runtime device.
@@ -519,6 +571,10 @@ namespace GameWIP::Input::Types
         IdentityConfidence identityConfidence = IdentityConfidence::None; ///< Confidence in persistentKey.
         std::optional<std::uint16_t> vendorId{};                          ///< Optional vendor identifier.
         std::optional<std::uint16_t> productId{};                         ///< Optional product identifier.
+
+        // Presentation and capabilities
+        std::string displayName{};                        ///< Optional decoder-provided label; empty uses name.
+        DeviceCategory categories = DeviceCategory::None; ///< Union of known source and decoder capabilities.
 
         // Connection state
         bool connected = false;               ///< Whether the descriptor represents a connected source.
@@ -629,10 +685,11 @@ namespace GameWIP::Input::Types
     struct Health
     {
         // Cumulative losses and failures
-        std::uint64_t totalDroppedEvents = 0;   ///< Events discarded after the bounded queue filled.
-        std::uint64_t totalInvalidReports = 0;  ///< Reports rejected by a backend or producer.
-        std::uint64_t totalBackendFailures = 0; ///< Backend failures observed by the system.
-        std::uint64_t totalDecoderFailures = 0; ///< Decoder startup or runtime failures.
+        std::uint64_t totalDroppedEvents = 0;               ///< Events discarded after the bounded queue filled.
+        std::uint64_t totalInvalidReports = 0;              ///< Reports rejected by a backend or producer.
+        std::uint64_t totalInvalidReportDetailsOmitted = 0; ///< Failure details not retained after an allocation failure.
+        std::uint64_t totalBackendFailures = 0;             ///< Backend failures observed by the system.
+        std::uint64_t totalDecoderFailures = 0;             ///< Decoder startup or runtime failures.
 
         // Current availability
         std::size_t activeDeviceCount = 0; ///< Currently connected device count.
@@ -647,9 +704,10 @@ namespace GameWIP::Input::Types
         std::size_t maximumPendingTextBytes = std::size_t{64} * std::size_t{1024}; ///< Maximum UTF-8 text retained between captures.
 
         // Raw report capture
-        bool captureRawReports = false;           ///< Whether native raw reports are retained in frames.
-        std::size_t rawReportCapacity = 256;      ///< Maximum raw reports retained between captures.
-        std::size_t maximumRawReportBytes = 4096; ///< Maximum bytes per retained raw report.
+        bool captureRawReports = false;            ///< Whether native raw reports are retained in frames.
+        std::size_t rawReportCapacity = 256;       ///< Maximum raw reports retained between captures.
+        std::size_t maximumRawReportBytes = 4096;  ///< Maximum bytes per retained raw report.
+        std::size_t maximumRawReportFields = 4096; ///< Maximum parsed HID fields retained between captures.
 
         // Native backend selection
         std::optional<std::vector<BackendKind>> enabledBackends{}; ///< Native backends to enable; unset tries every available backend.

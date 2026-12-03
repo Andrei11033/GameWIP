@@ -19,6 +19,16 @@ namespace GameWIP::Input::Internal::Helpers
             });
     }
 
+    Types::DeviceCategory sourceCategories(std::span<const Types::SourceInfo> sources) noexcept
+    {
+        Types::DeviceCategory categories = Types::DeviceCategory::None;
+        for(const Types::SourceInfo &source : sources)
+        {
+            categories |= source.categories;
+        }
+        return categories;
+    }
+
     std::size_t findMergeTarget(const SystemState &state, const Types::DeviceInfo &device) noexcept
     {
         if(device.persistentKey.empty() ||

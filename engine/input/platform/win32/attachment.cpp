@@ -508,7 +508,7 @@ namespace GameWIP::Input::Platform::Win32
                     }
                     else if(!gamepad->connected)
                     {
-                        reconnectDevice(state, *gamepad);
+                        reconnectDevice(state, implementation, *gamepad);
                     }
 
                     // Skip missing bindings and unchanged packets.

@@ -43,6 +43,7 @@ add_subdirectory(core)
 add_subdirectory(internal)
 add_subdirectory(native)
 add_subdirectory(platform)
+add_subdirectory(extensions)
 
 target_sources(
     Input
@@ -62,7 +63,7 @@ target_include_directories(
 )
 
 target_compile_features(Input PUBLIC cxx_std_23)
-target_link_libraries(Input PUBLIC Status PRIVATE Unicode)
+target_link_libraries(Input PUBLIC Status PRIVATE Unicode GameWIP::HIDDevice)
 
 set_target_properties(
     Input

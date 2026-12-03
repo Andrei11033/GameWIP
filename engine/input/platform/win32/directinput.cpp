@@ -385,7 +385,7 @@ namespace GameWIP::Input::Platform::Win32
                 if(existing != nullptr && existing->nativeDevice != nullptr)
                 {
                     existing->nativeSlot = slot;
-                    reconnectDevice(*context.state, *existing);
+                    reconnectDevice(*context.state, *context.attachment, *existing);
                     return DIENUM_CONTINUE;
                 }
 
@@ -423,7 +423,7 @@ namespace GameWIP::Input::Platform::Win32
                     existing->nativeSlot = slot;
                     if(!existing->connected)
                     {
-                        reconnectDevice(*context.state, *existing);
+                        reconnectDevice(*context.state, *context.attachment, *existing);
                     }
                     return DIENUM_CONTINUE;
                 }
