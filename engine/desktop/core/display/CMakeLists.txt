@@ -1,6 +1,1 @@
-target_sources(
-    Desktop
-    PRIVATE
-        info.cpp
-        modes.cpp
-)
+target_sources(Desktop PRIVATE info.cpp modes.cpp)

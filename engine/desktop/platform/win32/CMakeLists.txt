@@ -1,9 +1,4 @@
-target_sources(
-    Desktop
-    PRIVATE
-        message_dispatcher.cpp
-        operations.cpp
-)
+target_sources(Desktop PRIVATE message_dispatcher.cpp operations.cpp)
 
 if(DESKTOP_ENABLE_TEST_HOOKS)
     target_sources(Desktop PRIVATE test_hooks.cpp)

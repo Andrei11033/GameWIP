@@ -1,6 +1,1 @@
-target_sources(
-    Desktop
-    PRIVATE
-        progress.cpp
-        standard.cpp
-)
+target_sources(Desktop PRIVATE progress.cpp standard.cpp)

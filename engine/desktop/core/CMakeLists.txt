@@ -1,10 +1,4 @@
-target_sources(
-    Desktop
-    PRIVATE
-        cursor.cpp
-        events.cpp
-        renderer_bridge.cpp
-)
+target_sources(Desktop PRIVATE cursor.cpp events.cpp renderer_bridge.cpp)
 
 add_subdirectory(accessibility)
 add_subdirectory(child_surface)
