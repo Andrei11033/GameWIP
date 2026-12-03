@@ -16,6 +16,8 @@ endif()
 set(supported_packages
     Status
     Unicode
+    HID
+    HIDDevice
     IO
     FileSystem
     Terminal
@@ -25,6 +27,10 @@ set(supported_packages
     Assert
     TestSupport
 )
+
+if(GAMEWIP_DUALSENSE_ENABLED)
+    list(APPEND supported_packages InputDualSense)
+endif()
 
 # Reject misspelled package selectors before configuring any target sources.
 if(NOT GAMEWIP_CONSUMER_PACKAGE IN_LIST supported_packages)

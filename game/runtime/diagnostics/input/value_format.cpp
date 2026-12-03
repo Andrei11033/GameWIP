@@ -4,6 +4,7 @@
 #include "event_format.h"
 
 #include <format>
+#include <limits>
 #include <type_traits>
 
 namespace
@@ -16,7 +17,7 @@ namespace
     {
         if constexpr(std::is_floating_point_v<T>)
         {
-            return std::format("{:.3f}", value);
+            return std::format("{:.{}g}", value, std::numeric_limits<T>::max_digits10);
         }
         else
         {

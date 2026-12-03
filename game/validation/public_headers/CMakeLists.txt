@@ -28,6 +28,19 @@ gamewip_add_public_header_check(IOMemory io_memory_header.cpp GameWIP::IO)
 gamewip_add_public_header_check(IOTransfer io_transfer_header.cpp GameWIP::IO)
 
 # ------------------------------------------------------------
+# HID
+# ------------------------------------------------------------
+
+gamewip_add_public_header_check(HIDBuilder hid_builder_header.cpp GameWIP::HID)
+gamewip_add_public_header_check(HIDDescriptor hid_descriptor_header.cpp GameWIP::HID)
+gamewip_add_public_header_check(HID hid_header.cpp GameWIP::HID)
+gamewip_add_public_header_check(HIDReport hid_report_header.cpp GameWIP::HID)
+gamewip_add_public_header_check(HIDTypes hid_types_header.cpp GameWIP::HID)
+gamewip_add_public_header_check(HIDUsage hid_usage_header.cpp GameWIP::HID)
+gamewip_add_public_header_check(HIDVersion hid_version_header.cpp GameWIP::HID)
+gamewip_add_public_header_check(HIDDevice hid_device_header.cpp GameWIP::HIDDevice)
+
+# ------------------------------------------------------------
 # FileSystem
 # ------------------------------------------------------------
 
@@ -102,6 +115,10 @@ gamewip_add_public_header_check(InputFrame input_frame_header.cpp GameWIP::Input
 gamewip_add_public_header_check(InputQuery input_query_header.cpp GameWIP::Input)
 gamewip_add_public_header_check(InputSystem input_system_header.cpp GameWIP::Input)
 gamewip_add_public_header_check(InputSynthetic input_synthetic_header.cpp GameWIP::Input)
+
+if(GAMEWIP_BUILD_INPUT_EXTENSIONS)
+    gamewip_add_public_header_check(InputDualSense dualsense_decoder_header.cpp GameWIP::InputDualSense)
+endif()
 
 # ------------------------------------------------------------
 # Logger

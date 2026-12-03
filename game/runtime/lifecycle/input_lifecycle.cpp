@@ -3,12 +3,67 @@
 
 #include "runtime/diagnostics/runtime_diagnostics.h"
 
+#include "runtime/diagnostics/input/event_format.h"
 #include "logger/logging.h"
 
 namespace
 {
     namespace Logger = GameWIP::Logger;
     using LogArea = GameWIP::Game::Logging::Area;
+
+    [[nodiscard]] std::string_view decoderFailureStage(GameWIP::Input::Types::DecoderFailureStage stage) noexcept
+    {
+        using Stage = GameWIP::Input::Types::DecoderFailureStage;
+        switch(stage)
+        {
+        case Stage::Start:
+            return "start";
+        case Stage::ProcessBatch:
+            return "process_batch";
+        case Stage::Writer:
+            return "writer";
+        }
+        return "unknown";
+    }
+
+    [[nodiscard]] std::string_view nativeCodeDomain(GameWIP::Status::Types::NativeCodeDomain domain) noexcept
+    {
+        using Domain = GameWIP::Status::Types::NativeCodeDomain;
+        switch(domain)
+        {
+        case Domain::Win32Error:
+            return "win32_error";
+        case Domain::HResult:
+            return "hresult";
+        case Domain::NtStatus:
+            return "ntstatus";
+        case Domain::Errno:
+            return "errno";
+        case Domain::Winsock:
+            return "winsock";
+        case Domain::Other:
+            return "other";
+        }
+        return "unknown";
+    }
+
+    void addStatusDetails(Logger::Record &record, const GameWIP::Status::Types::Status &status)
+    {
+        const GameWIP::Status::Types::Diagnostic *diagnostic = status.diagnostic();
+        if(diagnostic == nullptr)
+        {
+            return;
+        }
+
+        if(!diagnostic->message.empty())
+        {
+            record.field("status_detail", diagnostic->message);
+        }
+        if(diagnostic->nativeCode.has_value())
+        {
+            record.field("native_code_domain", nativeCodeDomain(diagnostic->nativeCode->domain)).field("native_code", diagnostic->nativeCode->value);
+        }
+    }
 } // namespace
 
 namespace GameWIP::Game::RuntimeDiagnostics
@@ -41,6 +96,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
                         .field("active_device_count", health.activeDeviceCount)
                         .field("dropped_events", health.totalDroppedEvents)
                         .field("invalid_reports", health.totalInvalidReports)
+                        .field("invalid_report_details_omitted", health.totalInvalidReportDetailsOmitted)
                         .field("backend_failures", health.totalBackendFailures)
                         .field("decoder_failures", health.totalDecoderFailures),
                     "Input session health");
@@ -51,9 +107,65 @@ namespace GameWIP::Game::RuntimeDiagnostics
                     LogArea::Input,
                     Logger::record()
                         .field("invalid_reports", health.totalInvalidReports)
+                        .field("invalid_report_details_omitted", health.totalInvalidReportDetailsOmitted)
                         .field("backend_failures", health.totalBackendFailures)
                         .field("decoder_failures", health.totalDecoderFailures),
                     "Input session reported failures");
+            }
+
+            // Report one warning per distinct invalid-report reason.
+            const auto invalidReportResult = input.invalidReportFailures();
+            if(invalidReportResult.ok())
+            {
+                for(const GameWIP::Input::Types::InvalidReportFailureInfo &failure : invalidReportResult.value())
+                {
+                    Logger::Record record = Logger::record();
+                    record.field("status", GameWIP::Status::Types::codeName(failure.status.code()))
+                        .field("reason", failure.context)
+                        .field("occurrences", failure.occurrences);
+                    if(failure.backend.has_value())
+                    {
+                        record.field("backend", GameWIP::Game::RuntimeDiagnostics::InputEventFormat::backend(*failure.backend));
+                    }
+                    if(failure.device.has_value())
+                    {
+                        record.field("device_system_instance", failure.device->instance)
+                            .field("device_slot", failure.device->slot)
+                            .field("device_generation", failure.device->generation);
+                    }
+                    addStatusDetails(record, failure.status);
+                    const bool captureLimit = failure.status.code() == GameWIP::Status::Types::Code::SizeLimitExceeded;
+                    Logger::warn(LogArea::Input, record, captureLimit ? "Input report capture truncated" : "Input report rejected");
+                }
+            }
+            else
+            {
+                GameWIP::Game::RuntimeDiagnostics::reportWarning(
+                    LogArea::Input,
+                    "Failed to query invalid input report details",
+                    invalidReportResult.status());
+            }
+
+            // Report decoder failures with their stage and retained status.
+            const auto decoderFailureResult = input.decoderFailures();
+            if(decoderFailureResult.ok())
+            {
+                for(const GameWIP::Input::Types::DecoderFailureInfo &failure : decoderFailureResult.value())
+                {
+                    Logger::Record record = Logger::record();
+                    record.field("decoder", failure.decoderId)
+                        .field("stage", decoderFailureStage(failure.stage))
+                        .field("status", GameWIP::Status::Types::codeName(failure.status.code()));
+                    addStatusDetails(record, failure.status);
+                    Logger::warn(LogArea::Input, record, "Input decoder failed");
+                }
+            }
+            else
+            {
+                GameWIP::Game::RuntimeDiagnostics::reportWarning(
+                    LogArea::Input,
+                    "Failed to query input decoder failures",
+                    decoderFailureResult.status());
             }
         }
         else

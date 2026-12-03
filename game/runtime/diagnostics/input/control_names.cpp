@@ -31,17 +31,17 @@ namespace
         StandardName{Standard::Key::Backspace, "Backspace"},
         StandardName{Standard::Key::Tab, "Tab"},
         StandardName{Standard::Key::Space, "Space"},
-        StandardName{Standard::Key::Minus, "Minus"},
-        StandardName{Standard::Key::Equals, "Equals"},
-        StandardName{Standard::Key::LeftBracket, "Left Bracket"},
-        StandardName{Standard::Key::RightBracket, "Right Bracket"},
-        StandardName{Standard::Key::Backslash, "Backslash"},
-        StandardName{Standard::Key::Semicolon, "Semicolon"},
-        StandardName{Standard::Key::Apostrophe, "Apostrophe"},
-        StandardName{Standard::Key::Grave, "Grave"},
-        StandardName{Standard::Key::Comma, "Comma"},
-        StandardName{Standard::Key::Period, "Period"},
-        StandardName{Standard::Key::Slash, "Slash"},
+        StandardName{Standard::Key::Minus, "-"},
+        StandardName{Standard::Key::Equals, "="},
+        StandardName{Standard::Key::LeftBracket, "["},
+        StandardName{Standard::Key::RightBracket, "]"},
+        StandardName{Standard::Key::Backslash, "\\"},
+        StandardName{Standard::Key::Semicolon, ";"},
+        StandardName{Standard::Key::Apostrophe, "'"},
+        StandardName{Standard::Key::Grave, "`"},
+        StandardName{Standard::Key::Comma, ","},
+        StandardName{Standard::Key::Period, "."},
+        StandardName{Standard::Key::Slash, "/"},
         StandardName{Standard::Key::CapsLock, "Caps Lock"},
         StandardName{Standard::Key::PrintScreen, "Print Screen"},
         StandardName{Standard::Key::ScrollLock, "Scroll Lock"},
@@ -57,12 +57,12 @@ namespace
         StandardName{Standard::Key::DownArrow, "Down Arrow"},
         StandardName{Standard::Key::UpArrow, "Up Arrow"},
         StandardName{Standard::Key::NumLock, "Num Lock"},
-        StandardName{Standard::Key::KeypadSlash, "Numpad Slash"},
-        StandardName{Standard::Key::KeypadAsterisk, "Numpad Asterisk"},
-        StandardName{Standard::Key::KeypadMinus, "Numpad Minus"},
-        StandardName{Standard::Key::KeypadPlus, "Numpad Plus"},
+        StandardName{Standard::Key::KeypadSlash, "Numpad /"},
+        StandardName{Standard::Key::KeypadAsterisk, "Numpad *"},
+        StandardName{Standard::Key::KeypadMinus, "Numpad -"},
+        StandardName{Standard::Key::KeypadPlus, "Numpad +"},
         StandardName{Standard::Key::KeypadEnter, "Numpad Enter"},
-        StandardName{Standard::Key::KeypadPeriod, "Numpad Period"},
+        StandardName{Standard::Key::KeypadPeriod, "Numpad ."},
         StandardName{Standard::Key::Application, "Application"},
         StandardName{Standard::Key::LeftControl, "Left Control"},
         StandardName{Standard::Key::LeftShift, "Left Shift"},
@@ -158,12 +158,12 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
 
             if(id.code == 0x64)
             {
-                return "Non-US Backslash";
+                return "Non-US \\";
             }
 
             if(id.code == 0x67)
             {
-                return "Numpad Equals";
+                return "Numpad =";
             }
             for(const StandardName &entry : kKeyboardNames)
             {

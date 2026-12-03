@@ -2,6 +2,11 @@
 /// @brief Deterministic portable Input behavior tests.
 
 #include "validation/tests/input/input_test.h"
+#include "validation/tests/input/decoder_group_test.h"
+#include "validation/tests/input/decoder_feature_test.h"
+#include "validation/tests/input/decoder_failure_test.h"
+#include "validation/tests/input/decoder_metadata_test.h"
+#include "validation/tests/input/decoder_visibility_test.h"
 #include "validation/tests/input/platform.h"
 
 #include "input/input.h"
@@ -572,6 +577,12 @@ namespace GameWIP::Test
         TestSupport::Runner runner(reportOptions);
         runner.runSuite("Input system lifecycle", testSystemLifecycle);
         runner.runSuite("Synthetic input source", testSyntheticSource);
+        runner.runSuite("Input decoder source grouping", InputGroupTests::testSourceGrouping);
+        runner.runSuite("Input decoder Feature requests", InputFeatureTests::testFeatureRequests);
+        runner.runSuite("Input decoder failures", InputFailureTests::testDecoderFailures);
+        runner.runSuite("Input invalid report details", InputFailureTests::testInvalidReportDetails);
+        runner.runSuite("Input decoder device metadata", InputMetadataTests::testDeviceMetadata);
+        runner.runSuite("Input decoder control visibility", InputVisibilityTests::testControlVisibility);
         runner.runSuite("Input frame change summaries", testFrameChangeSummaries);
         runner.runSuite("Discontinuous frame change summaries", testDiscontinuousFrameChangeSummaries);
         InputPlatform::registerSuites(runner);

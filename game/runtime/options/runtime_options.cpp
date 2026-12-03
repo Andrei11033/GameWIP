@@ -23,6 +23,8 @@ namespace
     constexpr std::string_view kInputDevicesPrefix = "--inputDevices=";
     constexpr std::string_view kInputDebugOption = "--inputDebug";
     constexpr std::string_view kInputDebugPrefix = "--inputDebug=";
+    constexpr std::string_view kSensorDebugOption = "--sensorDebug";
+    constexpr std::string_view kSensorDebugPrefix = "--sensorDebug=";
     constexpr std::string_view kWindowEventsOption = "--windowEvents";
     constexpr std::string_view kWindowEventsPrefix = "--windowEvents=";
     constexpr std::string_view kInputBackendsOption = "--inputBackends";
@@ -246,6 +248,20 @@ namespace GameWIP::Game::Runtime
                 {
                     const std::string_view value = argument.substr(kInputDebugPrefix.size());
                     options.invalidInputDebug = value.empty() ? "<unexpected value>" : value;
+                    continue;
+                }
+
+                if(argument == kSensorDebugOption)
+                {
+                    options.sensorDebug = true;
+                    options.invalidSensorDebug = {};
+                    continue;
+                }
+
+                if(argument.starts_with(kSensorDebugPrefix))
+                {
+                    const std::string_view value = argument.substr(kSensorDebugPrefix.size());
+                    options.invalidSensorDebug = value.empty() ? "<unexpected value>" : value;
                     continue;
                 }
 

@@ -44,6 +44,7 @@ namespace GameWIP::Game::Runtime
         // Diagnostic switches
         bool inputDevices = false; ///< Whether to report bounded device descriptors at Trace.
         bool inputDebug = false;   ///< Whether to report live control changes.
+        bool sensorDebug = false;  ///< Whether to report sensor control changes.
         bool windowEvents = false; ///< Whether to report per-event Window details.
 
         // Input backend selection
@@ -60,6 +61,7 @@ namespace GameWIP::Game::Runtime
         std::string_view invalidLogLevelSetting = "GAMEWIP_LOG_LEVEL"; ///< Setting with the invalid value.
         std::string_view invalidInputDevices{};                        ///< Unsupported value supplied to --inputDevices.
         std::string_view invalidInputDebug{};                          ///< Unsupported value supplied to --inputDebug.
+        std::string_view invalidSensorDebug{};                         ///< Unsupported value supplied to --sensorDebug.
         std::string_view invalidWindowEvents{};                        ///< Unsupported value supplied to --windowEvents.
         std::string_view invalidInputBackends{};                       ///< Invalid list supplied to --inputBackends.
         std::string_view invalidEventWait{};                           ///< Invalid environment value, retained for a startup warning.

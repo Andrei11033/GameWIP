@@ -130,20 +130,20 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal
         return element != nullptr && element->kind == Types::ValueKind::Boolean ? "button" : "input";
     }
 
+    [[nodiscard]] bool isSensorControl(const Types::ElementInfo *element) noexcept
+    {
+        return element != nullptr && element->identity.standard.has_value() && element->identity.standard->domain == Types::StandardDomain::Sensor;
+    }
+
     [[nodiscard]] bool isEventDrivenDiscreteControl(const Types::ElementInfo *element) noexcept
     {
         if(element == nullptr || !element->identity.standard.has_value())
         {
             return false;
         }
+
         const Types::StandardDomain domain = element->identity.standard->domain;
         return domain == Types::StandardDomain::Keyboard || domain == Types::StandardDomain::Mouse;
-    }
-
-    [[nodiscard]] bool isDerivedGamepadAxis(const Types::ElementInfo *element) noexcept
-    {
-        return element != nullptr && element->identity.standard.has_value() && element->identity.standard->domain == Types::StandardDomain::Gamepad &&
-               controlCategory(element) == "gamepad axis";
     }
 
     [[nodiscard]] bool isPointerPosition(const Types::ElementInfo *element) noexcept

@@ -1,0 +1,285 @@
+/// @file decoder_group_test.cpp
+/// @brief Tests logical device grouping through the public Input decoder API.
+
+#include "validation/tests/input/decoder_group_test.h"
+
+#include "input/decoder.h"
+#include "input/synthetic.h"
+#include "input/system.h"
+#include "test_support/test_support.h"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <memory>
+#include <span>
+#include <string_view>
+
+namespace GameWIP::Test::InputGroupTests
+{
+    namespace Input = GameWIP::Input;
+    namespace Status = GameWIP::Status::Types;
+    namespace TestSupport = GameWIP::TestSupport;
+
+    namespace
+    {
+        class SourceGroupProbe final : public Input::Decoder
+        {
+        public:
+            [[nodiscard]] Status::Result<void> processBatch(const Input::DecoderBatchView &batch, Input::DecoderWriter &writer) noexcept override
+            {
+                for(const Input::SourceChangeView &change : batch.sources)
+                {
+                    if(change.change == Input::DescriptorChange::Removed)
+                    {
+                        if(const auto result = writer.removeElement(change.source, "decoded-button"); !result.ok())
+                        {
+                            return result;
+                        }
+                        continue;
+                    }
+                    if(change.change != Input::DescriptorChange::Added || sourceCount_ == sources_.size())
+                    {
+                        continue;
+                    }
+
+                    const std::span<const Input::BackendSourceRef> knownSources =
+                        std::span<const Input::BackendSourceRef>{sources_}.first(sourceCount_);
+                    const bool alreadyKnown = std::find(knownSources.begin(), knownSources.end(), change.source) != knownSources.end();
+                    if(!alreadyKnown)
+                    {
+                        sources_[sourceCount_++] = change.source;
+
+                        const Input::ElementDescriptorView descriptor{
+                            .name = "Shared decoded button",
+                            .persistentKey = "shared-button",
+                            .kind = Input::Types::ValueKind::Boolean,
+                        };
+                        const auto result = writer.addElement(change.source, "decoded-button", descriptor);
+                        if(!result.ok())
+                        {
+                            return result;
+                        }
+                        sharedElementsAdded_ = true;
+                    }
+                }
+
+                if(sourceCount_ >= 2 && !submitted_)
+                {
+                    const auto result = writer.groupSources(
+                        "test:physical-device",
+                        std::span<const Input::BackendSourceRef>{sources_}.first(2),
+                        Input::Types::IdentityConfidence::DeviceUnique);
+                    groupStatus_ = result.status().code();
+                    submitted_ = result.ok();
+                }
+                else if(sourceCount_ == sources_.size() && submitted_ && !regrouped_)
+                {
+                    const std::array reorderedSources{sources_[2], sources_[1]};
+                    const auto result = writer.groupSources(
+                        "test:physical-device",
+                        std::span<const Input::BackendSourceRef>{reorderedSources},
+                        Input::Types::IdentityConfidence::DeviceUnique);
+                    regroupStatus_ = result.status().code();
+                    regrouped_ = result.ok();
+                }
+
+                return Status::Result<void>::success();
+            }
+
+            [[nodiscard]] bool submitted() const noexcept
+            {
+                return submitted_;
+            }
+
+            [[nodiscard]] Status::Code groupStatus() const noexcept
+            {
+                return groupStatus_;
+            }
+
+            [[nodiscard]] bool regrouped() const noexcept
+            {
+                return regrouped_;
+            }
+
+            [[nodiscard]] Status::Code regroupStatus() const noexcept
+            {
+                return regroupStatus_;
+            }
+
+            [[nodiscard]] bool sharedElementsAdded() const noexcept
+            {
+                return sharedElementsAdded_;
+            }
+
+        private:
+            std::array<Input::BackendSourceRef, 3> sources_{};
+            std::size_t sourceCount_ = 0;
+            Status::Code groupStatus_ = Status::Code::Unknown;
+            Status::Code regroupStatus_ = Status::Code::Unknown;
+            bool submitted_ = false;
+            bool regrouped_ = false;
+            bool sharedElementsAdded_ = false;
+        };
+    } // namespace
+
+    void testSourceGrouping(TestSupport::Context &context)
+    {
+        // Register a decoder that groups the two synthetic backend sources.
+        Input::System input;
+        auto decoder = std::make_unique<SourceGroupProbe>();
+        SourceGroupProbe *probe = decoder.get();
+        if(!context.expectTrue("grouping decoder registers", input.addDecoder("source-group-probe", std::move(decoder)).ok()) ||
+           !context.expectTrue("grouping system opens", input.open().ok()))
+        {
+            return;
+        }
+
+        Input::Synthetic::Source firstSource;
+        Input::Synthetic::Source secondSource;
+        Input::Synthetic::Source thirdSource;
+        if(!context.expectTrue("first grouping source attaches", firstSource.attach(input).ok()) ||
+           !context.expectTrue("second grouping source attaches", secondSource.attach(input).ok()))
+        {
+            return;
+        }
+
+        // Add separate backend descriptors for the same decoder-identified device.
+        const Input::Types::SyntheticDeviceDescription firstDescription{
+            .name = "First Source",
+            .persistentKey = "test:source:first",
+            .elements = {{
+                .name = "First Button",
+                .persistentKey = "first-button",
+                .kind = Input::Types::ValueKind::Boolean,
+            }},
+        };
+        const Input::Types::SyntheticDeviceDescription secondDescription{
+            .name = "Second Source",
+            .persistentKey = "test:source:second",
+            .elements = {{
+                .name = "Second Button",
+                .persistentKey = "second-button",
+                .kind = Input::Types::ValueKind::Boolean,
+            }},
+        };
+        const auto firstDevice = firstSource.addDevice(firstDescription);
+        const auto secondDevice = secondSource.addDevice(secondDescription);
+        if(!context.expectEq("first source device registration status", Status::Code::Success, firstDevice.status().code()) ||
+           !context.expectEq("second source device registration status", Status::Code::Success, secondDevice.status().code()))
+        {
+            return;
+        }
+
+        Input::Types::Frame frame;
+        if(!context.expectTrue("grouped device frame captures", input.capture(frame).ok()))
+        {
+            return;
+        }
+
+        // Verify the canonical ID and both source descriptors after grouping.
+        const auto devicesResult = input.devices();
+        if(!context.expectTrue("grouped device descriptors query", devicesResult.ok()))
+        {
+            return;
+        }
+
+        const std::span<const Input::Types::DeviceInfo> devices = devicesResult.value();
+        static_cast<void>(context.expectTrue("two backend sources become one logical device", devices.size() == 1));
+        if(devices.size() == 1)
+        {
+            static_cast<void>(context.expectEq("the first device ID is preserved", firstDevice.value(), devices.front().id));
+            static_cast<void>(context.expectEq("both backend sources remain visible", std::size_t{2}, devices.front().sources.size()));
+            static_cast<void>(context.expectEq(
+                "the decoder identity is retained",
+                std::string_view{"18:source-group-probetest:physical-device"},
+                std::string_view{devices.front().persistentKey}));
+            const std::size_t sharedElementCount = static_cast<std::size_t>(std::count_if(
+                devices.front().elements.begin(),
+                devices.front().elements.end(),
+                [](const Input::Types::ElementInfo &element)
+                {
+                    return element.name == "Shared decoded button";
+                }));
+            static_cast<void>(context.expectEq("shared decoded control is published once", std::size_t{1}, sharedElementCount));
+        }
+
+        static_cast<void>(context.expectTrue("decoder submits the group", probe->submitted()));
+        static_cast<void>(context.expectTrue("decoder adds shared controls", probe->sharedElementsAdded()));
+        static_cast<void>(context.expectEq("group proposal succeeds", Status::Code::Success, probe->groupStatus()));
+
+        // Add a source after grouping and submit it before the existing identity owner.
+        if(!context.expectTrue("third grouping source attaches", thirdSource.attach(input).ok()))
+        {
+            return;
+        }
+        const Input::Types::SyntheticDeviceDescription thirdDescription{
+            .name = "Third Source",
+            .persistentKey = "test:source:third",
+            .elements = {{
+                .name = "Third Button",
+                .persistentKey = "third-button",
+                .kind = Input::Types::ValueKind::Boolean,
+            }},
+        };
+        const auto thirdDevice = thirdSource.addDevice(thirdDescription);
+        if(!context.expectEq("third source device registration status", Status::Code::Success, thirdDevice.status().code()))
+        {
+            return;
+        }
+        if(!context.expectTrue("late source regrouping capture succeeds", input.capture(frame).ok()))
+        {
+            return;
+        }
+
+        const auto regroupedDevicesResult = input.devices();
+        if(!context.expectTrue("regrouped device descriptors query", regroupedDevicesResult.ok()))
+        {
+            return;
+        }
+        const std::span<const Input::Types::DeviceInfo> regroupedDevices = regroupedDevicesResult.value();
+        static_cast<void>(context.expectEq("late source remains one logical device", std::size_t{1}, regroupedDevices.size()));
+        if(regroupedDevices.size() == 1)
+        {
+            static_cast<void>(context.expectEq("the established device ID remains canonical", firstDevice.value(), regroupedDevices.front().id));
+            static_cast<void>(context.expectEq("all three sources remain visible", std::size_t{3}, regroupedDevices.front().sources.size()));
+            const std::size_t sharedElementCount = static_cast<std::size_t>(std::count_if(
+                regroupedDevices.front().elements.begin(),
+                regroupedDevices.front().elements.end(),
+                [](const Input::Types::ElementInfo &element)
+                {
+                    return element.name == "Shared decoded button";
+                }));
+            static_cast<void>(context.expectEq("late grouping keeps one shared decoded control", std::size_t{1}, sharedElementCount));
+        }
+        static_cast<void>(context.expectTrue("decoder submits the reordered group", probe->regrouped()));
+        static_cast<void>(context.expectEq("reordered group proposal succeeds", Status::Code::Success, probe->regroupStatus()));
+
+        if(!context.expectTrue("first source detaches", firstSource.detach().ok()))
+        {
+            return;
+        }
+        const auto remainingDevicesResult = input.devices();
+        if(context.expectTrue("remaining grouped device descriptors query", remainingDevicesResult.ok()))
+        {
+            const std::span<const Input::Types::DeviceInfo> remainingDevices = remainingDevicesResult.value();
+            static_cast<void>(context.expectEq("two sources remain grouped", std::size_t{1}, remainingDevices.size()));
+            if(remainingDevices.size() == 1)
+            {
+                static_cast<void>(context.expectEq(
+                    "shared control survives one source removal",
+                    std::size_t{1},
+                    static_cast<std::size_t>(std::count_if(
+                        remainingDevices.front().elements.begin(),
+                        remainingDevices.front().elements.end(),
+                        [](const Input::Types::ElementInfo &element)
+                        {
+                            return element.name == "Shared decoded button";
+                        }))));
+            }
+        }
+        static_cast<void>(context.expectTrue("second source detaches", secondSource.detach().ok()));
+        static_cast<void>(context.expectTrue("third source detaches", thirdSource.detach().ok()));
+        static_cast<void>(context.expectTrue("grouping system closes", input.close().ok()));
+    }
+} // namespace GameWIP::Test::InputGroupTests

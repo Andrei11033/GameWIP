@@ -58,5 +58,6 @@ namespace GameWIP::Game::Runtime
         bool includeWindowEventDetails,
         bool includeInputTraceDetails,
         bool includeInputControlEvents,
+        bool includeInputSensorEvents,
         EventLoopSummary &summary);
 } // namespace GameWIP::Game::Runtime

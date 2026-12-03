@@ -52,8 +52,8 @@ namespace
     {
         return argument == "--logLevel" || argument.starts_with("--logLevel=") || argument == "--inputDevices" ||
                argument.starts_with("--inputDevices=") || argument == "--inputDebug" || argument.starts_with("--inputDebug=") ||
-               argument == "--windowEvents" || argument.starts_with("--windowEvents=") || argument == "--inputBackends" ||
-               argument.starts_with("--inputBackends=");
+               argument == "--sensorDebug" || argument.starts_with("--sensorDebug=") || argument == "--windowEvents" ||
+               argument.starts_with("--windowEvents=") || argument == "--inputBackends" || argument.starts_with("--inputBackends=");
     }
 
     /// @brief Removes runtime-owned arguments before forwarding to startup validation and benchmarks.
@@ -94,6 +94,7 @@ namespace
         std::puts("  GameWIP --logLevel=<trace|debug|info|warn|error|fatal>");
         std::puts("  GameWIP --inputDevices");
         std::puts("  GameWIP --inputDebug");
+        std::puts("  GameWIP --sensorDebug");
         std::puts("  GameWIP --inputBackends=<list>");
         std::puts("    Backends: rawInput, hid, xinput, gameInput, directInput, windowMessages, or none.");
         std::puts("  GameWIP --windowEvents");

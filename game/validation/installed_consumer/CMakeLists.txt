@@ -18,6 +18,8 @@ endif()
 
 find_package(Unicode ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(Status ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
+find_package(HID ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
+find_package(HIDDevice ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(IO ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(FileSystem ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(Terminal ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
@@ -26,6 +28,10 @@ find_package(Input ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(Logger ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(Assert ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(TestSupport ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
+
+if(GAMEWIP_DUALSENSE_ENABLED)
+    find_package(InputDualSense ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
+endif()
 
 # ------------------------------------------------------------
 # Consumer target
@@ -39,6 +45,8 @@ target_link_libraries(
     PRIVATE
         GameWIP::Unicode
         GameWIP::Status
+        GameWIP::HID
+        GameWIP::HIDDevice
         GameWIP::IO
         GameWIP::FileSystem
         GameWIP::Terminal
@@ -48,6 +56,11 @@ target_link_libraries(
         GameWIP::Assert
         GameWIP::TestSupport
 )
+
+if(GAMEWIP_DUALSENSE_ENABLED)
+    target_compile_definitions(GameWIPInstalledConsumer PRIVATE GAMEWIP_DUALSENSE_ENABLED=1)
+    target_link_libraries(GameWIPInstalledConsumer PRIVATE GameWIP::InputDualSense)
+endif()
 
 gamewip_attach_application_manifest(TARGET GameWIPInstalledConsumer COMMON_CONTROLS_V6 PER_MONITOR_V2)
 

@@ -15,6 +15,12 @@
 #include "status/status.h"
 #elif defined(GAMEWIP_CONSUMER_Unicode)
 #include "unicode/unicode.h"
+#elif defined(GAMEWIP_CONSUMER_HID)
+#include "hid/descriptor.h"
+#include "hid/usage.h"
+#include "hid/version.h"
+#elif defined(GAMEWIP_CONSUMER_HIDDevice)
+#include "hid/device.h"
 #elif defined(GAMEWIP_CONSUMER_IO)
 #include "io/io.h"
 #include "io/stream.h"
@@ -39,6 +45,9 @@
 #elif defined(GAMEWIP_CONSUMER_Input)
 #include "input/decoder.h"
 #include "input/input.h"
+#elif defined(GAMEWIP_CONSUMER_InputDualSense)
+#include "input/extensions/dualsense/decoder.h"
+#include "input/system.h"
 #elif defined(GAMEWIP_CONSUMER_Logger)
 #include "logger/logger.h"
 #elif defined(GAMEWIP_CONSUMER_Assert)
@@ -46,6 +55,12 @@
 #elif defined(GAMEWIP_CONSUMER_TestSupport)
 #include "test_support/test_support.h"
 #elif defined(GAMEWIP_CONSUMER_COMBINED) || defined(__INTELLISENSE__)
+#if defined(GAMEWIP_DUALSENSE_ENABLED)
+#include "input/extensions/dualsense/decoder.h"
+#include "input/system.h"
+#endif
+#include "hid/device.h"
+#include "hid/version.h"
 #include "desktop/cursor.h"
 #include "desktop/display_info.h"
 #include "desktop/renderer_bridge.h"
@@ -74,6 +89,13 @@ namespace GameWIP::Validation
         const bool expectedVersion = version.major == 18 && version.minor == 0 && version.patch == 0;
         const bool encodedNonBmpScalar = encoded.outcome == GameWIP::Unicode::Types::EncodeOutcome::Encoded && encoded.byteCount == 4;
         return expectedVersion && encodedNonBmpScalar ? 0 : 1;
+#elif defined(GAMEWIP_CONSUMER_HID)
+        const GameWIP::HID::Types::StandardsVersion version = GameWIP::HID::getStandardsVersion();
+        const GameWIP::HID::UsageInfo usage = GameWIP::HID::usageInfo({0x01, 0x06});
+        return version.classDefinition.major == 1 && !usage.pageName.empty() ? 0 : 1;
+#elif defined(GAMEWIP_CONSUMER_HIDDevice)
+        GameWIP::HID::DeviceConnection connection;
+        return connection.isOpen() ? 1 : 0;
 #elif defined(GAMEWIP_CONSUMER_IO)
         GameWIP::IO::MemoryWriter writer;
         const auto reserve = writer.reserve(32);
@@ -111,6 +133,9 @@ namespace GameWIP::Validation
         const auto closeStatus = input.close();
         const bool inputClosed = openStatus.ok() && closeStatus.ok() && !input.isOpen();
         return inputClosed ? 0 : 1;
+#elif defined(GAMEWIP_CONSUMER_InputDualSense)
+        GameWIP::Input::System input;
+        return GameWIP::Input::Extensions::DualSense::addTo(input).ok() ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_Logger)
         static_cast<void>(GameWIP::Logger::defaultConfig());
         return 0;
@@ -183,8 +208,17 @@ namespace GameWIP::Validation
         return timer.elapsedMilliseconds() >= 0.0 && defaultsAreUsable ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_COMBINED) || defined(__INTELLISENSE__)
         GameWIP::Desktop::Window window;
+        GameWIP::HID::DeviceConnection connection;
+#if defined(GAMEWIP_DUALSENSE_ENABLED)
+        GameWIP::Input::System input;
+        const auto decoder = GameWIP::Input::Extensions::DualSense::addTo(input);
+#endif
         const auto feedback = GameWIP::Desktop::Renderer::attachOcclusionProvider(window);
-        return feedback.status().code() == GameWIP::Status::Types::Code::NotOpen &&
+        return GameWIP::HID::getStandardsVersion().classDefinition.major == 1 && !connection.isOpen() &&
+#if defined(GAMEWIP_DUALSENSE_ENABLED)
+                       decoder.ok() &&
+#endif
+                       feedback.status().code() == GameWIP::Status::Types::Code::NotOpen &&
                        GameWIP::Desktop::Display::getColorInfo(window).status().code() == GameWIP::Status::Types::Code::NotOpen
                    ? 0
                    : 1;

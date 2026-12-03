@@ -25,6 +25,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
     /// Device summaries
     /// ------------------------------------------------------------
 
+    [[nodiscard]] std::string_view deviceLabel(const Input::Types::DeviceInfo &device) noexcept;
     [[nodiscard]] std::size_t standardControlCount(const Input::Types::DeviceInfo &device);
     [[nodiscard]] std::string backendSummary(std::span<const Input::Types::SourceInfo> sources);
 

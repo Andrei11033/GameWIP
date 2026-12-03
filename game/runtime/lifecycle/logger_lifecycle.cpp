@@ -159,6 +159,14 @@ namespace GameWIP::Game::Runtime
                 "Runtime flag does not take a value");
         }
 
+        if(!options.invalidSensorDebug.empty())
+        {
+            Logger::warn(
+                LogArea::Startup,
+                Logger::record().field("setting", "--sensorDebug").field("value", options.invalidSensorDebug),
+                "Runtime flag does not take a value");
+        }
+
         if(!options.invalidWindowEvents.empty())
         {
             Logger::warn(

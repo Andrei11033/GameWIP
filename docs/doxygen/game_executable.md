@@ -89,7 +89,8 @@ These paths use the helper's default Windows AMD64 target. Direct CMake builds u
 | `--help`, `-h`, or `-?` | Every game build, as the only argument | Prints usage and build-dependent startup-validation availability, then exits successfully. |
 | `--version` | Every game build, as the only argument | Prints `GameWIP::Version::productDisplay`, then exits successfully. |
 | `--logLevel=<level>` | Every game build | Sets the runtime log level to `trace`, `debug`, `info`, `warn`, `error`, or `fatal`. Dev and profile default to Debug; Release and MinSizeRel default to Info. The option overrides `GAMEWIP_LOG_LEVEL`. |
-| `--inputDebug` | Every game build | Logs live keyboard, button, axis, mouse-delta, and pointer-position changes at Debug; Trace adds event details. |
+| `--inputDebug` | Every game build | Logs non-sensor keyboard, button, axis, mouse-delta, and pointer-position changes at Debug; Trace adds event details and bounded raw reports. |
+| `--sensorDebug` | Every game build | Logs sensor-control changes at Debug; Trace adds event details. Sensor decoding remains enabled independently. |
 | `--inputDevices` | Every game build | Adds bounded grouped device descriptors at Trace. |
 | `--inputBackends=<list>` | Windows | Selects comma-separated `rawInput`, `hid`, `xinput`, `gameInput`, `directInput`, or `windowMessages` providers; `none` disables them all. Without it, all available providers are tried. |
 | `--windowEvents` | Every game build | Logs each Window event with its details at Debug and Trace. |
@@ -112,7 +113,7 @@ backends (@ref project_build).
 The direct `run` action accepts the same options:
 
 ```powershell
-.\gamewip.bat run game-dev -BuildBeforeRun -LogLevel trace -InputDebug -WindowEvents
+.\gamewip.bat run game-dev -BuildBeforeRun -LogLevel trace -InputDebug -SensorDebug -WindowEvents
 ```
 
 `-BuildBeforeRun` rebuilds the selected preset before launch. Without it, the
@@ -206,10 +207,13 @@ startup wiring into runtime composition.
    `--inputDevices` adds bounded grouped source, path, and control details at
    Trace, including reported ranges. Keyboard controls are counted rather than
    expanded.
-   `--inputDebug` logs raw axis values, mouse movement and wheel deltas, and
-   window-relative pointer position at Debug; Trace adds event metadata, raw
-   keyboard fields, mouse-button flags, and one bounded report preview per
-   device and backend. Text contents are never logged. Repeated control invalidations are Trace-only.
+   `--inputDebug` logs non-sensor raw axis values, mouse movement and wheel
+   deltas, and window-relative pointer position at Debug; Trace adds event
+   metadata, raw keyboard fields, mouse-button flags, and one bounded report
+   preview per device and backend. `--sensorDebug` logs sensor-control changes
+   separately at Debug, with structured event details at Trace. It does not
+   enable or disable sensor decoding. Text contents are never logged. Repeated
+   control invalidations are Trace-only.
    Dropped events and final Input health issues produce warnings.
 4. The Runtime area reports when the session is ready, gives the manual exit
    path, and logs the loop rate, display, and enabled diagnostic switches at

@@ -74,12 +74,13 @@ namespace GameWIP::Game::RuntimeDiagnostics
             else if(logDevices)
             {
                 const std::string backends = Format::backendSummary(device.sources);
-                const std::string_view name = device.name.empty() ? std::string_view{"<unnamed>"} : std::string_view{device.name};
+                const std::string_view label = Format::deviceLabel(device);
+                const std::string_view name = label.empty() ? std::string_view{"<unnamed>"} : label;
                 Logger::Record record = Logger::record();
                 record.field("device_system_instance", device.id.instance)
                     .field("device_slot", device.id.slot)
                     .field("device_generation", device.id.generation);
-                if(device.manufacturer.empty() || device.manufacturer == device.name)
+                if(device.manufacturer.empty() || device.manufacturer == name)
                 {
                     Logger::debug(
                         LogArea::Input,

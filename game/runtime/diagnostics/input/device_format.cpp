@@ -16,6 +16,11 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
     /// Device summaries
     /// ------------------------------------------------------------
 
+    std::string_view deviceLabel(const Input::Types::DeviceInfo &device) noexcept
+    {
+        return device.displayName.empty() ? std::string_view{device.name} : std::string_view{device.displayName};
+    }
+
     std::string backendSummary(std::span<const Input::Types::SourceInfo> sources)
     {
         std::string summary;
@@ -52,6 +57,42 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
 
     std::string_view deviceKind(const Input::Types::DeviceInfo &device) noexcept
     {
+        using Category = Input::Types::DeviceCategory;
+        const unsigned int knownCategories = static_cast<unsigned int>(Input::Types::hasCategory(device.categories, Category::Keyboard)) +
+                                             static_cast<unsigned int>(Input::Types::hasCategory(device.categories, Category::Pointer)) +
+                                             static_cast<unsigned int>(Input::Types::hasCategory(device.categories, Category::GameController)) +
+                                             static_cast<unsigned int>(Input::Types::hasCategory(device.categories, Category::TouchSurface)) +
+                                             static_cast<unsigned int>(Input::Types::hasCategory(device.categories, Category::Sensor)) +
+                                             static_cast<unsigned int>(Input::Types::hasCategory(device.categories, Category::Pen));
+        if(knownCategories > 1)
+        {
+            return "composite device";
+        }
+        if(Input::Types::hasCategory(device.categories, Category::Keyboard))
+        {
+            return "keyboard";
+        }
+        if(Input::Types::hasCategory(device.categories, Category::Pointer))
+        {
+            return "pointer";
+        }
+        if(Input::Types::hasCategory(device.categories, Category::GameController))
+        {
+            return "game controller";
+        }
+        if(Input::Types::hasCategory(device.categories, Category::TouchSurface))
+        {
+            return "touch surface";
+        }
+        if(Input::Types::hasCategory(device.categories, Category::Sensor))
+        {
+            return "sensor";
+        }
+        if(Input::Types::hasCategory(device.categories, Category::Pen))
+        {
+            return "pen";
+        }
+
         bool keyboard = false;
         bool mouse = false;
         bool gamepad = false;

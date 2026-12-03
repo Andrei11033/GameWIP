@@ -9,6 +9,7 @@
 #include "runtime/logging.h"
 #include "runtime/options/runtime_options.h"
 #include "runtime/profiling.h"
+#include "runtime/extensions/input_extensions.h"
 #include "runtime/runtime_input.h"
 #include "runtime/window/window_loop.h"
 
@@ -172,6 +173,11 @@ namespace
                 record.field("input_debug", true);
             }
 
+            if(options.sensorDebug)
+            {
+                record.field("sensor_debug", true);
+            }
+
             if(options.inputBackendsConfigured)
             {
                 record.field("input_backends", inputBackendSelection(options));
@@ -210,6 +216,7 @@ namespace
         appendEnabledOption(options.windowEvents, "window events");
         appendEnabledOption(options.inputDevices, "input device trace");
         appendEnabledOption(options.inputDebug, "input debug");
+        appendEnabledOption(options.sensorDebug, "sensor debug");
         if(options.inputBackendsConfigured)
         {
             enabledOptions.append("; input backends ");
@@ -270,6 +277,9 @@ namespace
         GameWIP::Input::Types::Configuration inputConfiguration;
         inputConfiguration.captureRawReports = options.inputDebug && Logger::shouldLog(Logger::Types::Level::Trace, LogArea::Input);
         input.applyBackendSelection(options, inputConfiguration);
+
+        GameWIP::Game::Runtime::registerInputExtensions(input.system);
+
         const auto inputOpenStatus = input.system.open(inputConfiguration);
         if(!inputOpenStatus.ok())
         {
@@ -334,6 +344,7 @@ namespace
                options.windowEvents,
                options.inputDevices,
                options.inputDebug,
+               options.sensorDebug,
                loopSummary))
         {
             const double eventLoopSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();

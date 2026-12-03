@@ -274,6 +274,8 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
             return "newton";
         case Unit::NormalizedByBackend:
             return "normalized_by_backend";
+        case Unit::Percent:
+            return "percent";
         }
         return "unknown";
     }

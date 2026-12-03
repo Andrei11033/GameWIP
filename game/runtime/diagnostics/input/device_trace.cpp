@@ -135,7 +135,8 @@ namespace
     [[nodiscard]] std::string makeDeviceTraceReport(const Types::DeviceInfo &device, std::string_view action)
     {
         // Build the device summary.
-        const std::string_view name = device.name.empty() ? std::string_view{"<unnamed>"} : std::string_view{device.name};
+        const std::string_view label = Format::deviceLabel(device);
+        const std::string_view name = label.empty() ? std::string_view{"<unnamed>"} : label;
         const std::size_t standardControls = Format::standardControlCount(device);
         const std::string backends = Format::backendSummary(device.sources);
         const std::string_view manufacturer = device.manufacturer;

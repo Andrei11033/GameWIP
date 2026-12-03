@@ -22,8 +22,8 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal
     [[nodiscard]] const Types::ElementInfo *findElement(const Types::DeviceInfo *device, Types::ElementId id);
     [[nodiscard]] std::string controlName(const Types::ElementInfo *element, Types::ElementId id);
     [[nodiscard]] std::string_view controlCategory(const Types::ElementInfo *element);
+    [[nodiscard]] bool isSensorControl(const Types::ElementInfo *element) noexcept;
     [[nodiscard]] bool isEventDrivenDiscreteControl(const Types::ElementInfo *element) noexcept;
-    [[nodiscard]] bool isDerivedGamepadAxis(const Types::ElementInfo *element) noexcept;
     [[nodiscard]] bool isPointerPosition(const Types::ElementInfo *element) noexcept;
 
     // Structured event metadata

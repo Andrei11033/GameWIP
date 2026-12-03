@@ -60,7 +60,12 @@ namespace GameWIP::Game::RuntimeDiagnostics
         std::uint64_t captureSequence = 0);
 
     /// @brief Logs device changes and optional control events.
-    void logInputEvents(const Input::System &input, const Input::Types::Frame &frame, bool includeTraceDetails, bool includeControlEvents);
+    void logInputEvents(
+        const Input::System &input,
+        const Input::Types::Frame &frame,
+        bool includeTraceDetails,
+        bool includeControlEvents,
+        bool includeSensorEvents);
 
     /// ------------------------------------------------------------
     /// Input cleanup

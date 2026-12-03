@@ -80,7 +80,8 @@ namespace
         }
 
         // Prepare shared labels and identity fields for the event report.
-        const std::string_view name = device->name.empty() ? std::string_view{"<unnamed>"} : std::string_view{device->name};
+        const std::string_view label = Format::deviceLabel(*device);
+        const std::string_view name = label.empty() ? std::string_view{"<unnamed>"} : label;
         const std::string_view manufacturer = device->manufacturer;
         const std::string_view kind = Format::deviceKind(*device);
         const std::size_t standardControls = Format::standardControlCount(*device);
@@ -199,7 +200,12 @@ namespace GameWIP::Game::RuntimeDiagnostics
     /// Captured frame reporting
     /// ------------------------------------------------------------
 
-    void logInputEvents(const Input::System &input, const Input::Types::Frame &frame, bool includeTraceDetails, bool includeControlEvents)
+    void logInputEvents(
+        const Input::System &input,
+        const Input::Types::Frame &frame,
+        bool includeTraceDetails,
+        bool includeControlEvents,
+        bool includeSensorEvents)
     {
         // Avoid descriptor and raw-report queries for an empty frame.
         const std::span<const Input::Types::Event> events = frame.events();
@@ -209,7 +215,9 @@ namespace GameWIP::Game::RuntimeDiagnostics
         }
 
         const bool logDebug = Logger::shouldLog(Logger::Types::Level::Debug, LogArea::Input);
-        const bool logTrace = includeControlEvents && Logger::shouldLog(Logger::Types::Level::Trace, LogArea::Input);
+        const bool logInputTrace = includeControlEvents && Logger::shouldLog(Logger::Types::Level::Trace, LogArea::Input);
+        const bool logSensorTrace = includeSensorEvents && Logger::shouldLog(Logger::Types::Level::Trace, LogArea::Input);
+        const bool logControlTrace = logInputTrace || logSensorTrace;
         const bool logDeviceTrace = includeTraceDetails && Logger::shouldLog(Logger::Types::Level::Trace, LogArea::Input);
         // Route device and control events to their selected reporting levels.
         for(const Input::Types::Event &event : events)
@@ -238,32 +246,29 @@ namespace GameWIP::Game::RuntimeDiagnostics
                 }
                 break;
             case Input::Types::EventKind::ElementChanged:
-                if(logTrace)
+                if(logControlTrace)
                 {
-                    InputControlEvents::logTrace(input, event, frame.sequence());
+                    InputControlEvents::logTrace(input, event, frame.sequence(), includeControlEvents, includeSensorEvents);
                 }
-                else if(includeControlEvents && logDebug)
+                else if((includeControlEvents || includeSensorEvents) && logDebug)
                 {
-                    const Types::ElementEvent *elementEvent = std::get_if<Types::ElementEvent>(&event.data);
-                    if(elementEvent != nullptr && std::holds_alternative<bool>(elementEvent->value))
-                    {
-                        InputControlEvents::logChange(input, event);
-                    }
-                    else
-                    {
-                        InputControlEvents::logRawChange(input, event);
-                    }
+                    InputControlEvents::logChange(input, event, includeControlEvents, includeSensorEvents);
                 }
                 break;
             case Input::Types::EventKind::ElementInvalidated:
             case Input::Types::EventKind::ElementRepeated:
+                if(logControlTrace)
+                {
+                    InputControlEvents::logTrace(input, event, frame.sequence(), includeControlEvents, includeSensorEvents);
+                }
+                break;
             case Input::Types::EventKind::TextCommitted:
             case Input::Types::EventKind::CompositionStarted:
             case Input::Types::EventKind::CompositionUpdated:
             case Input::Types::EventKind::CompositionFinished:
-                if(logTrace)
+                if(logInputTrace)
                 {
-                    InputControlEvents::logTrace(input, event, frame.sequence());
+                    InputControlEvents::logTrace(input, event, frame.sequence(), includeControlEvents, includeSensorEvents);
                 }
                 break;
             }
@@ -283,7 +288,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
         }
 
         // Include bounded native report previews at Trace.
-        if(logTrace)
+        if(logInputTrace)
         {
             logRawInputReports(frame);
         }

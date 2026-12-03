@@ -8,6 +8,8 @@ foreach(
         WORK_DIR
         CONSUMER_SOURCE_DIR
         GENERATOR
+        MAKE_PROGRAM
+        RC_COMPILER
         BUILD_TYPE
         PACKAGE_VERSION
         GAMEWIP_CMAKE_MINIMUM_VERSION
@@ -38,6 +40,7 @@ set(configure_command
     "${project_build_dir}"
     -G
     "${GENERATOR}"
+    "-DCMAKE_MAKE_PROGRAM=${MAKE_PROGRAM}"
     "-DCMAKE_CXX_COMPILER=${CXX_COMPILER}"
     "-DCMAKE_CXX_FLAGS=${CXX_FLAGS}"
     -DGAMEWIP_BUILD_GAME=OFF
@@ -48,6 +51,9 @@ set(configure_command
     -DGAMEWIP_ENABLE_ASSERTS=OFF
     -DGAMEWIP_ENABLE_TRACY=OFF
 )
+if(RC_COMPILER)
+    list(APPEND configure_command "-DCMAKE_RC_COMPILER=${RC_COMPILER}")
+endif()
 if(NOT MULTI_CONFIG)
     list(APPEND configure_command "-DCMAKE_BUILD_TYPE=${BUILD_TYPE}")
 endif()
@@ -89,6 +95,7 @@ set(consumer_configure_command
     "${consumer_build_dir}"
     -G
     "${GENERATOR}"
+    "-DCMAKE_MAKE_PROGRAM=${MAKE_PROGRAM}"
     "-DCMAKE_CXX_COMPILER=${CXX_COMPILER}"
     "-DCMAKE_CXX_FLAGS=${CXX_FLAGS}"
     "-DCMAKE_PREFIX_PATH=${install_prefix}"
@@ -97,6 +104,9 @@ set(consumer_configure_command
     -DGAMEWIP_CONSUMER_PACKAGE=Assert
     -DGAMEWIP_ASSERT_INTERFACE_ONLY=ON
 )
+if(RC_COMPILER)
+    list(APPEND consumer_configure_command "-DCMAKE_RC_COMPILER=${RC_COMPILER}")
+endif()
 if(NOT MULTI_CONFIG)
     list(APPEND consumer_configure_command "-DCMAKE_BUILD_TYPE=${BUILD_TYPE}")
 endif()

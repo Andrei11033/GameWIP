@@ -10,12 +10,10 @@
 #include "runtime/platform/input_reports.h"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <format>
 #include <span>
 #include <string>
-#include <utility>
 
 namespace GameWIP::Game::RuntimeDiagnostics
 {
@@ -30,7 +28,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
         namespace Format = GameWIP::Game::RuntimeDiagnostics::InputEventFormat;
         namespace Platform = GameWIP::Game::Runtime::Platform;
         using LogArea = GameWIP::Game::Logging::Area;
-        constexpr std::size_t kPreviewByteCount = 32;
+        constexpr std::size_t kPreviewByteCount = 80;
 
         /// @brief Formats a bounded uppercase byte preview.
         [[nodiscard]] std::string bytePreview(std::span<const std::byte> bytes)
@@ -75,11 +73,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
 
     void logRawInputReports(const Types::Frame &frame)
     {
-        // Log each device and backend's first report, keeping high-rate sources bounded.
-        constexpr std::size_t kMaximumReportedDevices = 64;
-        std::array<std::pair<Types::DeviceId, Types::BackendKind>, kMaximumReportedDevices> reportedSources{};
-        std::size_t reportedSourceCount = 0;
-
+        // Log every report and decode its platform details.
         for(const Types::RawReport &report : frame.rawReports())
         {
             if(report.bytes.empty())
@@ -87,16 +81,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
                 continue;
             }
 
-            const std::pair source{report.device, report.backend};
-            const auto reported = std::span{reportedSources}.first(reportedSourceCount);
-            const bool alreadyReported = std::ranges::find(reported, source) != reported.end();
-            if(!alreadyReported && reportedSourceCount < reportedSources.size())
-            {
-                reportedSources.at(reportedSourceCount++) = source;
-                logRawReportPreview(frame, report);
-            }
-
-            // Let the selected platform decode every report it recognizes.
+            logRawReportPreview(frame, report);
             Platform::logRawInputDetails(report, frame.sequence());
         }
     }

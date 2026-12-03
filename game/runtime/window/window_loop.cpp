@@ -76,6 +76,7 @@ namespace GameWIP::Game::Runtime
         bool includeWindowEventDetails,
         bool includeInputTraceDetails,
         bool includeInputControlEvents,
+        bool includeInputSensorEvents,
         EventLoopSummary &summary)
     {
         using Clock = std::chrono::steady_clock;
@@ -183,7 +184,7 @@ namespace GameWIP::Game::Runtime
                 // Report the captured input events.
                 {
                     GAMEWIP_PROFILE_ZONE("Log Input Events", Color::kInput);
-                    Diagnostics::logInputEvents(input, inputFrame, includeInputTraceDetails, includeInputControlEvents);
+                    Diagnostics::logInputEvents(input, inputFrame, includeInputTraceDetails, includeInputControlEvents, includeInputSensorEvents);
                 }
             }
 

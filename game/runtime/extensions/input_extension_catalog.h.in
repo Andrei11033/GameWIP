@@ -1,0 +1,24 @@
+/// @file input_extension_catalog.h
+/// @brief Runtime registration entries for built Input extensions.
+#pragma once
+
+#include "input/system.h"
+#include "status/result.h"
+
+#include <array>
+#include <string_view>
+
+@extension_includes@
+namespace GameWIP::Game::Runtime::Internal
+{
+    using InputExtensionEntryPoint = GameWIP::Status::Types::Result<void> (*)(GameWIP::Input::System &) noexcept;
+
+    struct InputExtensionRegistration
+    {
+        std::string_view name{};
+        InputExtensionEntryPoint addTo = nullptr;
+    };
+
+    inline constexpr std::array<InputExtensionRegistration, @extension_count@> kInputExtensions{{
+@extension_entries@    }};
+} // namespace GameWIP::Game::Runtime::Internal

@@ -114,8 +114,9 @@ if(GAMEWIP_BUILD_TESTS)
         COMMAND
             "${CMAKE_COMMAND}" "-DPROJECT_SOURCE_DIR=${PROJECT_SOURCE_DIR}" "-DWORK_DIR=${PROJECT_BINARY_DIR}/application-manifest-tests"
             "-DMODULE_DIR=${PROJECT_SOURCE_DIR}/cmake" "-DGENERATOR=${CMAKE_GENERATOR}" "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
-            "-DCXX_FLAGS=${CMAKE_CXX_FLAGS}" "-DBUILD_TYPE=$<CONFIG>" "-DGAMEWIP_CMAKE_MINIMUM_VERSION=${CMAKE_MINIMUM_REQUIRED_VERSION}"
-            "-DRUN_RUNTIME_PROBE=${_gamewip_application_runtime_probe}" -P "${PROJECT_SOURCE_DIR}/cmake/TestGameWIPApplication.cmake"
+            "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}" "-DRC_COMPILER=${CMAKE_RC_COMPILER}" "-DCXX_FLAGS=${CMAKE_CXX_FLAGS}" "-DBUILD_TYPE=$<CONFIG>"
+            "-DGAMEWIP_CMAKE_MINIMUM_VERSION=${CMAKE_MINIMUM_REQUIRED_VERSION}" "-DRUN_RUNTIME_PROBE=${_gamewip_application_runtime_probe}" -P
+            "${PROJECT_SOURCE_DIR}/cmake/TestGameWIPApplication.cmake"
     )
     set_tests_properties(${_gamewip_application_validation_name} PROPERTIES LABELS "validation;cmake" TIMEOUT 120)
     unset(_gamewip_application_validation_name)
