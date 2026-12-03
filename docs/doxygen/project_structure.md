@@ -14,7 +14,7 @@ and workflow pages describe the behavior inside each area.
 
 | Path | Ownership |
 | --- | --- |
-| `foundation/` | Internal Base mechanisms and low-level reusable libraries such as Unicode, IO, FileSystem, and Terminal. |
+| `foundation/` | Internal Base mechanisms and low-level reusable libraries such as HID, Unicode, IO, FileSystem, and Terminal. |
 | `tools/` | Diagnostics, assertions, logging, validation support, and development tooling libraries. |
 | `engine/` | The maintained Desktop and Input libraries and retained engine reference code. See the engine section below for build status. |
 | `game/` | Executable entry point, runtime facade, startup validation wiring, validation runners, and game-facing integration. |

@@ -1,0 +1,1 @@
+target_sources(HIDDevice PRIVATE device_connection_state.h native_connection.h)
