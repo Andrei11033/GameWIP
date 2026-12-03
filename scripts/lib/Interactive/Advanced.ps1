@@ -176,6 +176,11 @@ function Show-GameWipAdvancedMenu
                 Show-GameWipUnicodeDataMenu
             }
 
+            'menu-hid-usage-data'
+            {
+                Show-GameWipHidUsageMenu
+            }
+
             'menu-run-history'
             {
                 Show-GameWipRunHistoryMenu

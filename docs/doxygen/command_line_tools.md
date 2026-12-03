@@ -37,7 +37,8 @@ Examples:
 .\gamewip.bat test test
 .\gamewip.bat target -TargetPlatform windows -TargetArchitecture arm64
 .\gamewip.bat module unicode
-.\gamewip.bat run game-dev -BuildBeforeRun -LogLevel trace -InputDebug -WindowEvents
+.\gamewip.bat hid-usage status
+.\gamewip.bat run game-dev -BuildBeforeRun -LogLevel trace -InputDebug -SensorDebug -WindowEvents
 .\gamewip.bat quality check
 .\gamewip.bat quality hygiene status
 .\gamewip.bat tool status
@@ -58,6 +59,7 @@ policy.
 | `git` | Run guarded repository operations such as status, fetch, switch, update, cleanup, create, push, and log. |
 | `workflow` | List, inspect, preview, or dispatch approved GitHub workflows. |
 | `unicode` | Inspect, verify, or regenerate pinned Unicode data. |
+| `hid-usage` | Inspect, verify, or regenerate pinned HID Usage Tables data. |
 | `format` | Check or apply maintained C/C++ formatting. |
 | `quality` | Run, fix, or summarize the repository quality policy. |
 | `tool` | List tools, report status, check upstream versions, install or repair declared versions, or update reviewed pins. |
@@ -98,6 +100,8 @@ The quality-hygiene selector may be `standard`, `deep`, a configured check ID,
 `list`, or `status`.
 Unicode verification and regeneration accept `-ClangFormatPath` when a specific
 formatter is required.
+HID Usage Tables verification and regeneration accept `-PythonPath` and
+`-Offline`.
 
 ```powershell
 .\gamewip.bat git status
@@ -105,6 +109,7 @@ formatter is required.
 .\gamewip.bat workflow list
 .\gamewip.bat workflow run release-check
 .\gamewip.bat unicode verify
+.\gamewip.bat hid-usage verify
 .\gamewip.bat format check
 .\gamewip.bat quality check
 .\gamewip.bat quality status
@@ -161,6 +166,7 @@ module implementation.
 | `-ClangFormatPath <path>` | Override clang-format resolution. |
 | `-UnicodeDataPath <path>` | Override the pinned Unicode source-data directory. |
 | `-RefreshUnicodeData` | Refresh official Unicode data before verification/regeneration. |
+| `-Offline` | Use only cached sources for supported build and data commands. |
 | `-WorkflowKind <all\|issue\|pull_request>` | Narrow project-reconciliation workflow scope. |
 | `-ItemNumber <number>` | Select the issue or pull request for a narrowed workflow. |
 | `-ReleaseCommit <sha>` | Supply the exact release-finalization commit. |
@@ -178,7 +184,8 @@ module implementation.
 | `-PassThroughArgs <arguments>` | Forward arguments only where the selected declarative command permits them. |
 | `-BuildBeforeRun` | Configure and build the selected project command's preset before running it. Cannot be combined with `-SkipBuild`. |
 | `-LogLevel <default\|trace\|debug\|info\|warn\|error\|fatal>` | Set the game runtime log level. Omit it or choose `default` to use the build-selected level. |
-| `-InputDebug` | Enable live Input change reports for a game command. |
+| `-InputDebug` | Enable live non-sensor Input change reports for a game command. |
+| `-SensorDebug` | Enable sensor-control reports at Debug and Trace for a game command. |
 | `-InputDevices` | Enable detailed Input device descriptors at Trace. |
 | `-WindowEvents` | Enable per-event Window reports. |
 | `-InputBackends <list>` | Select comma-separated Windows Input backends for a game command; supports `rawInput`, `hid`, `xinput`, `gameInput`, `directInput`, `windowMessages`, or `none`. |
@@ -205,7 +212,7 @@ game executables. It lists Dev, Profile, Release, and startup-test commands.
 From the command line, `run game-dev` accepts the same runtime selections:
 
 ```powershell
-.\gamewip.bat run game-dev -BuildBeforeRun -LogLevel trace -InputDebug -WindowEvents
+.\gamewip.bat run game-dev -BuildBeforeRun -LogLevel trace -InputDebug -SensorDebug -WindowEvents
 ```
 
 `-BuildBeforeRun` builds even when the executable already exists. Without it,

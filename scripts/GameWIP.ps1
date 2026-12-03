@@ -33,6 +33,7 @@ param(
     [string[]]$PassThroughArgs = @(),
     [ValidateSet('default', 'trace', 'debug', 'info', 'warn', 'error', 'fatal')][string]$LogLevel = 'default',
     [switch]$InputDebug,
+    [switch]$SensorDebug,
     [switch]$InputDevices,
     [switch]$WindowEvents,
     [string]$InputBackends,
@@ -77,6 +78,7 @@ $Parallel = $WorkerCount
 $ExtraArgs = @($PassThroughArgs)
 $RuntimeLogLevel = $LogLevel
 $RuntimeInputDebug = $InputDebug
+$RuntimeSensorDebug = $SensorDebug
 $RuntimeInputDevices = $InputDevices
 $RuntimeWindowEvents = $WindowEvents
 $RuntimeInputBackends = $InputBackends
@@ -251,6 +253,54 @@ $result = Invoke-GameWipOperation `
             else
             {
                 Invoke-GameWipUnicodeAction -Name $verb
+            }
+        }
+
+        'hid-usage'
+        {
+            $verb = if ([string]::IsNullOrWhiteSpace($Command))
+            {
+                'status'
+            }
+            else
+            {
+                $Command
+            }
+
+            if ($verb -notin @('status', 'verify', 'regenerate'))
+            {
+                throw "Unknown HID Usage Tables command '$verb'."
+            }
+
+            if ($verb -eq 'regenerate')
+            {
+                Invoke-GameWipMutation `
+                    -Summary 'Regenerate the tracked HID Usage Tables data.' `
+                    -Risk tracked `
+                    -Plan @(
+                    'Verify pinned source files in the owned cache.',
+                    'Generate a candidate from the pinned attachment.',
+                    'Replace the tracked table only when content differs.'
+                ) `
+                    -Body { Invoke-GameWipHidUsageAction -Name $verb -Offline:$Offline } |
+                    Out-Null
+            }
+            elseif ($verb -eq 'verify')
+            {
+                Invoke-GameWipMutation `
+                    -Summary 'Verify reproducible HID Usage Tables data.' `
+                    -Risk local `
+                    -Plan @(
+                    'Verify pinned source files in the owned cache.',
+                    'Generate an operation-owned candidate.',
+                    'Compare the candidate with the checked-in table.'
+                ) `
+                    -Body { Invoke-GameWipHidUsageAction -Name $verb -Offline:$Offline } |
+                    Out-Null
+            }
+            else
+            {
+                Invoke-GameWipHidUsageAction -Name status
             }
         }
 
@@ -664,6 +714,7 @@ $result = Invoke-GameWipOperation `
                     -Command $projectCommand `
                     -LogLevel $RuntimeLogLevel `
                     -InputDebug:$RuntimeInputDebug `
+                    -SensorDebug:$RuntimeSensorDebug `
                     -InputDevices:$RuntimeInputDevices `
                     -WindowEvents:$RuntimeWindowEvents `
                     -InputBackends $RuntimeInputBackends)
@@ -696,6 +747,7 @@ $result = Invoke-GameWipOperation `
                     -Arguments $ExtraArgs `
                     -LogLevel $RuntimeLogLevel `
                     -InputDebug:$RuntimeInputDebug `
+                    -SensorDebug:$RuntimeSensorDebug `
                     -InputDevices:$RuntimeInputDevices `
                     -WindowEvents:$RuntimeWindowEvents `
                     -InputBackends $RuntimeInputBackends `

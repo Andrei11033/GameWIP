@@ -91,6 +91,7 @@ $libraryFiles = @(
     'Git.ps1',
     'Workflows.ps1',
     'Unicode.ps1',
+    'HidUsage.ps1',
     'Formatting.ps1',
     'Tools.ps1',
     'ToolOwnership.ps1',
@@ -121,6 +122,7 @@ $libraryFiles = @(
     'Interactive/Quality.ps1',
     'Interactive/Tools.ps1',
     'Interactive/Repository.ps1',
+    'Interactive/HidUsage.ps1',
     'Interactive/Advanced.ps1',
     'Interactive/RootMenu.ps1'
 )

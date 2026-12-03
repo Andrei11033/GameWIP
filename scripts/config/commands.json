@@ -187,7 +187,12 @@
     {
       "id": "InputDebug",
       "kind": "switch",
-      "description": "Log live Input control changes."
+      "description": "Log live non-sensor Input control changes."
+    },
+    {
+      "id": "SensorDebug",
+      "kind": "switch",
+      "description": "Log live sensor control changes."
     },
     {
       "id": "InputDevices",
@@ -264,6 +269,7 @@
     "git": [],
     "workflow": ["WorkflowKind", "ItemNumber", "ReleaseCommit"],
     "unicode": ["PythonPath", "ClangFormatPath", "UnicodeDataPath", "RefreshUnicodeData"],
+    "hid-usage": ["PythonPath", "Offline"],
     "format": ["ClangFormatPath"],
     "quality": ["PythonPath", "ClangFormatPath", "FailFast", "ChangedOnly", "ChangedFilesPath", "FailOnFindings"],
     "tool": ["PythonPath"],
@@ -276,7 +282,17 @@
     "module": ["SkipBuild", "PassThroughArgs"],
     "wizard": ["SkipBuild"],
     "stress": ["RunCount", "WorkerCount", "PassThroughArgs", "SkipBuild", "FailFast", "UseCallerTemp"],
-    "run": ["SkipBuild", "PassThroughArgs", "BuildBeforeRun", "LogLevel", "InputDebug", "InputDevices", "WindowEvents", "InputBackends"],
+    "run": [
+      "SkipBuild",
+      "PassThroughArgs",
+      "BuildBeforeRun",
+      "LogLevel",
+      "InputDebug",
+      "SensorDebug",
+      "InputDevices",
+      "WindowEvents",
+      "InputBackends"
+    ],
     "runtime": ["SkipBuild"],
     "bundle": ["SkipBuild", "CleanBuild"],
     "doc": ["PythonPath", "CleanBuild"],
@@ -347,6 +363,16 @@
       "id": "unicode",
       "title": "Unicode data",
       "description": "Inspect, verify, or regenerate pinned Unicode data.",
+      "group": "maintenance",
+      "visible": true,
+      "network": true,
+      "mutation": "conditional",
+      "risk": "tracked"
+    },
+    {
+      "id": "hid-usage",
+      "title": "HID Usage Tables",
+      "description": "Inspect, verify, or regenerate pinned HID Usage Tables data.",
       "group": "maintenance",
       "visible": true,
       "network": true,
@@ -936,6 +962,11 @@
         },
         {
           "key": "6",
+          "label": "HID Usage Tables",
+          "handler": "menu-hid-usage-data"
+        },
+        {
+          "key": "7",
           "label": "Run history",
           "handler": "menu-run-history"
         }
@@ -1016,6 +1047,29 @@
       ]
     },
     {
+      "id": "hid-usage-data",
+      "title": "HID Usage Tables",
+      "prompt": "Choose an action:",
+      "exitLabel": "Back",
+      "items": [
+        {
+          "key": "1",
+          "label": "Show status",
+          "handler": "hid-usage-status"
+        },
+        {
+          "key": "2",
+          "label": "Verify generated data",
+          "handler": "hid-usage-verify"
+        },
+        {
+          "key": "3",
+          "label": "Regenerate tracked data",
+          "handler": "hid-usage-regenerate"
+        }
+      ]
+    },
+    {
       "id": "run-history",
       "title": "Run history",
       "prompt": "Choose an action:",
@@ -1090,7 +1144,13 @@
       ]
     },
     {
+      "id": "dualsense"
+    },
+    {
       "id": "filesystem"
+    },
+    {
+      "id": "hid"
     },
     {
       "id": "input"
@@ -1131,9 +1191,17 @@
     {
       "id": "input-debug",
       "title": "Log live Input changes?",
-      "description": "Reports changed controls at Debug and event details at Trace.",
+      "description": "Reports non-sensor control changes at Debug and event details at Trace.",
       "kind": "boolean",
       "arguments": ["--inputDebug"],
+      "default": false
+    },
+    {
+      "id": "sensor-debug",
+      "title": "Log sensor changes?",
+      "description": "Reports sensor control changes at Debug and event details at Trace.",
+      "kind": "boolean",
+      "arguments": ["--sensorDebug"],
       "default": false
     },
     {

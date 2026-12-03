@@ -560,6 +560,7 @@ function New-GameWipRuntimeArguments
         [Parameter(Mandatory = $true)][hashtable]$Command,
         [ValidateSet('default', 'trace', 'debug', 'info', 'warn', 'error', 'fatal')][string]$LogLevel = 'default',
         [switch]$InputDebug,
+        [switch]$SensorDebug,
         [switch]$InputDevices,
         [switch]$WindowEvents,
         [string]$InputBackends = ''
@@ -572,6 +573,7 @@ function New-GameWipRuntimeArguments
     {
         $hasRuntimeOptions = (
             $InputDebug -or
+            $SensorDebug -or
             $InputDevices -or
             $WindowEvents -or
             -not [string]::IsNullOrWhiteSpace($InputBackends)
@@ -597,6 +599,11 @@ function New-GameWipRuntimeArguments
     if ($InputDebug)
     {
         $arguments.Add('--inputDebug') | Out-Null
+    }
+
+    if ($SensorDebug)
+    {
+        $arguments.Add('--sensorDebug') | Out-Null
     }
 
     if ($InputDevices)
@@ -656,6 +663,7 @@ function Invoke-GameWipProjectCommand
         [string[]]$Arguments = @(),
         [ValidateSet('default', 'trace', 'debug', 'info', 'warn', 'error', 'fatal')][string]$LogLevel = 'default',
         [switch]$InputDebug,
+        [switch]$SensorDebug,
         [switch]$InputDevices,
         [switch]$WindowEvents,
         [string]$InputBackends = '',
@@ -669,6 +677,7 @@ function Invoke-GameWipProjectCommand
             -Command $command `
             -LogLevel $LogLevel `
             -InputDebug:$InputDebug `
+            -SensorDebug:$SensorDebug `
             -InputDevices:$InputDevices `
             -WindowEvents:$WindowEvents `
             -InputBackends $InputBackends)

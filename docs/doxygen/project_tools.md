@@ -31,6 +31,7 @@ Tool version requirements are declared in `project-tools.json` and mirrored here
 | PSScriptAnalyzer | 1.25.0 | PowerShell Gallery |
 | actionlint | 1.7.12 | verified GitHub release |
 | jsonschema | 4.26.0 | Python (minimum) |
+| pypdf | 5.4.0 | Python |
 
 `exact` pins version-sensitive tools. `minimum` accepts the declared version or
 newer. `managed` lets the owning package manager select a compatible version.
