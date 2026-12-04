@@ -1,3 +1,3 @@
 if(ASSERT_RUNTIME_TARGET_ENABLED)
-    target_sources(Assert PRIVATE assert.cpp)
+    target_sources(Assert PRIVATE failure_actions.cpp)
 endif()

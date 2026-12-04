@@ -2,7 +2,7 @@
 /// @brief FileSystem atomic replacement operations.
 
 #include "filesystem/internal/helpers.h"
-#include "filesystem/internal/platform.h"
+#include "filesystem/platform/backend.h"
 
 #include <atomic>
 #include <chrono>

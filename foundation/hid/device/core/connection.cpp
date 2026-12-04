@@ -1,10 +1,11 @@
-/// @file device.cpp
+/// @file connection.cpp
 /// @brief Owns the cross-platform HID connection and request queue.
 
 #include "hid/device.h"
 
 #include "hid/descriptor.h"
 #include "hid/device/internal/device_connection_state.h"
+#include "hid/device/platform/backend.h"
 
 #include <algorithm>
 #include <new>
@@ -22,7 +23,6 @@ namespace GameWIP::HID
         using Code = GameWIP::Status::Types::Code;
         using Status = GameWIP::Status::Types::Status;
         using VoidResult = GameWIP::Status::Types::Result<void>;
-        using DeviceResult = GameWIP::Status::Types::Result<std::vector<DeviceInfo>>;
         using SizeResult = GameWIP::Status::Types::Result<std::size_t>;
         using RequestResult = GameWIP::Status::Types::Result<std::uint64_t>;
         using CompletionResult = GameWIP::Status::Types::Result<FeatureReportCompletion>;
@@ -123,7 +123,7 @@ namespace GameWIP::HID
         // Open the native interface and prepare reusable connection state.
         try
         {
-            auto opened = Device::Internal::openPlatformDevice(device.path, configuration.maximumFeatureReportBytes);
+            auto opened = Platform::openDevice(device.path, configuration.maximumFeatureReportBytes);
             if(!opened.ok())
             {
                 return VoidResult::failure(opened.status());
@@ -393,12 +393,4 @@ namespace GameWIP::HID
         return CompletionResult::success(std::move(completion));
     }
 
-    /// ------------------------------------------------------------
-    /// Device discovery
-    /// ------------------------------------------------------------
-
-    GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumerateDevices() noexcept
-    {
-        return Device::Internal::enumeratePlatformDevices();
-    }
 } // namespace GameWIP::HID

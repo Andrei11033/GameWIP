@@ -1,7 +1,7 @@
-/// @file device_win32.cpp
-/// @brief Windows HID discovery and report transport.
+/// @file transport.cpp
+/// @brief Win32 discovery and report transport for HID devices.
 
-#include "hid/device/internal/native_connection.h"
+#include "hid/device/platform/backend.h"
 #include "unicode/unicode.h"
 
 #include <algorithm>
@@ -23,7 +23,7 @@
 #include <hidpi.h>
 #include <setupapi.h>
 
-namespace GameWIP::HID::Device::Internal
+namespace GameWIP::HID::Platform
 {
     /// ------------------------------------------------------------
     /// Win32 resource and error helpers
@@ -215,7 +215,7 @@ namespace GameWIP::HID::Device::Internal
             return HidP_GetCaps(preparsed.get(), &capabilities) == HIDP_STATUS_SUCCESS;
         }
 
-        [[nodiscard]] HANDLE openDevice(std::wstring_view path, DWORD access)
+        [[nodiscard]] HANDLE openHidHandle(std::wstring_view path, DWORD access)
         {
             const std::wstring terminated(path);
             return CreateFileW(terminated.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
@@ -827,7 +827,7 @@ namespace GameWIP::HID::Device::Internal
     /// Device discovery
     /// ------------------------------------------------------------
 
-    GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumeratePlatformDevices() noexcept
+    GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumerateDevices() noexcept
     {
         try
         {
@@ -871,7 +871,7 @@ namespace GameWIP::HID::Device::Internal
                     continue;
                 }
 
-                UniqueHandle device(openDevice(path, 0));
+                UniqueHandle device(openHidHandle(path, 0));
                 result.push_back(deviceInfo(device.get(), path, device.valid()));
             }
             return InfoResult::success(std::move(result));
@@ -890,7 +890,7 @@ namespace GameWIP::HID::Device::Internal
     /// Device opening
     /// ------------------------------------------------------------
 
-    GameWIP::Status::Types::Result<OpenedDevice> openPlatformDevice(std::string_view path, std::size_t maximumFeatureReportBytes) noexcept
+    GameWIP::Status::Types::Result<OpenedDevice> openDevice(std::string_view path, std::size_t maximumFeatureReportBytes) noexcept
     {
         if(path.empty() || path.find('\0') != std::string_view::npos)
         {
@@ -922,7 +922,7 @@ namespace GameWIP::HID::Device::Internal
                     return static_cast<wchar_t>(codeUnit);
                 });
 
-            UniqueHandle device(openDevice(widePath, GENERIC_READ | GENERIC_WRITE));
+            UniqueHandle device(openHidHandle(widePath, GENERIC_READ | GENERIC_WRITE));
             if(!device.valid())
             {
                 return OpenResult::failure(nativeFailure(Code::OpenFailed, "Opening the Windows HID interface failed."));
@@ -981,4 +981,4 @@ namespace GameWIP::HID::Device::Internal
             return OpenResult::failure(failure(Code::Unknown, "The Windows HID interface could not be opened."));
         }
     }
-} // namespace GameWIP::HID::Device::Internal
+} // namespace GameWIP::HID::Platform

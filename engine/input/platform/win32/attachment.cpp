@@ -1,14 +1,16 @@
 /// @file attachment.cpp
 /// @brief Implements the Win32 Input attachment lifecycle and backend polling.
 
-#include "input/platform/win32/internal/attachment_state.h"
-#include "input/platform/win32/internal/device_helpers.h"
-#include "input/internal/results.h"
 #include "input/win32.h"
 
+#include "input/internal/results.h"
+#include "input/platform/backend.h"
+#include "input/platform/win32/internal/attachment_state.h"
+#include "input/platform/win32/internal/device_helpers.h"
+
 #include <algorithm>
-#include <atomic>
 #include <array>
+#include <atomic>
 #include <format>
 #include <new>
 #include <string>
@@ -141,7 +143,7 @@ namespace GameWIP::Input::Platform::Win32
             return status(Code::ResourceBusy);
         }
 
-        if(system.impl_->nativeBeforeCapture != nullptr)
+        if(system.impl_->backendHooks.beforeCapture != nullptr)
         {
             return status(Code::AlreadyOpen);
         }
@@ -234,9 +236,10 @@ namespace GameWIP::Input::Platform::Win32
             }
 
             // Connect the attachment to the capture lifecycle.
-            system.impl_->nativeBeforeCapture = &Attachment::beforeCapture;
-            system.impl_->nativeClose = &Attachment::closeSystem;
-            system.impl_->nativeContext = impl_.get();
+            system.impl_->backendHooks.beforeCapture = &Attachment::beforeCapture;
+            system.impl_->backendHooks.close = &Attachment::closeSystem;
+
+            system.impl_->backendHooks.context = impl_.get();
 
             // Enumerate native devices and add fallback sources.
             const bool enumerated = (impl_->rawInputEnabled || impl_->hidEnabled) ? enumerateNativeDevices(*system.impl_, *impl_) : true;
@@ -353,12 +356,10 @@ namespace GameWIP::Input::Platform::Win32
             releaseXInput(*impl_);
             processRegistrationOwner.store(nullptr, std::memory_order_release);
 
-            if(system.impl_->nativeContext == impl_.get())
+            if(system.impl_->backendHooks.context == impl_.get())
             {
                 // Remove callbacks installed by the partial attachment.
-                system.impl_->nativeBeforeCapture = nullptr;
-                system.impl_->nativeClose = nullptr;
-                system.impl_->nativeContext = nullptr;
+                system.impl_->backendHooks = {};
             }
 
             // Reset attachment state before returning the allocation error.
@@ -394,11 +395,9 @@ namespace GameWIP::Input::Platform::Win32
                 invalidateDevice(*impl_->system->impl_, *impl_, device, Types::EventCause::Disconnected);
             }
 
-            if(impl_->system->impl_->nativeContext == impl_.get())
+            if(impl_->system->impl_->backendHooks.context == impl_.get())
             {
-                impl_->system->impl_->nativeBeforeCapture = nullptr;
-                impl_->system->impl_->nativeClose = nullptr;
-                impl_->system->impl_->nativeContext = nullptr;
+                impl_->system->impl_->backendHooks = {};
             }
         }
 

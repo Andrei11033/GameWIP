@@ -1,4 +1,4 @@
-/// @file usage.cpp
+/// @file lookup.cpp
 /// @brief Looks up names in the checked-in HID Usage Tables data.
 
 #include "hid/usage.h"
@@ -17,6 +17,7 @@ namespace GameWIP::HID
     {
         UsageInfo result{};
 
+        // Resolve the usage page.
         const auto pages = Internal::usagePageNames();
         const auto page = std::lower_bound(
             pages.begin(),
@@ -32,6 +33,7 @@ namespace GameWIP::HID
         }
         result.pageName = page->name;
 
+        // Find an explicit usage name.
         const auto names = Internal::usageNames();
         const auto entry = std::lower_bound(
             names.begin(),
@@ -47,6 +49,7 @@ namespace GameWIP::HID
             return result;
         }
 
+        // Use the generated prefix for a known range.
         const auto generators = Internal::usageGeneratorNames();
         const auto generator = std::find_if(
             generators.begin(),

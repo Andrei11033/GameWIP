@@ -6,6 +6,11 @@ if(NOT COMMAND gamewip_install_package)
     include("${PROJECT_SOURCE_DIR}/cmake/GameWIPPackage.cmake")
 endif()
 
+if(NOT COMMAND gamewip_add_platform_backend)
+    include("${PROJECT_SOURCE_DIR}/cmake/GameWIPPlatform.cmake")
+    gamewip_resolve_platform_id(GAMEWIP_PLATFORM_ID)
+endif()
+
 # ------------------------------------------------------------
 # Target and public headers
 # ------------------------------------------------------------

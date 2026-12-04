@@ -4,8 +4,8 @@ GameWIP reusable libraries keep platform-specific behavior behind internal
 backend contracts; the public API stays portable unless the platform concept is
 itself part of the public contract.
 
-FileSystem, Terminal, Logger, Assert, TestSupport, Input, Desktop, and future
-platform-dependent components use the same backend shape. This page covers
+FileSystem, Terminal, Logger, Assert, TestSupport, HIDDevice, Input, Desktop,
+and future platform-dependent components use the same backend shape. This page covers
 layout, platform selection, error translation, cleanup, and test seams so each
 library has a consistent boundary.
 
@@ -20,8 +20,11 @@ runtime policy, or public library APIs.
 Native APIs should stay out of installed public headers. An intentional native
 interop header may expose them when the public contract documents that boundary.
 Platform-specific sources must live under the owning library's
-`platform/<platform-id>/` directory. Portable core code must call the internal
-backend contract instead of operating-system APIs directly. Native failures
+`platform/<platform-id>/` directory. Each platform-aware library has a private
+`platform/backend.h` entry point that declares the portable operations supplied
+by its backends. A large contract may keep focused headers and include them from
+that entry point. Portable core code must call the contract instead of
+operating-system APIs directly. Native failures
 must be translated into the owning library's status or result model. Validation
 hooks must remain source-tree-only and disabled in consumer builds. An unrelated
 library must not gain a platform branch just to avoid defining its own backend
@@ -49,7 +52,8 @@ Platform IDs must be stable, lowercase, and suitable for directory names.
 
 Folder roles are defined in @ref project_structure. CMake selection and source
 registration are defined in @ref project_cmake_infrastructure. Backend source
-names describe the native area they implement.
+names describe the native area they implement; the containing path supplies the
+platform name, so implementation filenames do not repeat it.
 
 ## Public API boundary
 
@@ -70,6 +74,9 @@ thread-safety or process-state constraints, and validation seams for behavior
 that public APIs cannot test directly.
 
 Portable core code must not depend on implementation details of one backend.
+Keep the contract limited to operations that require a platform implementation;
+portable policy and reusable mechanics stay in core. Portable libraries do not
+receive artificial `backend.h` files or placeholder backends.
 
 ## Unicode and path rules
 

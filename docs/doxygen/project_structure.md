@@ -141,7 +141,7 @@ add empty source folders or placeholder backends.
 | `core/` | Portable implementation. Its `CMakeLists.txt` registers files; omit it for header-only libraries. |
 | `internal/` | Private contracts, state, and declarations shared by implementation files. |
 | `internal/helpers/` | Shared private helper implementations. Keep declarations in the parent `internal/` folder. |
-| `platform/` | Backend selection in `CMakeLists.txt`; no backend implementation. |
+| `platform/` | Private `backend.h` contract and backend selection in `CMakeLists.txt`; no native implementation. |
 | `platform/<platform-id>/` | Platform implementation and dependencies. Its `CMakeLists.txt` registers them. |
 | `platform/<platform-id>/internal/` | Private contracts and state shared within that backend. |
 | `platform/<platform-id>/internal/helpers/` | Shared backend helpers. Keep declarations in its `internal/` folder. |
@@ -152,14 +152,19 @@ add empty source folders or placeholder backends.
 | `tools/` | Library maintenance scripts and generators, not part of ordinary use. |
 
 Every CMake-managed source or header folder owns a `CMakeLists.txt` that
-registers its files. The library root owns target and package setup. Docs,
-package templates, and maintenance scripts do not need source-registration
-files. Public headers may include a named platform adapter at the library root;
-its native implementation stays under `platform/<platform-id>/`. Correctness
-tests and benchmarks belong under `game/validation/`, not inside a library.
+registers its files. A platform-aware reusable library keeps its portable
+backend contract in `platform/backend.h`; larger contracts may split into
+focused headers included by that entry point. The library root owns target and
+package setup. Docs, package templates, and maintenance scripts do not need
+source-registration files. Public headers may include a named platform adapter
+when that boundary is part of the public API; keep its native implementation
+under `platform/<platform-id>/`. Correctness tests and benchmarks belong under
+`game/validation/`, not inside a library.
 
 Some libraries use only part of this layout. Base is a header-only,
-source-tree support target, while IO and Unicode have no platform backend.
+source-tree support target. Its optional Win32 dynamic-library helper has no
+portable operation contract and stays under `platform/win32/`. IO and Unicode
+have no platform backend.
 Logger's `detail/` headers are an exception to the usual private-header
 boundary: public templates include them, so they must be installed for those
 templates to compile, but their names and contents remain unsupported.
@@ -185,7 +190,8 @@ to mirror one another.
   a shared contract or clear private subsystem, not only to shorten a source
   file. Avoid catch-all helper files.
 - Name implementation files for their responsibility. Omit a repeated library
-  prefix when the parent directory already identifies the library.
+  or platform prefix when the parent directory already identifies it. Root
+  public umbrella headers may use the library name for discoverability.
 - Use `.inl` only for focused test fragments under `game/validation/`.
   Implementations belong in `.cpp` files. The retained Action reference has
   existing implementation `.inl` files pending its separate pass.

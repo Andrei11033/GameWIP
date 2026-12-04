@@ -1,8 +1,8 @@
 /// @file cursor.cpp
 /// @brief FileSystem directory cursor operations.
 
-#include "filesystem/internal/platform.h"
 #include "filesystem/internal/helpers.h"
+#include "filesystem/platform/backend.h"
 
 #include <new>
 #include <utility>

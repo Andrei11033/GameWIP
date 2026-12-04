@@ -1,1 +1,1 @@
-target_sources(HIDDevice PRIVATE device.cpp)
+target_sources(HIDDevice PRIVATE connection.cpp discovery.cpp)

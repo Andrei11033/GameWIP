@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace GameWIP::TestSupport::Platform
 {
@@ -26,4 +27,18 @@ namespace GameWIP::TestSupport::Platform
 
     /// @brief Removes one process environment variable by UTF-8 name.
     [[nodiscard]] Types::Result<void> unsetEnvironmentVariableValue(std::string_view name) noexcept;
+
+    /// ------------------------------------------------------------
+    /// Child process execution
+    /// ------------------------------------------------------------
+
+    /// @brief Runs a child process using the selected platform's process and pipe APIs.
+    [[nodiscard]] Types::Process::Result runChildProcess(const Types::Process::Options &options) noexcept;
+
+    /// ------------------------------------------------------------
+    /// Native error mapping
+    /// ------------------------------------------------------------
+
+    /// @brief Maps a native error category to the portable diagnostic domain.
+    [[nodiscard]] std::optional<GameWIP::Status::Types::NativeCode> nativeCodeForError(const std::error_code &error) noexcept;
 } // namespace GameWIP::TestSupport::Platform

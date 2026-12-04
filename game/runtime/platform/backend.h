@@ -1,5 +1,5 @@
-/// @file input_reports.h
-/// @brief Platform contract for native Input report details.
+/// @file backend.h
+/// @brief Private contract for platform-specific runtime Input diagnostics.
 
 #pragma once
 

@@ -1,1 +1,1 @@
-target_sources(HID PRIVATE version.cpp)
+target_sources(HID PRIVATE standards.cpp)

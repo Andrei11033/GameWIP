@@ -1,4 +1,4 @@
-/// @file version.cpp
+/// @file standards.cpp
 /// @brief Reports the pinned HID standards supported by the library.
 
 #include "hid/version.h"

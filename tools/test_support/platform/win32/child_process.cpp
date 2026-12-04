@@ -2,9 +2,12 @@
 /// @brief Windows child-process backend for the TestSupport library.
 
 #include "test_support/process.h"
+
 #include "test_support/internal/process_state.h"
-#include "test_support/platform/win32/internal/child_process.h"
 #include "test_support/internal/status.h"
+
+#include "test_support/platform/backend.h"
+#include "test_support/platform/win32/internal/child_process.h"
 #include "test_support/platform/win32/internal/output_capture.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -29,7 +32,7 @@
 #include <utility>
 #include <vector>
 
-namespace GameWIP::TestSupport
+namespace GameWIP::TestSupport::Platform
 {
     namespace
     {
@@ -655,4 +658,4 @@ namespace GameWIP::TestSupport
             return complete();
         }
     }
-} // namespace GameWIP::TestSupport
+} // namespace GameWIP::TestSupport::Platform

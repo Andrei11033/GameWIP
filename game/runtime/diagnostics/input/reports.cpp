@@ -4,10 +4,11 @@
 #include "reports.h"
 
 #include "event_format.h"
+#include "runtime/logging.h"
+#include "runtime/platform/backend.h"
+
 #include "logger/logging.h"
 #include "logger/message_format.h"
-#include "runtime/logging.h"
-#include "runtime/platform/input_reports.h"
 
 #include <algorithm>
 #include <cstddef>

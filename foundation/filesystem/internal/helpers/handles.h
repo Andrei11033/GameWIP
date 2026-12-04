@@ -4,7 +4,7 @@
 #pragma once
 
 #include "filesystem/internal/helpers.h"
-#include "filesystem/internal/platform.h"
+#include "filesystem/platform/backend.h"
 
 #include <memory>
 #include <type_traits>

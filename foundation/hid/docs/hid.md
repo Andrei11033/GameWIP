@@ -14,7 +14,7 @@ Device I/O is separate in `GameWIP::HID::DeviceConnection`, built as
 
 The HID Class Definition and HID Usage Tables are versioned independently.
 `getStandardsVersion()` reports both versions used by the library. Update the
-class version in `core/version/version.cpp`; update the Usage Tables pin and
+class version in `core/version/standards.cpp`; update the Usage Tables pin and
 checksums in `tools/usage_tables.json` before regenerating its lookup table.
 
 ## Guides

@@ -1,3 +1,5 @@
+target_sources(GameWIPValidationProcess PRIVATE backend.h)
+
 gamewip_add_platform_backend(TARGET GameWIPValidationProcess ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 
 # Native runtime probes require binaries that this host can execute.

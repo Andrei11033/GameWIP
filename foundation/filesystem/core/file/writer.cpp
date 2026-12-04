@@ -2,7 +2,7 @@
 /// @brief FileSystem write-only file-handle operations.
 
 #include "filesystem/internal/helpers/handles.h"
-#include "filesystem/internal/platform.h"
+#include "filesystem/platform/backend.h"
 
 #include <cstdint>
 #include <memory>

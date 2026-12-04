@@ -1,7 +1,7 @@
 /// @file directories.cpp
 /// @brief Win32 FileSystem directory operations.
 
-#include "filesystem/internal/platform.h"
+#include "filesystem/platform/backend.h"
 #include "filesystem/platform/win32/internal/helpers.h"
 
 #include <new>

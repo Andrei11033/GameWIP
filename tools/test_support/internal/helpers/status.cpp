@@ -2,6 +2,7 @@
 /// @brief Shared private infrastructure-status helpers for TestSupport.
 
 #include "test_support/internal/status.h"
+#include "test_support/platform/backend.h"
 
 #include <optional>
 #include <system_error>
@@ -14,7 +15,6 @@ namespace GameWIP::TestSupport::Internal
 
     using GameWIP::Status::Types::Code;
     using GameWIP::Status::Types::NativeCode;
-    using GameWIP::Status::Types::NativeCodeDomain;
     using GameWIP::Status::Types::Status;
 
     Status failureStatus(Code code, std::optional<NativeCode> nativeCode) noexcept
@@ -24,26 +24,7 @@ namespace GameWIP::TestSupport::Internal
 
     std::optional<NativeCode> nativeCode(const std::error_code &error) noexcept
     {
-        if(!error)
-        {
-            return std::nullopt;
-        }
-
-        NativeCodeDomain domain = NativeCodeDomain::Other;
-        if(&error.category() == &std::system_category())
-        {
-#if defined(_WIN32)
-            domain = NativeCodeDomain::Win32Error;
-#else
-            domain = NativeCodeDomain::Errno;
-#endif
-        }
-        else if(&error.category() == &std::generic_category())
-        {
-            domain = NativeCodeDomain::Errno;
-        }
-
-        return NativeCode{domain, error.value()};
+        return Platform::nativeCodeForError(error);
     }
 
     std::optional<NativeCode> errnoCode(int value) noexcept

@@ -2,7 +2,7 @@
 /// @brief FileSystem entry predicates and metadata queries.
 
 #include "filesystem/internal/helpers.h"
-#include "filesystem/internal/platform.h"
+#include "filesystem/platform/backend.h"
 
 #include <new>
 #include <utility>

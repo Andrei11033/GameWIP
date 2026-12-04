@@ -2,7 +2,7 @@
 /// @brief FileSystem resize, copy, move, and mutation operations.
 
 #include "filesystem/internal/helpers.h"
-#include "filesystem/internal/platform.h"
+#include "filesystem/platform/backend.h"
 
 #include <cstddef>
 #include <filesystem>

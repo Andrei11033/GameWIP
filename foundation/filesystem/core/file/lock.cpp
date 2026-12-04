@@ -1,7 +1,7 @@
 /// @file lock.cpp
 /// @brief FileSystem whole-file lock ownership.
 
-#include "filesystem/internal/platform.h"
+#include "filesystem/platform/backend.h"
 
 #include <memory>
 #include <utility>

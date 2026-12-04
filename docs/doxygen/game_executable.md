@@ -50,7 +50,7 @@ integration code and reusable libraries.
 | `game/runtime/lifecycle/logger_lifecycle.cpp` | Logger setup, initialization failure detail, session summary, and shutdown. |
 | `game/runtime/runtime_input.h` | Selects the runtime Input session for the active platform. |
 | `game/runtime/platform/CMakeLists.txt` | Selects the runtime platform backend. |
-| `game/runtime/platform/input_reports.h` | Internal contract for native report details. |
+| `game/runtime/platform/backend.h` | Internal contract for native report details. |
 | `game/runtime/platform/win32/CMakeLists.txt` | Registers Win32 runtime sources. |
 | `game/runtime/platform/win32/input_backends.h` | Internal Win32 backend-status reporting declaration. |
 | `game/runtime/platform/win32/input_backends.cpp` | Win32 backend availability and status reporting at Trace. |

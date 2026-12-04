@@ -2,7 +2,7 @@
 /// @brief FileSystem directory creation, listing, and removal operations.
 
 #include "filesystem/internal/helpers.h"
-#include "filesystem/internal/platform.h"
+#include "filesystem/platform/backend.h"
 
 #include <memory>
 #include <new>

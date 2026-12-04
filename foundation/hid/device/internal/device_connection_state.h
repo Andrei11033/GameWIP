@@ -3,7 +3,7 @@
 #pragma once
 
 #include "hid/device.h"
-#include "hid/device/internal/native_connection.h"
+#include "hid/device/platform/backend.h"
 
 #include <condition_variable>
 #include <cstddef>
@@ -47,7 +47,7 @@ namespace GameWIP::HID::Internal
         DeviceConfiguration configuration{};
         DeviceInfo info{};
         Types::Descriptor descriptor{};
-        std::unique_ptr<Device::Internal::NativeConnection> native{};
+        std::unique_ptr<Platform::NativeConnection> native{};
 
         // Feature-report queue
         std::vector<FeatureReportRequest> requests{};

@@ -1,7 +1,7 @@
-/// @file device_linux.cpp
-/// @brief Linux hidraw discovery and report transport.
+/// @file transport.cpp
+/// @brief Linux hidraw discovery and report transport for HID devices.
 
-#include "hid/device/internal/native_connection.h"
+#include "hid/device/platform/backend.h"
 
 #include "hid/descriptor.h"
 
@@ -27,7 +27,7 @@
 #include <utility>
 #include <vector>
 
-namespace GameWIP::HID::Device::Internal
+namespace GameWIP::HID::Platform
 {
     /// ------------------------------------------------------------
     /// Linux device and descriptor helpers
@@ -500,7 +500,7 @@ namespace GameWIP::HID::Device::Internal
     /// Device discovery
     /// ------------------------------------------------------------
 
-    GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumeratePlatformDevices() noexcept
+    GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumerateDevices() noexcept
     {
         try
         {
@@ -544,7 +544,7 @@ namespace GameWIP::HID::Device::Internal
     /// Device opening
     /// ------------------------------------------------------------
 
-    GameWIP::Status::Types::Result<OpenedDevice> openPlatformDevice(std::string_view path, std::size_t maximumFeatureReportBytes) noexcept
+    GameWIP::Status::Types::Result<OpenedDevice> openDevice(std::string_view path, std::size_t maximumFeatureReportBytes) noexcept
     {
         try
         {
@@ -603,4 +603,4 @@ namespace GameWIP::HID::Device::Internal
             return OpenResult::failure(failure(Code::Unknown, "The Linux HID interface could not be opened."));
         }
     }
-} // namespace GameWIP::HID::Device::Internal
+} // namespace GameWIP::HID::Platform

@@ -1,10 +1,11 @@
-/// @file assert.cpp
-/// @brief Windows platform backend for Assert UI, debugger detection, and debug breaks.
+/// @file failure_actions.cpp
+/// @brief Implements Win32 Assert failure presentation and debugger actions.
 /// @details The backend prefers Task Dialog for interactive failures, falls back to MessageBox,
 /// converts UTF-8 diagnostics to UTF-16, and bounds popup text before showing UI.
 
 #include "debug/assert/platform/backend.h"
 #include "debug/assert/internal/assert_test_hooks.h"
+
 #include "base/platform/win32/dynamic_library.h"
 #include "unicode/unicode.h"
 

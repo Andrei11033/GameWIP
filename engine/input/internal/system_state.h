@@ -4,6 +4,7 @@
 
 #include "input/system.h"
 #include "input/internal/decoder_state.h"
+#include "input/platform/backend.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -24,9 +25,6 @@ namespace GameWIP::Input::Internal
     /// @brief Private storage for one owner-thread-affine System instance.
     struct SystemState
     {
-        /// @brief Callback used by an attached native source before a frame is copied.
-        using NativeCaptureHook = void (*)(SystemState &, void *) noexcept;
-
         // Session ownership and configuration
         /// @brief Thread that opened the system and owns its mutable operations.
         std::thread::id ownerThread{};
@@ -51,13 +49,9 @@ namespace GameWIP::Input::Internal
         /// @brief Whether text events are accepted for the current session.
         bool textEnabled = true;
 
-        // Native capture hooks
-        /// @brief Native source hook invoked before a capture copy.
-        NativeCaptureHook nativeBeforeCapture = nullptr;
-        /// @brief Native source cleanup hook invoked while closing the session.
-        NativeCaptureHook nativeClose = nullptr;
-        /// @brief Opaque native source context passed to native hooks.
-        void *nativeContext = nullptr;
+        // Platform attachment hooks
+        /// @brief Optional callbacks installed by the attached platform source.
+        Platform::BackendHooks backendHooks{};
 
         // Published device and element state
         /// @brief Current device descriptors owned by this system.
@@ -75,7 +69,6 @@ namespace GameWIP::Input::Internal
         std::uint64_t exposedDevicesRevision = 0;
 
         // Decoder-owned native control visibility
-
         /// @brief Returns whether a control is hidden from public Input views.
         [[nodiscard]] bool isElementSuppressed(Types::ElementId id) const noexcept;
 

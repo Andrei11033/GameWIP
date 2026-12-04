@@ -249,9 +249,7 @@ namespace GameWIP::Input
             impl_->nextSequence = 1;
             impl_->deviceRevision = 0;
             impl_->textEnabled = configuration.enableText;
-            impl_->nativeBeforeCapture = nullptr;
-            impl_->nativeClose = nullptr;
-            impl_->nativeContext = nullptr;
+            impl_->backendHooks = {};
             impl_->devices.clear();
             impl_->states.clear();
             impl_->elementSuppressionCounts.clear();
@@ -402,9 +400,9 @@ namespace GameWIP::Input
             return Internal::result(ownerStatus);
         }
 
-        if(impl_->nativeClose != nullptr)
+        if(impl_->backendHooks.close != nullptr)
         {
-            impl_->nativeClose(*impl_, impl_->nativeContext);
+            impl_->backendHooks.close(*impl_, impl_->backendHooks.context);
         }
 
         if(impl_->decoders != nullptr)
@@ -412,9 +410,7 @@ namespace GameWIP::Input
             impl_->decoders->stop();
         }
 
-        impl_->nativeBeforeCapture = nullptr;
-        impl_->nativeClose = nullptr;
-        impl_->nativeContext = nullptr;
+        impl_->backendHooks = {};
         impl_->sessionLifetime.reset();
         impl_->open = false;
         impl_->devices.clear();
@@ -473,9 +469,9 @@ namespace GameWIP::Input
         }
 
         // Collect native input before publishing this frame.
-        if(impl_->nativeBeforeCapture != nullptr)
+        if(impl_->backendHooks.beforeCapture != nullptr)
         {
-            impl_->nativeBeforeCapture(*impl_, impl_->nativeContext);
+            impl_->backendHooks.beforeCapture(*impl_, impl_->backendHooks.context);
         }
 
         if(!impl_->pendingDecoderFailure.ok())
