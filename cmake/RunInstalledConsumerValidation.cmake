@@ -119,7 +119,7 @@ set(expected_gamewip_headers
     test_support/test_support.h
     test_support/types.h
     unicode/unicode.h
-    desktop/child_surface.h
+    desktop/window/child_surface.h
     desktop/accessibility.h
     desktop/accessibility/actions.h
     desktop/accessibility/collections.h
@@ -131,25 +131,25 @@ set(expected_gamewip_headers
     desktop/accessibility/snapshot_types.h
     desktop/accessibility/text.h
     desktop/accessibility/types.h
-    desktop/clipboard.h
-    desktop/cursor.h
-    desktop/data_transfer.h
-    desktop/description.h
+    desktop/transfer/clipboard.h
+    desktop/window/cursor.h
+    desktop/transfer/types.h
+    desktop/window/description.h
     desktop/dialogs.h
     desktop/display.h
-    desktop/display_info.h
-    desktop/drag_drop.h
-    desktop/events.h
-    desktop/icon_types.h
+    desktop/display/info.h
+    desktop/transfer/drag_drop.h
+    desktop/window/events.h
+    desktop/window/icon_types.h
     desktop/native/win32.h
-    desktop/renderer_bridge.h
+    desktop/window/renderer_bridge.h
     desktop/shell.h
-    desktop/shell_jump_lists.h
-    desktop/shell_notifications.h
-    desktop/shell_registration.h
-    desktop/shell_taskbar.h
-    desktop/shell_tray.h
-    desktop/shell_types.h
+    desktop/shell/jump_lists.h
+    desktop/shell/notifications.h
+    desktop/shell/registration.h
+    desktop/shell/taskbar.h
+    desktop/shell/tray.h
+    desktop/shell/types.h
     desktop/types.h
     desktop/window.h
     desktop/desktop_export.h

@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "desktop/data_transfer.h"
+#include "desktop/transfer/types.h"
 #include "status/result.h"
 
 #include <windows.h>

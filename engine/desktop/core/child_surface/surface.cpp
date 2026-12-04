@@ -1,7 +1,7 @@
 /// @file surface.cpp
 /// @brief Portable ChildSurface validation, lifecycle, cached state, and backend forwarding.
 
-#include "desktop/child_surface.h"
+#include "desktop/window/child_surface.h"
 
 #include "desktop/internal/child_surface_state.h"
 #include "desktop/internal/desktop_test_hooks.h"

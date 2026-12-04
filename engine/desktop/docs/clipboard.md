@@ -1,7 +1,7 @@
 @page desktop_clipboard Clipboard and data transfer
 
 `GameWIP::Desktop::Clipboard` is a synchronous stateless service for the
-OS clipboard. Include `desktop/clipboard.h` (which includes `desktop/data_transfer.h`); neither is included by `desktop/window.h`.
+OS clipboard. Include `desktop/transfer/clipboard.h` (which includes `desktop/transfer/types.h`); neither is included by `desktop/window.h`.
 
 Clipboard is process state, not owned by a `Window`: operations need no Window and may run on ordinary application
 threads. It does not interpret shortcuts, selections, widgets, editor commands, or drag and drop; UI code owns those.
@@ -113,7 +113,7 @@ remains supported.
 ## Example
 
 ```cpp
-#include "desktop/clipboard.h"
+#include "desktop/transfer/clipboard.h"
 
 using namespace GameWIP::Desktop;
 
@@ -147,7 +147,7 @@ worker, or per-Window storage is added.
 
 ## Relationship to drag and drop
 
-`desktop/drag_drop.h` reuses this transfer vocabulary but keeps drag
+`desktop/transfer/drag_drop.h` reuses this transfer vocabulary but keeps drag
 lifecycle, effects, regions, sessions, and events in its own surface. The two share private Win32 wire-format conversion but
 keep separate native ownership and transaction rules. The lightweight `FilesDropped` event is separate. See
 @ref desktop_drag_drop.

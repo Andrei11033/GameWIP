@@ -1,7 +1,7 @@
 /// @file desktop_data_transfer.cpp
-/// @brief Isolated installed-consumer check for desktop/data_transfer.h.
+/// @brief Isolated installed-consumer check for desktop/transfer/types.h.
 
-#include "desktop/data_transfer.h"
+#include "desktop/transfer/types.h"
 
 void consumeWindowDataTransfer()
 {

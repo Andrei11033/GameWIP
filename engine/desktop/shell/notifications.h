@@ -3,10 +3,10 @@
 
 #pragma once
 
-#include "desktop/data_transfer.h"
+#include "desktop/transfer/types.h"
 #include "desktop/desktop_export.h"
 #include "desktop/shell.h"
-#include "desktop/shell_types.h"
+#include "desktop/shell/types.h"
 #include "status/result.h"
 
 #include <chrono>

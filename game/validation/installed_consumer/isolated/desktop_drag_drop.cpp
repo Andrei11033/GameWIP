@@ -1,7 +1,7 @@
 /// @file desktop_drag_drop.cpp
 /// @brief Isolated installed-consumer probe for Desktop drag/drop lifecycle APIs.
 
-#include "desktop/drag_drop.h"
+#include "desktop/transfer/drag_drop.h"
 
 #include <span>
 

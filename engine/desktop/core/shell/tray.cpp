@@ -2,7 +2,7 @@
 /// @brief Portable TrayIcon lifecycle and state forwarding.
 
 #include "desktop/internal/results.h"
-#include "desktop/shell_tray.h"
+#include "desktop/shell/tray.h"
 
 #include "desktop/internal/shell_helpers.h"
 #include "desktop/internal/shell_state.h"

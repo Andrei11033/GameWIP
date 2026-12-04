@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "desktop/drag_drop.h"
+#include "desktop/transfer/drag_drop.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN

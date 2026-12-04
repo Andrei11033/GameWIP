@@ -1,7 +1,7 @@
 /// @file info.cpp
 /// @brief Rich monitor and display-color inspection for Window.
 
-#include "desktop/display_info.h"
+#include "desktop/display/info.h"
 
 #include "desktop/platform/window.h"
 

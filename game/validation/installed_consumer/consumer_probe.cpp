@@ -35,10 +35,10 @@
 #include "terminal/session.h"
 #include "terminal/terminal.h"
 #elif defined(GAMEWIP_CONSUMER_Desktop)
-#include "desktop/cursor.h"
-#include "desktop/display_info.h"
-#include "desktop/drag_drop.h"
-#include "desktop/renderer_bridge.h"
+#include "desktop/window/cursor.h"
+#include "desktop/display/info.h"
+#include "desktop/transfer/drag_drop.h"
+#include "desktop/window/renderer_bridge.h"
 #include "desktop/window.h"
 [[nodiscard]] bool probeInstalledAccessibility();
 [[nodiscard]] bool probeInstalledDragDrop();
@@ -61,9 +61,9 @@
 #endif
 #include "hid/device.h"
 #include "hid/version.h"
-#include "desktop/cursor.h"
-#include "desktop/display_info.h"
-#include "desktop/renderer_bridge.h"
+#include "desktop/window/cursor.h"
+#include "desktop/display/info.h"
+#include "desktop/window/renderer_bridge.h"
 #include "desktop/window.h"
 #else
 #error "An isolated consumer package must be selected."

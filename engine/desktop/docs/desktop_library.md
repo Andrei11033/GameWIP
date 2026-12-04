@@ -106,7 +106,7 @@ conversion dependency. FileSystem supplies Desktop's transitive IO dependency.
 
 Desktop owns top-level native state, cached geometry, event translation, queried
 display/color facts, and the persistent packed pointer mask published through
-`desktop/renderer_bridge.h`.
+`desktop/window/renderer_bridge.h`.
 
 It does not own input state, action mapping, renderer surfaces or swapchains,
 renderer HDR metadata, tone mapping, GPU readback, UI layout, application loops,

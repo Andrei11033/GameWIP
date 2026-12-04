@@ -2,7 +2,7 @@
 /// @brief Portable TaskbarItem lifecycle and state forwarding.
 
 #include "desktop/internal/results.h"
-#include "desktop/shell_taskbar.h"
+#include "desktop/shell/taskbar.h"
 
 #include "desktop/internal/shell_helpers.h"
 #include "desktop/internal/shell_state.h"

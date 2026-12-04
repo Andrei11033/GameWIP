@@ -1,7 +1,7 @@
 /// @file desktop_shell_notifications_header.cpp
-/// @brief Verifies desktop/shell_notifications.h in isolation.
+/// @brief Verifies desktop/shell/notifications.h in isolation.
 
-#include "desktop/shell_notifications.h"
+#include "desktop/shell/notifications.h"
 
 #include <type_traits>
 

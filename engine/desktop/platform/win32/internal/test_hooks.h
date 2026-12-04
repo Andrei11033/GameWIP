@@ -5,9 +5,9 @@
 #pragma once
 
 #include "desktop/dialogs.h"
-#include "desktop/drag_drop.h"
+#include "desktop/transfer/drag_drop.h"
 #include "desktop/internal/desktop_test_export.h"
-#include "desktop/shell_jump_lists.h"
+#include "desktop/shell/jump_lists.h"
 
 #include <cstddef>
 #include <cstdint>

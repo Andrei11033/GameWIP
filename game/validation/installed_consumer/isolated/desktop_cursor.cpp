@@ -1,7 +1,7 @@
 /// @file desktop_cursor.cpp
 /// @brief Verifies the installed focused Window custom cursor header in isolation.
 
-#include "desktop/cursor.h"
+#include "desktop/window/cursor.h"
 
 #include <span>
 #include <type_traits>

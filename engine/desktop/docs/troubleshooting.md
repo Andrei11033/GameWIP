@@ -141,7 +141,7 @@ payload, stop native/renderer use, then call `close()` on the owner thread; reop
 Include `desktop/native/win32.h` only in a Win32 translation unit and query after successful open on the owner thread. `getHandle()` returns
 `ResourceBusy` on another thread and `NotOpen` without a live HWND. Never destroy the returned HWND.
 
-For ChildSurface hosting, include `desktop/child_surface.h` and `desktop/native/win32.h`; the
+For ChildSurface hosting, include `desktop/window/child_surface.h` and `desktop/native/win32.h`; the
 external technology must not destroy, reparent, or subclass the host. See @ref
 desktop_child_surfaces.
 
@@ -174,7 +174,7 @@ stride times height exactly. See @ref desktop_clipboard.
 
 ## Custom cursor selection fails
 
-Include `desktop/cursor.h` and check `Types::Capability::CustomCursor`.
+Include `desktop/window/cursor.h` and check `Types::Capability::CustomCursor`.
 `createCursor()` returns a failed `GameWIP::Status::Types::Result<Cursor>` with
 `InvalidArgument` for an empty variant set, invalid dimensions or hotspot, zero
 or duplicate intended DPI, an undersized stride, or a payload whose size does
@@ -185,7 +185,7 @@ contract.
 ## Occlusion reporting is unavailable
 
 `supports(Types::Capability::OcclusionReporting)` is the stable backend capability, not provider
-attachment. Include `desktop/renderer_bridge.h`, check `Renderer::hasOcclusionProvider(window)`,
+attachment. Include `desktop/window/renderer_bridge.h`, check `Renderer::hasOcclusionProvider(window)`,
 and call
 `Renderer::attachOcclusionProvider(window)` once the renderer has an authoritative presentation source.
 
@@ -201,7 +201,7 @@ feature disabled. Do not retry from a renderer getter. See @ref desktop_renderer
 
 ## Display color is unknown or stale
 
-Include `desktop/display_info.h` and perform the first `Display::getColorInfo(...)` query on the Window owner thread if that thread should receive
+Include `desktop/display/info.h` and perform the first `Display::getColorInfo(...)` query on the Window owner thread if that thread should receive
 advanced-color transition signals. Keep pumping events and re-query after `Types::Events::MonitorChanged` or
 `Types::Events::DisplayConfigurationChanged`. Optional numeric fields legitimately remain zero when the operating system, display driver, or output
 interface does not expose reliable metadata; do not replace them with assumed panel defaults.

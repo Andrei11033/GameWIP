@@ -19,13 +19,13 @@ advertise feature differences, and add no toolkit or renderer dependencies.
 
 ## Native pointer-mask routing
 
-The packed mask bridge exists in `desktop/renderer_bridge.h`. Cross-application rectangular and per-pixel routing remains
+The packed mask bridge exists in `desktop/window/renderer_bridge.h`. Cross-application rectangular and per-pixel routing remains
 backend work and stays `Unsupported` until a documented stable native API can satisfy it.
 
 ## Data transfer, drag and drop, and dialogs
 
-Clipboard and the shared transfer vocabulary live in `desktop/clipboard.h` and
-`desktop/data_transfer.h`; `desktop/drag_drop.h` reuses that contract. Dialogs and modeless
+Clipboard and the shared transfer vocabulary live in `desktop/transfer/clipboard.h` and
+`desktop/transfer/types.h`; `desktop/transfer/drag_drop.h` reuses that contract. Dialogs and modeless
 progress use `desktop/dialogs.h` (@ref desktop_dialogs). Lightweight file-drop events remain the core path-only capability.
 
 Renderer surface lifetime, swapchains, and synchronization remain Renderer responsibilities; the bridge's boundaries are in @ref desktop_renderer_integration.

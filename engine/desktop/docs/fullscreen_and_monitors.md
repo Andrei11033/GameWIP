@@ -11,7 +11,7 @@ Under `Desktop::Types::Display`:
 - Queries return `GameWIP::Status::Types::Result<T>`; check `ok()` before reading `value()`.
 - Monitor and mode enumeration may retain entries already collected when a later native query fails.
 
-Opt-in via `desktop/display_info.h`:
+Opt-in via `desktop/display/info.h`:
 
 - `Info`: monitor geometry, work area, DPI/scale, physical size, name, primary state.
 - `ColorSpace` and `ColorInfo`: OS HDR/WCG/color facts; physical
@@ -20,7 +20,7 @@ Opt-in via `desktop/display_info.h`:
 ## Display operations
 
 `Desktop::Display` owns discovery and inspection. `desktop/display.h` gives `getModes()`, `getCurrentMode()`, `getPreferredMode()`;
-`desktop/display_info.h` adds `getMonitors()`, `getPrimaryMonitor()`, `getMonitor()`, `getColorInfo()`.
+`desktop/display/info.h` adds `getMonitors()`, `getPrimaryMonitor()`, `getMonitor()`, `getColorInfo()`.
 
 `getColorInfo(const Window&)` is a checked convenience for the Window's display, since choosing the
 native display is platform behavior; overloads are not added elsewhere for symmetry.

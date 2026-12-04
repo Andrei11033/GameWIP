@@ -3,11 +3,11 @@
 
 #pragma once
 
-#include "desktop/shell_jump_lists.h"
-#include "desktop/shell_notifications.h"
-#include "desktop/shell_registration.h"
-#include "desktop/shell_taskbar.h"
-#include "desktop/shell_tray.h"
+#include "desktop/shell/jump_lists.h"
+#include "desktop/shell/notifications.h"
+#include "desktop/shell/registration.h"
+#include "desktop/shell/taskbar.h"
+#include "desktop/shell/tray.h"
 
 #include <cstddef>
 #include <cstdint>

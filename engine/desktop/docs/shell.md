@@ -63,7 +63,7 @@ Given an application-owned `iconImages` span of valid `Types::IconImageView`
 values, this owner-thread example binds a passive icon before publishing a menu:
 
 ```cpp
-#include "desktop/shell_tray.h"
+#include "desktop/shell/tray.h"
 #include <array>
 
 namespace D = GameWIP::Desktop;
@@ -139,7 +139,7 @@ owner-thread pumping. This helper assumes the center was opened on the calling t
 open for the publication's lifetime, then dismiss the returned ID and close explicitly:
 
 ```cpp
-#include "desktop/shell_notifications.h"
+#include "desktop/shell/notifications.h"
 
 GameWIP::Status::Types::Result<GameWIP::Desktop::Types::Shell::NotificationId> publishExportComplete(GameWIP::Desktop::NotificationCenter &center)
 {
@@ -169,7 +169,7 @@ For an application-owned executable path, this complete task set opens a new
 document. The call copies both the argument and task arrays before returning:
 
 ```cpp
-#include "desktop/shell_jump_lists.h"
+#include "desktop/shell/jump_lists.h"
 #include <array>
 #include <functional>
 
@@ -218,7 +218,7 @@ This helper registers a URI launch argument. `executable` is an
 application-owned path; the returned result includes any ownership conflicts:
 
 ```cpp
-#include "desktop/shell_registration.h"
+#include "desktop/shell/registration.h"
 #include <array>
 #include <functional>
 

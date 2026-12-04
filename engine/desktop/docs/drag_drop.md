@@ -1,11 +1,11 @@
 @page desktop_drag_drop Native data drag and drop
 
 `GameWIP::Desktop` provides native inter-application data drag and drop through
-the opt-in `desktop/drag_drop.h` header. The feature supports GameWIP and foreign
+the opt-in `desktop/transfer/drag_drop.h` header. The feature supports GameWIP and foreign
 applications in either direction without adding another library, worker thread,
 or application callback. `desktop/window.h` does not include this optional API.
 
-DragDrop reuses `Types::DataTransfer` from `desktop/data_transfer.h` rather than
+DragDrop reuses `Types::DataTransfer` from `desktop/transfer/types.h` rather than
 defining a second payload model:
 
 - strict UTF-8 `TextView` and owning `Text`;
@@ -150,7 +150,7 @@ native Drop callback.
 ## Target example
 
 ```cpp
-#include "desktop/drag_drop.h"
+#include "desktop/transfer/drag_drop.h"
 
 #include <array>
 #include <optional>

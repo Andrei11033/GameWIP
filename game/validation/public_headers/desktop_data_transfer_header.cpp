@@ -1,7 +1,7 @@
 /// @file desktop_data_transfer_header.cpp
-/// @brief Standalone public-header compilation check for desktop/data_transfer.h.
+/// @brief Standalone public-header compilation check for desktop/transfer/types.h.
 
-#include "desktop/data_transfer.h"
+#include "desktop/transfer/types.h"
 
 #include <type_traits>
 

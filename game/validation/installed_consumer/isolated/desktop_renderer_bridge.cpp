@@ -1,7 +1,7 @@
 /// @file desktop_renderer_bridge.cpp
 /// @brief Verifies the installed focused Window renderer bridge header in isolation.
 
-#include "desktop/renderer_bridge.h"
+#include "desktop/window/renderer_bridge.h"
 
 #include <cstdint>
 #include <type_traits>

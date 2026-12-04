@@ -2,7 +2,7 @@
 /// @brief Owner-thread renderer bridge state transitions.
 
 #include "desktop/internal/results.h"
-#include "desktop/renderer_bridge.h"
+#include "desktop/window/renderer_bridge.h"
 
 #include "base/checked_arithmetic.h"
 

@@ -1,7 +1,7 @@
 /// @file desktop_clipboard.cpp
-/// @brief Isolated installed-consumer check for desktop/clipboard.h.
+/// @brief Isolated installed-consumer check for desktop/transfer/clipboard.h.
 
-#include "desktop/clipboard.h"
+#include "desktop/transfer/clipboard.h"
 
 void consumeWindowClipboard()
 {

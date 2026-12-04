@@ -2,7 +2,7 @@
 /// @brief Portable NotificationCenter lifecycle and publication.
 
 #include "desktop/internal/results.h"
-#include "desktop/shell_notifications.h"
+#include "desktop/shell/notifications.h"
 
 #include "base/checked_arithmetic.h"
 #include "desktop/internal/shell_helpers.h"

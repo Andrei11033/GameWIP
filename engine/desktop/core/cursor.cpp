@@ -1,7 +1,7 @@
 /// @file cursor.cpp
 /// @brief Portable custom native cursor resource and validation implementation.
 
-#include "desktop/cursor.h"
+#include "desktop/window/cursor.h"
 
 #include "base/checked_arithmetic.h"
 #include "desktop/internal/desktop_test_hooks.h"

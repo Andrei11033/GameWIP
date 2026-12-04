@@ -1,7 +1,7 @@
 /// @file desktop_description_header.cpp
 /// @brief Verifies the source-tree focused Window description header.
 
-#include "desktop/description.h"
+#include "desktop/window/description.h"
 
 #include <variant>
 

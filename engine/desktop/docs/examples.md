@@ -84,7 +84,7 @@ unexpected native destruction; retained events can still be consumed before fina
 ## Enumerate displays
 
 ```cpp
-#include "desktop/display_info.h"
+#include "desktop/display/info.h"
 
 const auto monitors = GameWIP::Desktop::Display::getMonitors();
 if(monitors.ok())
@@ -112,7 +112,7 @@ pass a `Types::Display::Mode` (and optionally a `MonitorId`). The restored logic
 ## Custom cursor
 
 ```cpp
-#include "desktop/cursor.h"
+#include "desktop/window/cursor.h"
 
 if(window.supports(GameWIP::Desktop::Types::Capability::CustomCursor))
 {
@@ -128,7 +128,7 @@ Use @ref desktop_custom_cursors for multiple-DPI variants, sharing, lifetime, cu
 ## Native child host
 
 ```cpp
-#include "desktop/child_surface.h"
+#include "desktop/window/child_surface.h"
 #include "desktop/native/win32.h"
 
 GameWIP::Desktop::ChildSurface host;
@@ -151,7 +151,7 @@ Shut external technology down before `host.close()` if its SDK needs explicit te
 ## Copy and paste UTF-8 text
 
 ```cpp
-#include "desktop/clipboard.h"
+#include "desktop/transfer/clipboard.h"
 
 const auto copied = GameWIP::Desktop::Clipboard::writeText("selected UTF-8 text");
 if(!copied.ok())
@@ -172,7 +172,7 @@ For multi-format publication, build ordered `Types::DataTransfer::ItemView` valu
 ## Accept native text and file drops
 
 ```cpp
-#include "desktop/drag_drop.h"
+#include "desktop/transfer/drag_drop.h"
 
 #include <array>
 #include <optional>
@@ -260,7 +260,7 @@ Progress is modeless, uses the ordinary event pump, and creates no worker thread
 
 ```cpp
 #include "desktop/shell.h"
-#include "desktop/shell_taskbar.h"
+#include "desktop/shell/taskbar.h"
 
 if(GameWIP::Desktop::Shell::supports(GameWIP::Desktop::Types::Shell::Capability::Taskbar) &&
    GameWIP::Desktop::Shell::supports(GameWIP::Desktop::Types::Shell::Capability::TaskbarProgress))
@@ -340,7 +340,7 @@ Publish resulting state with a newer generation. See @ref desktop_accessibility.
 ## Renderer integration
 
 ```cpp
-#include "desktop/renderer_bridge.h"
+#include "desktop/window/renderer_bridge.h"
 
 const auto concurrentReads = GameWIP::Desktop::Renderer::enableConcurrentPresentationReads(window);
 if(concurrentReads.ok())

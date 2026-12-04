@@ -4,7 +4,7 @@
 #include "desktop/internal/results.h"
 #include "desktop/platform/win32/internal/window_backend.h"
 
-#include "desktop/child_surface.h"
+#include "desktop/window/child_surface.h"
 #include "desktop/platform/child_surface.h"
 #include "desktop/native/win32.h"
 

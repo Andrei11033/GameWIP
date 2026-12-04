@@ -9,7 +9,7 @@
 
 #include "logger/logging.h"
 #include "logger/message_format.h"
-#include "desktop/events.h"
+#include "desktop/window/events.h"
 
 #include <algorithm>
 #include <chrono>

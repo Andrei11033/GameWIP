@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "desktop/events.h"
+#include "desktop/window/events.h"
 #include "desktop/window.h"
 #include "input/system.h"
 #include "runtime/logging.h"

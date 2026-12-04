@@ -1,7 +1,7 @@
 @page desktop_custom_cursors Custom native cursors
 
 Custom cursors are immutable shared resources created from application-provided
-RGBA8 pixels. Include `desktop/cursor.h` only where you create, retain, or select them.
+RGBA8 pixels. Include `desktop/window/cursor.h` only where you create, retain, or select them.
 Win32 advertises `Types::Capability::CustomCursor`; that describes backend support, while
 `hasCustomCursor()` reports the owner-thread selection state of one open Window.
 
@@ -59,7 +59,7 @@ the previous selection.
 ## Single image
 
 ```cpp
-#include "desktop/cursor.h"
+#include "desktop/window/cursor.h"
 
 #include <array>
 #include <cstddef>

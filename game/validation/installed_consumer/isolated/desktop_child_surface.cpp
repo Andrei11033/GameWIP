@@ -1,7 +1,7 @@
 /// @file desktop_child_surface.cpp
 /// @brief Verifies the installed opt-in ChildSurface header in isolation.
 
-#include "desktop/child_surface.h"
+#include "desktop/window/child_surface.h"
 
 #include <type_traits>
 

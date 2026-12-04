@@ -2,7 +2,7 @@
 /// @brief Fixed-capacity Window event routing and calling-thread event pumping.
 
 #include "desktop/internal/results.h"
-#include "desktop/events.h"
+#include "desktop/window/events.h"
 
 #include "desktop/platform/window.h"
 #include "desktop/internal/window_state.h"

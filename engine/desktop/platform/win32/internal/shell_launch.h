@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "desktop/shell_types.h"
+#include "desktop/shell/types.h"
 
 #include "status/result.h"
 

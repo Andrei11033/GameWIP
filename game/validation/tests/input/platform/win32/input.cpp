@@ -7,7 +7,7 @@
 
 #include "validation/tests/input/platform.h"
 
-#include "desktop/events.h"
+#include "desktop/window/events.h"
 #include "desktop/native/win32.h"
 #include "desktop/window.h"
 #include "input/input.h"

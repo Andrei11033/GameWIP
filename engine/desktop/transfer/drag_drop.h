@@ -3,9 +3,9 @@
 
 #pragma once
 
-#include "desktop/data_transfer.h"
+#include "desktop/transfer/types.h"
 #include "desktop/desktop_export.h"
-#include "desktop/events.h"
+#include "desktop/window/events.h"
 #include "desktop/window.h"
 #include "status/result.h"
 

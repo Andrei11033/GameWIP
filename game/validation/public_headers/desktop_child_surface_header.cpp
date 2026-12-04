@@ -1,7 +1,7 @@
 /// @file desktop_child_surface_header.cpp
 /// @brief Verifies that the opt-in ChildSurface public header is self-contained.
 
-#include "desktop/child_surface.h"
+#include "desktop/window/child_surface.h"
 
 #include <type_traits>
 

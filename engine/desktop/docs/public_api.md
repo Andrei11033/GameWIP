@@ -6,28 +6,28 @@ Use this map to find the declaration that owns an operation.
 ## Header ownership
 
 - `desktop/types.h` contains shared primitive/value vocabulary such as `WindowId`, geometry, DPI, limits, and `PresentationState`.
-- `desktop/icon_types.h` contains the borrowed RGBA8 icon image shared by Window, Taskbar, and Tray APIs.
-- `desktop/description.h` contains creation/configuration policy and `Types::Description`.
-- `desktop/events.h` contains `Types::Events`, queued `Types::Event`, and calling-thread `Desktop::Events` pump operations.
+- `desktop/window/icon_types.h` contains the borrowed RGBA8 icon image shared by Window, Taskbar, and Tray APIs.
+- `desktop/window/description.h` contains creation/configuration policy and `Types::Description`.
+- `desktop/window/events.h` contains `Types::Events`, queued `Types::Event`, and calling-thread `Desktop::Events` pump operations.
 - `desktop/display.h` contains fundamental `Types::Display::MonitorId`, display `Mode`, and mode queries.
-- `desktop/display_info.h` is the opt-in rich monitor/color inspection surface.
-- `desktop/cursor.h` is the opt-in custom native cursor resource and selection surface.
-- `desktop/child_surface.h` is the opt-in managed native child-host resource, passive description, and typed event surface.
+- `desktop/display/info.h` is the opt-in rich monitor/color inspection surface.
+- `desktop/window/cursor.h` is the opt-in custom native cursor resource and selection surface.
+- `desktop/window/child_surface.h` is the opt-in managed native child-host resource, passive description, and typed event surface.
 - `desktop/accessibility.h` is the umbrella for the opt-in accessibility bridge; focused type, snapshot, and façade headers are under `desktop/accessibility/`.
-- `desktop/data_transfer.h` is the opt-in shared non-owning/owning transfer vocabulary for Clipboard and drag and drop.
-- `desktop/drag_drop.h` is the opt-in native data target/source API, declarative regions, effects, and typed target events.
-- `desktop/clipboard.h` is the opt-in stateless synchronous Clipboard service and its operation results.
+- `desktop/transfer/types.h` is the opt-in shared non-owning/owning transfer vocabulary for Clipboard and drag and drop.
+- `desktop/transfer/drag_drop.h` is the opt-in native data target/source API, declarative regions, effects, and typed target events.
+- `desktop/transfer/clipboard.h` is the opt-in stateless synchronous Clipboard service and its operation results.
 - `desktop/dialogs.h` owns synchronous `Desktop::Dialogs` operations, the modeless `Desktop::ProgressDialog` resource, and `Types::Dialogs` values.
 - `desktop/shell.h` owns shell capability queries and the owner-thread-affine shell event queue.
-- `desktop/shell_jump_lists.h` owns stateless complete jump-list and recent-item publication.
-- `desktop/shell_notifications.h` owns the owner-thread-affine notification center and notification publication.
-- `desktop/shell_registration.h` owns stateless current-user file-extension and URI-scheme registration.
-- `desktop/shell_taskbar.h` owns the opt-in per-Window taskbar binding, progress, overlay, and thumbnail-button publication.
-- `desktop/shell_tray.h` owns the opt-in process-local tray-icon binding, recursive menu publication, and tray interaction delivery.
-- `desktop/shell_types.h` contains the opt-in passive shell identities, targets, launch values, progress state, and event payloads.
+- `desktop/shell/jump_lists.h` owns stateless complete jump-list and recent-item publication.
+- `desktop/shell/notifications.h` owns the owner-thread-affine notification center and notification publication.
+- `desktop/shell/registration.h` owns stateless current-user file-extension and URI-scheme registration.
+- `desktop/shell/taskbar.h` owns the opt-in per-Window taskbar binding, progress, overlay, and thumbnail-button publication.
+- `desktop/shell/tray.h` owns the opt-in process-local tray-icon binding, recursive menu publication, and tray interaction delivery.
+- `desktop/shell/types.h` contains the opt-in passive shell identities, targets, launch values, progress state, and event payloads.
 - `desktop/window.h` assembles the normal Window object API and includes the fundamental headers above, but not rich display inspection, custom cursor
   resources, accessibility snapshots, Clipboard/data transfer, native drag and drop, dialogs, shell services, renderer integration, or native interop.
-- `desktop/renderer_bridge.h` owns concurrent presentation-read opt-in, renderer feedback, and packed pointer publication.
+- `desktop/window/renderer_bridge.h` owns concurrent presentation-read opt-in, renderer feedback, and packed pointer publication.
 - `desktop/native/win32.h` is explicit Win32 interoperability.
 
 Passive data stays under `Types`; stateless domain operations live in the matching service namespace.
@@ -38,16 +38,16 @@ Passive data stays under `Types`; stateless domain operations live in the matchi
 backend support, and `Desktop::ShellEventQueue` is the shared fixed-capacity typed event queue. Its three
 `open()` overloads use default storage, a nonzero capacity, or a borrowed non-empty `std::span<Types::Shell::Event>`.
 
-`desktop/shell_types.h` is the passive entry point (identities, targets, launch values, progress state,
+`desktop/shell/types.h` is the passive entry point (identities, targets, launch values, progress state,
 `Types::Shell::Event` payloads), usable without opening a resource. Shell resources live in focused headers
 and bind to a `Desktop::ShellEventQueue`; `Window` carries no shell state:
 
-- `desktop/shell_taskbar.h`: `Desktop::TaskbarItem`, one taskbar publication per open `Window` lifetime.
-- `desktop/shell_tray.h`: `Desktop::TrayIcon`, process-local, independent of `Window`, with copied
+- `desktop/shell/taskbar.h`: `Desktop::TaskbarItem`, one taskbar publication per open `Window` lifetime.
+- `desktop/shell/tray.h`: `Desktop::TrayIcon`, process-local, independent of `Window`, with copied
   recursive menus and passive presentation before one-time queue binding.
-- `desktop/shell_notifications.h`: `Desktop::NotificationCenter`, publish/update/dismiss of multiple process-local notifications.
-- `desktop/shell_jump_lists.h`: stateless complete publication of tasks, categories, and recent items.
-- `desktop/shell_registration.h`: stateless current-user file-extension and URI-scheme registration
+- `desktop/shell/notifications.h`: `Desktop::NotificationCenter`, publish/update/dismiss of multiple process-local notifications.
+- `desktop/shell/jump_lists.h`: stateless complete publication of tasks, categories, and recent items.
+- `desktop/shell/registration.h`: stateless current-user file-extension and URI-scheme registration
   with ownership keys, atomic same-owner replacement, and conflict reporting.
 
 See @ref desktop_shell for lifecycle, capability, ownership, and validation contracts.
@@ -122,24 +122,24 @@ configuration and backend support.
 
 ## Custom cursors
 
-`desktop/cursor.h` contains the shared `Cursor` resource, passive image values under `Types::Cursor`, `createCursor()` overloads, and the free
+`desktop/window/cursor.h` contains the shared `Cursor` resource, passive image values under `Types::Cursor`, `createCursor()` overloads, and the free
 `setCursor()` and `hasCustomCursor()` Window operations. It remains separate from `desktop/window.h` because application-provided cursor images are an
 opt-in resource surface. See @ref desktop_custom_cursors for image validation, DPI selection, lifetime, and system-shape interaction.
 
 ## Child surfaces
 
-`desktop/child_surface.h` contains the non-movable `ChildSurface` RAII owner and passive values under `Types::ChildSurface`. It reuses shared
+`desktop/window/child_surface.h` contains the non-movable `ChildSurface` RAII owner and passive values under `Types::ChildSurface`. It reuses shared
 `Types::LifetimeState`, `Types::Events::QueueInfo`, and `Types::Events::StorageKind`; there is no public ChildSurface ID. See
 @ref desktop_child_surfaces for native-host ownership, parent loss, logical geometry, DPI, queues, and sibling ordering.
 
 ## Clipboard and data transfer
 
-`desktop/data_transfer.h` owns `Types::DataTransfer` views and owning values for UTF-8 text, ordered paths, sRGB straight-alpha RGBA8 images, and
-arbitrary named opaque bytes. `desktop/clipboard.h` owns the stateless `Desktop::Clipboard` operations: query/read calls return shared `Result<T>`
+`desktop/transfer/types.h` owns `Types::DataTransfer` views and owning values for UTF-8 text, ordered paths, sRGB straight-alpha RGBA8 images, and
+arbitrary named opaque bytes. `desktop/transfer/clipboard.h` owns the stateless `Desktop::Clipboard` operations: query/read calls return shared `Result<T>`
 values, while writes and clear retain their progress in the result value. Clipboard adds no `Window` capability because operations require no
 Window object or event pump. See @ref desktop_clipboard for timeout, transaction, native ownership, and custom-format semantics.
 
-`desktop/drag_drop.h` owns the non-movable `DragDropTarget`, passive `Types::DragDrop` contract, and synchronous `DragDrop::beginDrag()`. See
+`desktop/transfer/drag_drop.h` owns the non-movable `DragDropTarget`, passive `Types::DragDrop` contract, and synchronous `DragDrop::beginDrag()`. See
 @ref desktop_drag_drop for lifecycle, queue, region, effect, and OLE rules.
 
 ## Events
@@ -171,7 +171,7 @@ Fundamental display mode operations are under `Desktop::Display`:
 All display and rich monitor/color queries return `GameWIP::Status::Types::Result<T>`; check `ok()` before treating a value as complete.
 Monitor and mode enumeration may retain a partial list when a later native query fails.
 
-Rich inspection from `desktop/display_info.h` adds:
+Rich inspection from `desktop/display/info.h` adds:
 
 - `getMonitors()`
 - `getPrimaryMonitor()`

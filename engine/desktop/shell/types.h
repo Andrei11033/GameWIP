@@ -4,7 +4,7 @@
 #pragma once
 
 #include "desktop/types.h"
-#include "desktop/events.h"
+#include "desktop/window/events.h"
 #include "filesystem/path.h"
 
 #include <cstdint>

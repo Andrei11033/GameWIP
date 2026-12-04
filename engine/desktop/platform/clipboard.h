@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "desktop/clipboard.h"
+#include "desktop/transfer/clipboard.h"
 #include "status/result.h"
 
 #include <chrono>

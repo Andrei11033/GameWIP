@@ -4,7 +4,7 @@
 controls, video hosts, plugin UI, and other external technology that requires its own native child-window region. It is not a GameWIP UI panel,
 renderer surface, Input source, layout system, nested portable Window, or third-party SDK lifetime manager.
 
-Include `desktop/child_surface.h` and link the existing `GameWIP::Desktop` target. The normal `desktop/window.h` header does not include this optional
+Include `desktop/window/child_surface.h` and link the existing `GameWIP::Desktop` target. The normal `desktop/window.h` header does not include this optional
 surface.
 
 Fallible operations return `GameWIP::Status::Types::Result<T>`; coordinate conversions return the converted value in the result.

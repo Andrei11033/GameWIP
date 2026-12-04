@@ -2,7 +2,7 @@
 /// @brief Portable DragDrop validation, policy, lifecycle, and event queue.
 
 #include "desktop/internal/results.h"
-#include "desktop/drag_drop.h"
+#include "desktop/transfer/drag_drop.h"
 
 #include "desktop/internal/drag_drop_state.h"
 #include "desktop/internal/window_state.h"

@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "desktop/cursor.h"
+#include "desktop/window/cursor.h"
 #include "desktop/internal/cursor_state.h"
 
 #include <array>

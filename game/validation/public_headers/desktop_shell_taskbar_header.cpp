@@ -1,7 +1,7 @@
 /// @file desktop_shell_taskbar_header.cpp
-/// @brief Verifies desktop/shell_taskbar.h in isolation.
+/// @brief Verifies desktop/shell/taskbar.h in isolation.
 
-#include "desktop/shell_taskbar.h"
+#include "desktop/shell/taskbar.h"
 
 #include <type_traits>
 

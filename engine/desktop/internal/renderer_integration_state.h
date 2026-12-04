@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "desktop/renderer_bridge.h"
+#include "desktop/window/renderer_bridge.h"
 
 #include <cstddef>
 #include <cstdint>

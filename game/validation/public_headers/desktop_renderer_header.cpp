@@ -1,7 +1,7 @@
 /// @file desktop_renderer_header.cpp
 /// @brief Verifies the source-tree focused Window renderer bridge header.
 
-#include "desktop/renderer_bridge.h"
+#include "desktop/window/renderer_bridge.h"
 
 #include <cstdint>
 #include <type_traits>

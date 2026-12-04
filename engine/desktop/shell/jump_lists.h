@@ -4,7 +4,7 @@
 #pragma once
 
 #include "desktop/desktop_export.h"
-#include "desktop/shell_types.h"
+#include "desktop/shell/types.h"
 #include "status/result.h"
 
 #include <span>
