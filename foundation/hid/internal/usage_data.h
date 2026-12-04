@@ -1,5 +1,5 @@
 /// @file usage_data.h
-/// @brief Private generated HID Usage Tables declarations.
+/// @brief Private declarations for generated HID Usage Tables data.
 #pragma once
 
 #include "hid/types.h"

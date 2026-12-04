@@ -5,5 +5,5 @@
   "attachment": "HidUsageTables.json",
   "attachmentSha256": "07e8ca728d78271cb0186482e51479deee32f1ca34016473623173638a2144d8",
   "pypdfVersion": "5.4.0",
-  "generatedSource": "foundation/hid/core/usage/usage_data.cpp"
+  "generatedSource": "foundation/hid/internal/generated/usage_data.cpp"
 }
