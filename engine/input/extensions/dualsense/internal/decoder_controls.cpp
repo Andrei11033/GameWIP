@@ -1,5 +1,6 @@
 /// @file decoder_controls.cpp
 /// @brief Publishes decoded DualSense controls and values.
+#include "input/extensions/dualsense/internal/decoder_controls.h"
 #include "input/extensions/dualsense/internal/decoder_impl.h"
 
 #include "input/standard.h"
@@ -73,10 +74,6 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
         constexpr std::string_view kHeadphoneConnectedKey = "audio.headphones.connected";
         constexpr std::string_view kMicrophoneConnectedKey = "audio.microphone.connected";
         constexpr std::string_view kMicrophoneMutedKey = "audio.microphone.muted";
-        constexpr std::array<std::string_view, 2> kTouchActiveKeys{"touchpad.contact.0.active", "touchpad.contact.1.active"};
-        constexpr std::array<std::string_view, 2> kTouchIdentifierKeys{"touchpad.contact.0.identifier", "touchpad.contact.1.identifier"};
-        constexpr std::array<std::string_view, 2> kTouchPositionKeys{"touchpad.contact.0.position", "touchpad.contact.1.position"};
-
         [[nodiscard]] Types::ComponentInfo component(std::uint8_t index, std::string_view name, Types::NumericStorage storage, Types::Unit unit)
         {
             return {
@@ -319,21 +316,21 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
         }
 
         // Keep both touch slots stable and report their current state.
-        for(std::size_t contact = 0; contact < kTouchActiveKeys.size(); ++contact)
+        for(std::size_t contact = 0; contact < Controls::kTouchContacts.size(); ++contact)
         {
-            if(auto result = add(kTouchActiveKeys[contact], descriptor("Touch contact active", {}, Types::ValueKind::Boolean)); !result.ok())
+            const Controls::TouchContactDefinition &controls = Controls::kTouchContacts[contact];
+
+            if(auto result = add(controls.activeKey, descriptor(controls.activeName, {}, Types::ValueKind::Boolean)); !result.ok())
             {
                 return result;
             }
             if(auto result =
-                   add(kTouchIdentifierKeys[contact],
-                       descriptor("Touch contact identifier", {}, Types::ValueKind::UnsignedInteger, touchIdentifierComponents));
+                   add(controls.identifierKey, descriptor(controls.identifierName, {}, Types::ValueKind::UnsignedInteger, touchIdentifierComponents));
                !result.ok())
             {
                 return result;
             }
-            if(auto result =
-                   add(kTouchPositionKeys[contact], descriptor("Touch contact position", {}, Types::ValueKind::Vector2U64, touchPositionComponents));
+            if(auto result = add(controls.positionKey, descriptor(controls.positionName, {}, Types::ValueKind::Vector2U64, touchPositionComponents));
                !result.ok())
             {
                 return result;
@@ -393,9 +390,9 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
                 return result;
             }
         }
-        for(std::size_t contact = 0; contact < kTouchActiveKeys.size(); ++contact)
+        for(const Controls::TouchContactDefinition &controls : Controls::kTouchContacts)
         {
-            for(const std::string_view key : {kTouchActiveKeys[contact], kTouchIdentifierKeys[contact], kTouchPositionKeys[contact]})
+            for(const std::string_view key : {controls.activeKey, controls.identifierKey, controls.positionKey})
             {
                 if(auto result = remove(key); !result.ok())
                 {
@@ -560,9 +557,11 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
         // Preserve touch contact identity and position.
         for(std::size_t contact = 0; contact < values.contacts.size(); ++contact)
         {
+            const Controls::TouchContactDefinition &controls = Controls::kTouchContacts[contact];
+
             if(auto result = reportIfChanged(
                    state.source,
-                   kTouchActiveKeys[contact],
+                   controls.activeKey,
                    values.contacts[contact].active,
                    previous.contacts[contact].active,
                    initial,
@@ -574,7 +573,7 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
             }
             if(auto result = reportIfChanged(
                    state.source,
-                   kTouchIdentifierKeys[contact],
+                   controls.identifierKey,
                    static_cast<std::uint64_t>(values.contacts[contact].identifier),
                    static_cast<std::uint64_t>(previous.contacts[contact].identifier),
                    initial,
@@ -586,7 +585,7 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
             }
             if(auto result = reportIfChanged(
                    state.source,
-                   kTouchPositionKeys[contact],
+                   controls.positionKey,
                    values.contacts[contact].position,
                    previous.contacts[contact].position,
                    initial,

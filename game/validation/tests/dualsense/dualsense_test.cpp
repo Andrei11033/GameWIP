@@ -3,6 +3,7 @@
 
 #include "validation/tests/dualsense/dualsense_test.h"
 
+#include "input/extensions/dualsense/internal/decoder_controls.h"
 #include "input/extensions/dualsense/internal/decoder_impl.h"
 #include "input/extensions/dualsense/internal/protocol.h"
 #include "test_support/test_support.h"
@@ -141,6 +142,33 @@ namespace
         paddedSimpleReport.back() = std::byte{0x01};
         static_cast<void>(
             context.expectTrue("nonzero-padded Bluetooth state report is rejected", !Protocol::simpleBluetoothState(paddedSimpleReport)));
+    }
+
+    void testTouchControlLabels(TestSupport::Context &context)
+    {
+        using GameWIP::Input::Extensions::DualSense::Internal::Controls::kTouchContacts;
+
+        static_cast<void>(context.expectEq("touch contact count", std::size_t{2}, kTouchContacts.size()));
+        static_cast<void>(context.expectEq("first touch active label", std::string_view{"Touch contact 1 active"}, kTouchContacts[0].activeName));
+        static_cast<void>(
+            context.expectEq("first touch identifier label", std::string_view{"Touch contact 1 identifier"}, kTouchContacts[0].identifierName));
+        static_cast<void>(
+            context.expectEq("first touch position label", std::string_view{"Touch contact 1 position"}, kTouchContacts[0].positionName));
+        static_cast<void>(context.expectEq("first touch active key", std::string_view{"touchpad.contact.0.active"}, kTouchContacts[0].activeKey));
+        static_cast<void>(
+            context.expectEq("first touch identifier key", std::string_view{"touchpad.contact.0.identifier"}, kTouchContacts[0].identifierKey));
+        static_cast<void>(
+            context.expectEq("first touch position key", std::string_view{"touchpad.contact.0.position"}, kTouchContacts[0].positionKey));
+        static_cast<void>(context.expectEq("second touch active label", std::string_view{"Touch contact 2 active"}, kTouchContacts[1].activeName));
+        static_cast<void>(
+            context.expectEq("second touch identifier label", std::string_view{"Touch contact 2 identifier"}, kTouchContacts[1].identifierName));
+        static_cast<void>(
+            context.expectEq("second touch position label", std::string_view{"Touch contact 2 position"}, kTouchContacts[1].positionName));
+        static_cast<void>(context.expectEq("second touch active key", std::string_view{"touchpad.contact.1.active"}, kTouchContacts[1].activeKey));
+        static_cast<void>(
+            context.expectEq("second touch identifier key", std::string_view{"touchpad.contact.1.identifier"}, kTouchContacts[1].identifierKey));
+        static_cast<void>(
+            context.expectEq("second touch position key", std::string_view{"touchpad.contact.1.position"}, kTouchContacts[1].positionKey));
     }
 
     void testGamepadState(TestSupport::Context &context)
@@ -590,6 +618,7 @@ namespace GameWIP::Test
         TestSupport::Runner runner(reportOptions);
 
         runner.runSuite("DualSense report identification", testDeviceAndReportIdentification);
+        runner.runSuite("DualSense touch control labels", testTouchControlLabels);
         runner.runSuite("DualSense gamepad state", testGamepadState);
         runner.runSuite("DualSense Bluetooth sensor and touch layout", testBluetoothSensorAndTouchLayout);
         runner.runSuite("DualSense calibration and sensors", testCalibrationAndSensorConversion);
