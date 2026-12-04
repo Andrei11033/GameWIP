@@ -5,20 +5,15 @@
 function Show-GameWipToolList
 {
     Write-GameWipSection 'Project tools'
-    Write-Host ('  {0,-20} {1,-27} {2,-16} {3,-18} {4,-13} {5}' -f 'Tool', 'Name', 'Category', 'Provider', 'Policy', 'Capabilities')
-    Write-Host ('  {0,-20} {1,-27} {2,-16} {3,-18} {4,-13} {5}' -f ('-' * 20), ('-' * 27), ('-' * 16), ('-' * 18), ('-' * 13), ('-' * 28))
+    $widths = @(20, 27, 16, 18, 13, 28)
+    Write-GameWipTableHeader -Headers @('Tool', 'Name', 'Category', 'Provider', 'Policy', 'Capabilities') -Widths $widths
 
     foreach ($toolInfo in @($ProjectTools.tools))
     {
         $capabilities = @('detectInstalled', 'checkLatest', 'update') | Where-Object { [bool]$toolInfo.capabilities[$_] }
-        $toolRow = '  {0,-20} {1,-27} {2,-16} {3,-18} {4,-13} {5}' -f `
-            $toolInfo.id, `
-            $toolInfo.name, `
-            $toolInfo.category, `
-            $toolInfo.provider.kind, `
-            $toolInfo.versionPolicy, `
-        ($capabilities -join ',')
-        Write-Host $toolRow
+        Write-GameWipTableRow `
+            -Values @($toolInfo.id, $toolInfo.name, $toolInfo.category, $toolInfo.provider.kind, $toolInfo.versionPolicy, ($capabilities -join ',')) `
+            -Widths $widths
     }
 }
 

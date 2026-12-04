@@ -94,8 +94,8 @@ function Get-GameWipToolUpdatePlan
 function Show-GameWipToolUpdatePlan
 {
     param([array]$Plan)
-    Write-Host ('  {0,-20} {1,-13} {2,-13} {3,-20} {4}' -f 'Tool', 'Requirement', 'Installed', 'Latest', 'Provider')
-    Write-Host ('  {0,-20} {1,-13} {2,-13} {3,-20} {4}' -f ('-' * 20), ('-' * 13), ('-' * 13), ('-' * 20), ('-' * 18))
+    $widths = @(20, 13, 13, 20, 18)
+    Write-GameWipTableHeader -Headers @('Tool', 'Requirement', 'Installed', 'Latest', 'Provider') -Widths $widths
     $details = [System.Collections.Generic.List[string]]::new()
 
     foreach ($item in $Plan)
@@ -151,20 +151,6 @@ function Show-GameWipToolUpdatePlan
             'missing'
         }
 
-        if ($required.Length -gt 13)
-        {
-            $required = $required.Substring(0, 10) + '...'
-        }
-
-        if ($installedDisplay.Length -gt 13)
-        {
-            $installedDisplay = $installedDisplay.Substring(0, 10) + '...'
-        }
-
-        if ($latestDisplay.Length -gt 20)
-        {
-            $latestDisplay = $latestDisplay.Substring(0, 17) + '...'
-        }
         $latestSemantic = if ($rollingPackages)
         {
             if ($item.Query.Metadata.Count -eq 0)
@@ -207,18 +193,6 @@ function Show-GameWipToolUpdatePlan
             'Warning'
         }
 
-        Write-Host ('  {0,-20} {1,-13} ' -f $item.Tool.id, $required) -NoNewline
-
-        if ($installedDisplay -eq 'missing')
-        {
-            Write-GameWipSemanticText -Object ('{0,-13}' -f $installedDisplay) -Semantic Failure -NoNewline
-        }
-        else
-        {
-            Write-Host ('{0,-13}' -f $installedDisplay) -NoNewline
-        }
-        Write-Host ' ' -NoNewline
-        Write-GameWipSemanticText -Object ('{0,-20}' -f $latestDisplay) -Semantic $latestSemantic -NoNewline
         $providerDisplay = if ($rollingPackages)
         {
             'MSYS2/pacman'
@@ -227,7 +201,18 @@ function Show-GameWipToolUpdatePlan
         {
             [string]$item.Tool.provider.kind
         }
-        Write-Host (' {0}' -f $providerDisplay)
+        $installedSemantic = if ($installedDisplay -eq 'missing')
+        {
+            'Failure'
+        }
+        else
+        {
+            ''
+        }
+        Write-GameWipTableRow `
+            -Values @($item.Tool.id, $required, $installedDisplay, $latestDisplay, $providerDisplay) `
+            -Widths $widths `
+            -Semantics @('', '', $installedSemantic, $latestSemantic, '')
 
         if (-not [string]::IsNullOrWhiteSpace([string]$item.Query.Reason))
         {

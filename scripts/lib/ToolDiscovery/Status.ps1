@@ -99,8 +99,8 @@ function Show-GameWipToolStatus
     Write-GameWipSection 'Project tool status (offline)'
     Write-Host '  Versions are read from this machine; no network requests are made.'
     Write-Host ''
-    Write-Host ('  {0,-20} {1,-13} {2,-13} {3,-11} {4}' -f 'Tool', 'Requirement', 'Installed', 'State', 'Provider')
-    Write-Host ('  {0,-20} {1,-13} {2,-13} {3,-11} {4}' -f ('-' * 20), ('-' * 13), ('-' * 13), ('-' * 11), ('-' * 18))
+    $widths = @(20, 13, 13, 18, 18)
+    Write-GameWipTableHeader -Headers @('Tool', 'Requirement', 'Installed', 'State', 'Provider') -Widths $widths
     $results = [System.Collections.Generic.List[object]]::new()
 
     # Print each installed version and any missing dependencies.
@@ -129,15 +129,12 @@ function Show-GameWipToolStatus
             '-'
         }
 
-        if ($installed.Length -gt 13)
-        {
-            $installed = $installed.Substring(0, 10) + '...'
-        }
         $state = $status.State
         $stateSemantic = Get-GameWipToolCompatibilitySemantic -Compatibility $state
-        Write-Host ('  {0,-20} {1,-13} {2,-13} ' -f $toolInfo.id, $required, $installed) -NoNewline
-        Write-GameWipSemanticText -Object ('{0,-11}' -f $state) -Semantic $stateSemantic -NoNewline
-        Write-Host (' {0}' -f $toolInfo.provider.kind)
+        Write-GameWipTableRow `
+            -Values @($toolInfo.id, $required, $installed, $state, $toolInfo.provider.kind) `
+            -Widths $widths `
+            -Semantics @('', '', '', $stateSemantic, '')
         $results.Add($status) | Out-Null
 
         foreach ($dependency in @($status.DependencyFailures))

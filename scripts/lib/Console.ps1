@@ -116,6 +116,128 @@ function Write-GameWipStatusLine
     Write-Host $Suffix
 }
 
+# ------------------------------------------------------------
+# Fixed-width table output
+# ------------------------------------------------------------
+
+function Format-GameWipTableCell
+{
+    param(
+        [AllowNull()][object]$Value,
+        [Parameter(Mandatory = $true)][int]$Width,
+        [switch]$Pad
+    )
+
+    $text = if ($null -eq $Value)
+    {
+        ''
+    }
+    else
+    {
+        [string]$Value
+    }
+
+    if ($Width -gt 0 -and $text.Length -gt $Width)
+    {
+        $text = if ($Width -le 3)
+        {
+            $text.Substring(0, $Width)
+        }
+        else
+        {
+            $text.Substring(0, $Width - 3) + '...'
+        }
+    }
+
+    if ($Pad -and $Width -gt 0)
+    {
+        $text = $text.PadRight($Width)
+    }
+
+    return $text
+}
+
+function Write-GameWipTableHeader
+{
+    param(
+        [Parameter(Mandatory = $true)][string[]]$Headers,
+        [Parameter(Mandatory = $true)][int[]]$Widths,
+        [ValidateRange(0, 32)][int]$Indent = 2
+    )
+
+    if ($Headers.Count -eq 0 -or $Headers.Count -ne $Widths.Count)
+    {
+        throw [ArgumentException]::new('Table headers and widths must have the same nonzero length.')
+    }
+
+    $indentation = ' ' * $Indent
+    Write-Host $indentation -NoNewline
+
+    for ($index = 0; $index -lt $Headers.Count; ++$index)
+    {
+        $header = Format-GameWipTableCell -Value $Headers[$index] -Width $Widths[$index] -Pad
+        Write-Host $header -NoNewline
+
+        if ($index -lt ($Headers.Count - 1))
+        {
+            Write-Host ' ' -NoNewline
+        }
+    }
+
+    Write-Host ''
+    Write-Host $indentation -NoNewline
+
+    for ($index = 0; $index -lt $Widths.Count; ++$index)
+    {
+        Write-Host ('-' * $Widths[$index]) -NoNewline
+
+        if ($index -lt ($Widths.Count - 1))
+        {
+            Write-Host ' ' -NoNewline
+        }
+    }
+
+    Write-Host ''
+}
+
+function Write-GameWipTableRow
+{
+    param(
+        [Parameter(Mandatory = $true)][object[]]$Values,
+        [Parameter(Mandatory = $true)][int[]]$Widths,
+        [AllowEmptyCollection()][string[]]$Semantics = @(),
+        [ValidateRange(0, 32)][int]$Indent = 2
+    )
+
+    if ($Values.Count -ne $Widths.Count -or ($Semantics.Count -ne 0 -and $Semantics.Count -ne $Values.Count))
+    {
+        throw [ArgumentException]::new('Table values, widths, and optional semantics must have matching lengths.')
+    }
+
+    Write-Host (' ' * $Indent) -NoNewline
+
+    for ($index = 0; $index -lt $Values.Count; ++$index)
+    {
+        $cell = Format-GameWipTableCell -Value $Values[$index] -Width $Widths[$index] -Pad:($index -lt ($Values.Count - 1))
+
+        if ($Semantics.Count -ne 0 -and -not [string]::IsNullOrWhiteSpace($Semantics[$index]))
+        {
+            Write-GameWipSemanticText -Object $cell -Semantic $Semantics[$index] -NoNewline
+        }
+        else
+        {
+            Write-Host $cell -NoNewline
+        }
+
+        if ($index -lt ($Values.Count - 1))
+        {
+            Write-Host ' ' -NoNewline
+        }
+    }
+
+    Write-Host ''
+}
+
 function Write-GameWipSection
 {
     param([Parameter(Mandatory = $true)][string]$Title)
