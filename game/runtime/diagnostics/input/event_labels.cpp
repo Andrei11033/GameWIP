@@ -22,6 +22,12 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
             return "element_repeated";
         case Kind::ElementInvalidated:
             return "element_invalidated";
+        case Kind::ControlChanged:
+            return "control_changed";
+        case Kind::ControlValueChanged:
+            return "control_value_changed";
+        case Kind::ControlInvalidated:
+            return "control_invalidated";
         case Kind::DeviceConnected:
             return "device_connected";
         case Kind::DeviceDisconnected:
@@ -120,6 +126,23 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
         return "unknown";
     }
 
+    std::string_view valueValidity(Input::Types::ValueValidity validity) noexcept
+    {
+        using Validity = Input::Types::ValueValidity;
+        switch(validity)
+        {
+        case Validity::Unknown:
+            return "unknown";
+        case Validity::Valid:
+            return "valid";
+        case Validity::Stale:
+            return "stale";
+        case Validity::Unavailable:
+            return "unavailable";
+        }
+        return "unknown";
+    }
+
     /// ------------------------------------------------------------
     /// Backend and identity labels
     /// ------------------------------------------------------------
@@ -139,16 +162,18 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
             return "win32_hid";
         case Backend::XInput:
             return "xinput";
-        case Backend::LinuxEvdev:
-            return "linux_evdev";
-        case Backend::LinuxHidraw:
-            return "linux_hidraw";
+        case Backend::Evdev:
+            return "evdev";
+        case Backend::Hidraw:
+            return "hidraw";
         case Backend::Synthetic:
             return "synthetic";
         case Backend::OpenXr:
             return "openxr";
         case Backend::DirectInput:
             return "directinput";
+        case Backend::Win32PrecisionTouchpad:
+            return "win32_precision_touchpad";
         }
         return "unknown";
     }
@@ -291,6 +316,8 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
             return "native_api_processed";
         case Provenance::Synthetic:
             return "synthetic";
+        case Provenance::DecoderAuthored:
+            return "decoder_authored";
         }
         return "unknown";
     }

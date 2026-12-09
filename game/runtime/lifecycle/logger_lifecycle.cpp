@@ -182,7 +182,7 @@ namespace GameWIP::Game::Runtime
                 Logger::record()
                     .field("setting", "--inputBackends")
                     .field("value", options.invalidInputBackends)
-                    .field("valid_values", "rawInput,hid,xinput,gameInput,directInput,windowMessages,none")
+                    .field("valid_values", "rawInput,hid,xinput,gameInput,directInput,windowMessages,precisionTouchpad,none")
                     .field("fallback", "all_available"),
                 "Invalid runtime setting; using fallback");
         }

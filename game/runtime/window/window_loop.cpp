@@ -44,7 +44,8 @@ namespace GameWIP::Game::Runtime
             .field("input_events", summary.inputEvents)
             .field("device_changes", summary.deviceChanges)
             .field("window_events_dropped", queue.droppedEvents)
-            .field("input_events_dropped", summary.inputEventsDropped);
+            .field("input_events_dropped", summary.inputEventsDropped)
+            .field("input_observations_dropped", summary.inputObservationsDropped);
 
         const bool logTrace = Logger::shouldLog(Logger::Types::Level::Trace, LogArea::Window);
         if(logTrace)
@@ -87,23 +88,16 @@ namespace GameWIP::Game::Runtime
 
         while(true)
         {
-            GAMEWIP_PROFILE_ZONE("Runtime event cycle", Color::kFrame);
             Desktop::Types::Events::PumpResult events = Desktop::Types::Events::PumpResult::success({});
 
-            // Wait for the next combined Window and Input tick.
+            // Mark this frame before event processing and Input capture begin.
+            Profiling::frameMark();
+            GAMEWIP_PROFILE_ZONE("Runtime event cycle", Color::kFrame);
+
             if(!window.hasCloseRequest())
             {
-                GAMEWIP_PROFILE_ZONE("Wait for runtime tick", Color::kWait);
-                const auto waitStart = Clock::now();
-                std::this_thread::sleep_until(nextPumpAt);
-                const std::chrono::duration<double, std::milli> waited = Clock::now() - waitStart;
-                GAMEWIP_PROFILE_PLOT("Runtime wait (ms)", waited.count());
-
-                ++summary.pumps;
-                summary.totalWaitMilliseconds += waited.count();
-                summary.maximumWaitMilliseconds = std::max(summary.maximumWaitMilliseconds, waited.count());
-
                 events = Desktop::Events::poll();
+                ++summary.pumps;
                 if(events.hasValue())
                 {
                     summary.eventsDropped += events.value().eventsDropped;
@@ -168,8 +162,10 @@ namespace GameWIP::Game::Runtime
                 ++summary.inputCaptures;
                 summary.inputEvents += inputFrame.events().size();
                 summary.inputEventsDropped += inputFrame.droppedEvents();
+                summary.inputObservationsDropped += inputFrame.droppedObservations();
                 GAMEWIP_PROFILE_PLOT("Input events per capture", static_cast<std::int64_t>(inputFrame.events().size()));
                 GAMEWIP_PROFILE_PLOT("Input event drops per capture", static_cast<std::int64_t>(inputFrame.droppedEvents()));
+                GAMEWIP_PROFILE_PLOT("Input observation drops per capture", static_cast<std::int64_t>(inputFrame.droppedObservations()));
 
                 // Count device changes in this frame.
                 for(const Input::Types::Event &inputEvent : inputFrame.events())
@@ -199,7 +195,18 @@ namespace GameWIP::Game::Runtime
             {
                 break;
             }
-            Profiling::frameMark();
+
+            // Pace after this frame's work so the next Tracy frame starts at the next work interval.
+            {
+                GAMEWIP_PROFILE_ZONE("Wait for runtime tick", Color::kWait);
+                const auto waitStart = Clock::now();
+                std::this_thread::sleep_until(nextPumpAt);
+                const std::chrono::duration<double, std::milli> waited = Clock::now() - waitStart;
+                GAMEWIP_PROFILE_PLOT("Runtime wait (ms)", waited.count());
+
+                summary.totalWaitMilliseconds += waited.count();
+                summary.maximumWaitMilliseconds = std::max(summary.maximumWaitMilliseconds, waited.count());
+            }
 
             nextPumpAt += cadence;
             const auto cycleEnd = Clock::now();

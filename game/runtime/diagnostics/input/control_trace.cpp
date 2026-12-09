@@ -10,7 +10,6 @@
 #include "runtime/logging.h"
 
 #include <string>
-#include <string_view>
 #include <variant>
 
 namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
@@ -36,6 +35,12 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
         {
             const bool elementEventKind = event.kind == Types::EventKind::ElementChanged || event.kind == Types::EventKind::ElementRepeated ||
                                           event.kind == Types::EventKind::ElementInvalidated;
+            const Types::ControlEvent *selectedControlEvent =
+                event.kind == Types::EventKind::ControlChanged ? std::get_if<Types::ControlEvent>(&event.data) : nullptr;
+            const Types::ControlValueEvent *selectedValueEvent =
+                event.kind == Types::EventKind::ControlValueChanged || event.kind == Types::EventKind::ControlInvalidated
+                    ? std::get_if<Types::ControlValueEvent>(&event.data)
+                    : nullptr;
             const Types::ElementEvent *selectedElementEvent = elementEventKind ? std::get_if<Types::ElementEvent>(&event.data) : nullptr;
             if(elementEventKind && selectedElementEvent == nullptr)
             {
@@ -53,17 +58,21 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                 {
                     return;
                 }
-
-                if(event.kind == Types::EventKind::ElementChanged || event.kind == Types::EventKind::ElementRepeated)
+            }
+            else if(selectedControlEvent != nullptr)
+            {
+                const bool sensorControl = Helpers::isSensorControl(selectedControlEvent->identity);
+                if((sensorControl && !includeSensorEvents) || (!sensorControl && !includeControlEvents))
                 {
-                    const bool relative = selectedElement != nullptr && selectedElement->reporting == Types::ReportingMode::Relative;
-                    const bool pointerPosition = Helpers::isPointerPosition(selectedElement);
-                    const bool *current = std::get_if<bool>(&selectedElementEvent->value);
-                    const bool firstPress = current != nullptr && *current && Helpers::isEventDrivenDiscreteControl(selectedElement);
-                    if(!selectedElementEvent->previousKnown && !relative && !pointerPosition && !firstPress)
-                    {
-                        return;
-                    }
+                    return;
+                }
+            }
+            else if(selectedValueEvent != nullptr)
+            {
+                const bool sensorControl = Helpers::isSensorControl(selectedValueEvent->identity);
+                if((sensorControl && !includeSensorEvents) || (!sensorControl && !includeControlEvents))
+                {
+                    return;
                 }
             }
             else if(!includeControlEvents)
@@ -75,6 +84,97 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
             Logger::Record record = Helpers::eventRecord(event, captureSequence);
             switch(event.kind)
             {
+            case Types::EventKind::ControlChanged:
+            {
+                const Types::ControlEvent *controlEvent = selectedControlEvent;
+                if(controlEvent == nullptr)
+                {
+                    break;
+                }
+
+                const Types::DeviceInfo *device = Helpers::findDevice(input, controlEvent->device);
+                const std::string name = Format::controlName(controlEvent->identity);
+                Helpers::addDeviceFields(record, device, controlEvent->device);
+                Helpers::addIdentityFields(record, controlEvent->identity);
+                record.field("previous_active", controlEvent->previousActive).field("active", controlEvent->active);
+
+                Logger::trace(
+                    LogArea::Input,
+                    record,
+                    "{} \"{}\": {} -> {} [device #{}]",
+                    Logger::code(Helpers::controlCategory(controlEvent->identity)),
+                    Logger::quoted(name),
+                    controlEvent->previousActive,
+                    controlEvent->active,
+                    Logger::number(controlEvent->device.slot));
+                break;
+            }
+            case Types::EventKind::ControlValueChanged:
+            case Types::EventKind::ControlInvalidated:
+            {
+                const Types::ControlValueEvent *valueEvent = selectedValueEvent;
+                if(valueEvent == nullptr)
+                {
+                    break;
+                }
+
+                const Types::DeviceInfo *device = Helpers::findDevice(input, valueEvent->device);
+                const std::string name = Format::controlName(valueEvent->identity);
+                const std::string value = Format::value(valueEvent->value);
+                Helpers::addDeviceFields(record, device, valueEvent->device);
+                Helpers::addIdentityFields(record, valueEvent->identity);
+                record.field("control", name)
+                    .field("value_kind", Format::valueKind(valueEvent->kind))
+                    .field("reporting_mode", Format::reportingMode(valueEvent->reporting))
+                    .field("value", value)
+                    .field("value_validity", Format::valueValidity(valueEvent->validity));
+                if(valueEvent->previousKnown)
+                {
+                    record.field("previous_value", Format::value(valueEvent->previousValue));
+                }
+
+                if(event.kind == Types::EventKind::ControlInvalidated)
+                {
+                    Logger::trace(
+                        LogArea::Input,
+                        record,
+                        "Input value unavailable: {} [device #{}]",
+                        Logger::quoted(name),
+                        Logger::number(valueEvent->device.slot));
+                }
+                else if(valueEvent->reporting == Types::ReportingMode::Relative)
+                {
+                    Logger::trace(
+                        LogArea::Input,
+                        record,
+                        "Input value: {} (delta={}) [device #{}]",
+                        Logger::quoted(name),
+                        Logger::number(value),
+                        Logger::number(valueEvent->device.slot));
+                }
+                else if(valueEvent->previousKnown)
+                {
+                    Logger::trace(
+                        LogArea::Input,
+                        record,
+                        "Input value: {} ({} -> {}) [device #{}]",
+                        Logger::quoted(name),
+                        Logger::number(Format::value(valueEvent->previousValue)),
+                        Logger::number(value),
+                        Logger::number(valueEvent->device.slot));
+                }
+                else
+                {
+                    Logger::trace(
+                        LogArea::Input,
+                        record,
+                        "Input value: {} (current={}) [device #{}]",
+                        Logger::quoted(name),
+                        Logger::number(value),
+                        Logger::number(valueEvent->device.slot));
+                }
+                break;
+            }
             case Types::EventKind::ElementChanged:
             case Types::EventKind::ElementRepeated:
             case Types::EventKind::ElementInvalidated:
@@ -88,17 +188,11 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                 const Types::ElementInfo *element = selectedElement;
                 // Add device, element, and source identity before formatting the value.
                 const std::string name = Helpers::controlName(element, elementEvent->id);
-                const std::string_view label = device == nullptr ? std::string_view{} : Format::deviceLabel(*device);
-                const std::string_view deviceName = label.empty() ? std::string_view{"<unknown device>"} : label;
-                const std::string_view deviceKind = device == nullptr ? std::string_view{"input device"} : Format::deviceKind(*device);
                 Helpers::addDeviceFields(record, device, elementEvent->id.device);
                 record.field("element_slot", elementEvent->id.slot)
                     .field("element_generation", elementEvent->id.generation)
                     .field("control", name)
-                    .field(
-                        "value_kind",
-                        element == nullptr ? Format::valueKind(static_cast<Types::ValueKind>(elementEvent->value.index()))
-                                           : Format::valueKind(element->kind));
+                    .field("value_kind", Format::valueKind(static_cast<Types::ValueKind>(elementEvent->value.index())));
                 if(element != nullptr)
                 {
                     record.field("reporting_mode", Format::reportingMode(element->reporting))
@@ -134,12 +228,10 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                     Logger::trace(
                         LogArea::Input,
                         record,
-                        "Control unavailable: {} \"{}\" on {} #{} \"{}\"",
+                        "Control unavailable: {} \"{}\" [device #{}]",
                         Logger::code(Helpers::controlCategory(element)),
                         Logger::quoted(name),
-                        Logger::code(deviceKind),
-                        Logger::number(elementEvent->id.device.slot),
-                        Logger::quoted(deviceName));
+                        Logger::number(elementEvent->id.device.slot));
                     break;
                 }
 
@@ -151,27 +243,23 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                         Logger::trace(
                             LogArea::Input,
                             record,
-                            "Input {} \"{}\": {} -> {} on {} #{} \"{}\"",
+                            "Input {} \"{}\": {} -> {} [device #{}]",
                             Logger::code(Helpers::controlCategory(element)),
                             Logger::quoted(name),
                             *previous,
                             *current,
-                            Logger::code(deviceKind),
-                            Logger::number(elementEvent->id.device.slot),
-                            Logger::quoted(deviceName));
+                            Logger::number(elementEvent->id.device.slot));
                     }
                     else
                     {
                         Logger::trace(
                             LogArea::Input,
                             record,
-                            "Input {} \"{}\": current={} on {} #{} \"{}\"",
+                            "Input {} \"{}\": current={} [device #{}]",
                             Logger::code(Helpers::controlCategory(element)),
                             Logger::quoted(name),
                             *current,
-                            Logger::code(deviceKind),
-                            Logger::number(elementEvent->id.device.slot),
-                            Logger::quoted(deviceName));
+                            Logger::number(elementEvent->id.device.slot));
                     }
                 }
                 else if(relative)
@@ -179,13 +267,11 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                     Logger::trace(
                         LogArea::Input,
                         record,
-                        "Input {} \"{}\": delta={} on {} #{} \"{}\"",
-                        Logger::code(Helpers::controlCategory(element)),
+                        "Input {} \"{}\": delta={} [device #{}]",
+                        Logger::code("value"),
                         Logger::quoted(name),
                         Logger::number(currentValue),
-                        Logger::code(deviceKind),
-                        Logger::number(elementEvent->id.device.slot),
-                        Logger::quoted(deviceName));
+                        Logger::number(elementEvent->id.device.slot));
                 }
                 else if(elementEvent->previousKnown)
                 {
@@ -193,27 +279,23 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                     Logger::trace(
                         LogArea::Input,
                         record,
-                        "Input {} \"{}\": {} -> {} on {} #{} \"{}\"",
+                        "Input {} \"{}\": {} -> {} [device #{}]",
                         Logger::code(Helpers::controlCategory(element)),
                         Logger::quoted(name),
                         Logger::number(previousValue),
                         Logger::number(currentValue),
-                        Logger::code(deviceKind),
-                        Logger::number(elementEvent->id.device.slot),
-                        Logger::quoted(deviceName));
+                        Logger::number(elementEvent->id.device.slot));
                 }
                 else
                 {
                     Logger::trace(
                         LogArea::Input,
                         record,
-                        "Input {} \"{}\": current={} on {} #{} \"{}\"",
+                        "Input {} \"{}\": current={} [device #{}]",
                         Logger::code(Helpers::controlCategory(element)),
                         Logger::quoted(name),
                         Logger::number(currentValue),
-                        Logger::code(deviceKind),
-                        Logger::number(elementEvent->id.device.slot),
-                        Logger::quoted(deviceName));
+                        Logger::number(elementEvent->id.device.slot));
                 }
                 break;
             }

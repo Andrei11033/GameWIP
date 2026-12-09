@@ -95,9 +95,11 @@ namespace GameWIP::Game::RuntimeDiagnostics
                     Logger::record()
                         .field("active_device_count", health.activeDeviceCount)
                         .field("dropped_events", health.totalDroppedEvents)
+                        .field("dropped_observations", health.totalDroppedObservations)
                         .field("invalid_reports", health.totalInvalidReports)
                         .field("invalid_report_details_omitted", health.totalInvalidReportDetailsOmitted)
                         .field("backend_failures", health.totalBackendFailures)
+                        .field("backend_failure_details_omitted", health.totalBackendFailureDetailsOmitted)
                         .field("decoder_failures", health.totalDecoderFailures),
                     "Input session health");
             }
@@ -109,6 +111,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
                         .field("invalid_reports", health.totalInvalidReports)
                         .field("invalid_report_details_omitted", health.totalInvalidReportDetailsOmitted)
                         .field("backend_failures", health.totalBackendFailures)
+                        .field("backend_failure_details_omitted", health.totalBackendFailureDetailsOmitted)
                         .field("decoder_failures", health.totalDecoderFailures),
                     "Input session reported failures");
             }
@@ -166,6 +169,38 @@ namespace GameWIP::Game::RuntimeDiagnostics
                     LogArea::Input,
                     "Failed to query input decoder failures",
                     decoderFailureResult.status());
+            }
+
+            // Report one warning per distinct backend failure reason.
+            const auto backendFailureResult = input.backendFailures();
+            if(backendFailureResult.ok())
+            {
+                for(const GameWIP::Input::Types::BackendFailureInfo &failure : backendFailureResult.value())
+                {
+                    Logger::Record record = Logger::record();
+                    record.field("status", GameWIP::Status::Types::codeName(failure.status.code()))
+                        .field("reason", failure.context)
+                        .field("occurrences", failure.occurrences);
+                    if(failure.backend.has_value())
+                    {
+                        record.field("backend", GameWIP::Game::RuntimeDiagnostics::InputEventFormat::backend(*failure.backend));
+                    }
+                    if(failure.device.has_value())
+                    {
+                        record.field("device_system_instance", failure.device->instance)
+                            .field("device_slot", failure.device->slot)
+                            .field("device_generation", failure.device->generation);
+                    }
+                    addStatusDetails(record, failure.status);
+                    Logger::warn(LogArea::Input, record, "Input backend failed");
+                }
+            }
+            else
+            {
+                GameWIP::Game::RuntimeDiagnostics::reportWarning(
+                    LogArea::Input,
+                    "Failed to query input backend failures",
+                    backendFailureResult.status());
             }
         }
         else

@@ -70,6 +70,9 @@ namespace
             case Types::EventKind::ElementChanged:
             case Types::EventKind::ElementRepeated:
             case Types::EventKind::ElementInvalidated:
+            case Types::EventKind::ControlChanged:
+            case Types::EventKind::ControlValueChanged:
+            case Types::EventKind::ControlInvalidated:
             case Types::EventKind::TextCommitted:
             case Types::EventKind::CompositionStarted:
             case Types::EventKind::CompositionUpdated:
@@ -81,11 +84,13 @@ namespace
 
         // Prepare shared labels and identity fields for the event report.
         const std::string_view label = Format::deviceLabel(*device);
-        const std::string_view name = label.empty() ? std::string_view{"<unnamed>"} : label;
+        const std::string_view name = label.empty() ? std::string_view{"Unknown"} : label;
         const std::string_view manufacturer = device->manufacturer;
-        const std::string_view kind = Format::deviceKind(*device);
+        const std::string categorySummary = Format::deviceCategorySummary(*device);
+        const std::string_view kind = categorySummary.empty() ? Format::deviceKind(*device) : std::string_view{categorySummary};
+        const bool hasName = categorySummary.empty() || !Format::isGenericDeviceLabel(name);
         const std::size_t standardControls = Format::standardControlCount(*device);
-        const bool hasManufacturer = !manufacturer.empty() && manufacturer != name;
+        const bool hasManufacturer = !manufacturer.empty() && (!hasName || manufacturer != name);
         record.field("device_system_instance", device->id.instance)
             .field("device_slot", device->id.slot)
             .field("device_generation", device->id.generation);
@@ -93,7 +98,7 @@ namespace
         switch(event.kind)
         {
         case Types::EventKind::DeviceConnected:
-            if(hasManufacturer)
+            if(hasName && hasManufacturer)
             {
                 Logger::info(
                     LogArea::Input,
@@ -106,7 +111,7 @@ namespace
                     Logger::number(device->elements.size()),
                     Logger::number(standardControls));
             }
-            else
+            else if(hasName)
             {
                 Logger::info(
                     LogArea::Input,
@@ -118,9 +123,32 @@ namespace
                     Logger::number(device->elements.size()),
                     Logger::number(standardControls));
             }
+            else if(hasManufacturer)
+            {
+                Logger::info(
+                    LogArea::Input,
+                    record,
+                    "{} #{} connected by {} ({} controls, {} standard)",
+                    Logger::code(kind),
+                    Logger::number(device->id.slot),
+                    Logger::quoted(manufacturer),
+                    Logger::number(device->elements.size()),
+                    Logger::number(standardControls));
+            }
+            else
+            {
+                Logger::info(
+                    LogArea::Input,
+                    record,
+                    "{} #{} connected ({} controls, {} standard)",
+                    Logger::code(kind),
+                    Logger::number(device->id.slot),
+                    Logger::number(device->elements.size()),
+                    Logger::number(standardControls));
+            }
             break;
         case Types::EventKind::DeviceDisconnected:
-            if(hasManufacturer)
+            if(hasName && hasManufacturer)
             {
                 Logger::info(
                     LogArea::Input,
@@ -131,7 +159,7 @@ namespace
                     Logger::quoted(name),
                     Logger::quoted(manufacturer));
             }
-            else
+            else if(hasName)
             {
                 Logger::info(
                     LogArea::Input,
@@ -141,9 +169,23 @@ namespace
                     Logger::number(device->id.slot),
                     Logger::quoted(name));
             }
+            else if(hasManufacturer)
+            {
+                Logger::info(
+                    LogArea::Input,
+                    record,
+                    "{} #{} disconnected by {}",
+                    Logger::code(kind),
+                    Logger::number(device->id.slot),
+                    Logger::quoted(manufacturer));
+            }
+            else
+            {
+                Logger::info(LogArea::Input, record, "{} #{} disconnected", Logger::code(kind), Logger::number(device->id.slot));
+            }
             break;
         case Types::EventKind::DeviceChanged:
-            if(hasManufacturer)
+            if(hasName && hasManufacturer)
             {
                 Logger::debug(
                     LogArea::Input,
@@ -156,7 +198,7 @@ namespace
                     Logger::number(device->elements.size()),
                     Logger::number(standardControls));
             }
-            else
+            else if(hasName)
             {
                 Logger::debug(
                     LogArea::Input,
@@ -168,10 +210,36 @@ namespace
                     Logger::number(device->elements.size()),
                     Logger::number(standardControls));
             }
+            else if(hasManufacturer)
+            {
+                Logger::debug(
+                    LogArea::Input,
+                    record,
+                    "{} #{} updated by {} ({} controls, {} standard)",
+                    Logger::code(kind),
+                    Logger::number(device->id.slot),
+                    Logger::quoted(manufacturer),
+                    Logger::number(device->elements.size()),
+                    Logger::number(standardControls));
+            }
+            else
+            {
+                Logger::debug(
+                    LogArea::Input,
+                    record,
+                    "{} #{} updated ({} controls, {} standard)",
+                    Logger::code(kind),
+                    Logger::number(device->id.slot),
+                    Logger::number(device->elements.size()),
+                    Logger::number(standardControls));
+            }
             break;
         case Types::EventKind::ElementChanged:
         case Types::EventKind::ElementRepeated:
         case Types::EventKind::ElementInvalidated:
+        case Types::EventKind::ControlChanged:
+        case Types::EventKind::ControlValueChanged:
+        case Types::EventKind::ControlInvalidated:
         case Types::EventKind::TextCommitted:
         case Types::EventKind::CompositionStarted:
         case Types::EventKind::CompositionUpdated:
@@ -209,7 +277,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
     {
         // Avoid descriptor and raw-report queries for an empty frame.
         const std::span<const Input::Types::Event> events = frame.events();
-        if(events.empty() && frame.rawReports().empty() && frame.droppedEvents() == 0 && !frame.discontinuity())
+        if(events.empty() && frame.rawReports().empty() && frame.droppedEvents() == 0 && frame.droppedObservations() == 0 && !frame.discontinuity())
         {
             return;
         }
@@ -255,6 +323,18 @@ namespace GameWIP::Game::RuntimeDiagnostics
                     InputControlEvents::logChange(input, event, includeControlEvents, includeSensorEvents);
                 }
                 break;
+            case Input::Types::EventKind::ControlChanged:
+            case Input::Types::EventKind::ControlValueChanged:
+            case Input::Types::EventKind::ControlInvalidated:
+                if(logControlTrace)
+                {
+                    InputControlEvents::logTrace(input, event, frame.sequence(), includeControlEvents, includeSensorEvents);
+                }
+                else if((includeControlEvents || includeSensorEvents) && logDebug)
+                {
+                    InputControlEvents::logChange(input, event, includeControlEvents, includeSensorEvents);
+                }
+                break;
             case Input::Types::EventKind::ElementInvalidated:
             case Input::Types::EventKind::ElementRepeated:
                 if(logControlTrace)
@@ -275,7 +355,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
         }
 
         // Report interval loss once after processing the captured events.
-        if(frame.droppedEvents() != 0)
+        if(frame.droppedEvents() != 0 || frame.droppedObservations() != 0 || frame.discontinuity())
         {
             Logger::warn(
                 LogArea::Input,
@@ -283,8 +363,9 @@ namespace GameWIP::Game::RuntimeDiagnostics
                     .field("capture_sequence", frame.sequence())
                     .field("event_count", events.size())
                     .field("dropped_events", frame.droppedEvents())
+                    .field("dropped_observations", frame.droppedObservations())
                     .field("discontinuity", frame.discontinuity()),
-                "Input event interval was incomplete");
+                "Input capture interval was incomplete");
         }
 
         // Include bounded native report previews at Trace.

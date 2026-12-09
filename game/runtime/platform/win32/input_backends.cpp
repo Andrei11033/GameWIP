@@ -26,7 +26,7 @@ namespace GameWIP::Game::Runtime::Platform::Win32
     namespace Logger = GameWIP::Logger;
     using LogArea = GameWIP::Game::Logging::Area;
 
-    void logInputBackends(const Input::Platform::Win32::Attachment &attachment)
+    void logInputBackends(const Input::System &system)
     {
         if(!Logger::shouldLog(Logger::Types::Level::Trace, LogArea::Input))
         {
@@ -44,6 +44,8 @@ namespace GameWIP::Game::Runtime::Platform::Win32
                 return "disabled";
             case Status::Unavailable:
                 return "unavailable";
+            case Status::NotAttached:
+                return "not_attached";
             case Status::Unsupported:
                 return "unsupported";
             case Status::Failed:
@@ -52,7 +54,7 @@ namespace GameWIP::Game::Runtime::Platform::Win32
             return "unknown";
         };
 
-        const auto backendsResult = attachment.backends();
+        const auto backendsResult = system.backends();
         if(!backendsResult.ok())
         {
             Diagnostics::reportWarning(LogArea::Input, "Failed to query Win32 input backends", backendsResult.status());

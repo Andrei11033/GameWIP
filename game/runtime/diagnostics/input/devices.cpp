@@ -75,20 +75,51 @@ namespace GameWIP::Game::RuntimeDiagnostics
             {
                 const std::string backends = Format::backendSummary(device.sources);
                 const std::string_view label = Format::deviceLabel(device);
-                const std::string_view name = label.empty() ? std::string_view{"<unnamed>"} : label;
+                const std::string_view name = label.empty() ? std::string_view{"Unknown"} : label;
+                const std::string categorySummary = Format::deviceCategorySummary(device);
+                const std::string_view kind = categorySummary.empty() ? Format::deviceKind(device) : std::string_view{categorySummary};
+                const bool hasName = categorySummary.empty() || !Format::isGenericDeviceLabel(name);
+                const bool hasManufacturer = !device.manufacturer.empty() && (!hasName || device.manufacturer != name);
                 Logger::Record record = Logger::record();
                 record.field("device_system_instance", device.id.instance)
                     .field("device_slot", device.id.slot)
                     .field("device_generation", device.id.generation);
-                if(device.manufacturer.empty() || device.manufacturer == name)
+                if(hasName && hasManufacturer)
+                {
+                    Logger::debug(
+                        LogArea::Input,
+                        record,
+                        "{} #{}: {} by {} ({} controls, {} standard; {})",
+                        Logger::code(kind),
+                        Logger::number(device.id.slot),
+                        Logger::quoted(name),
+                        Logger::quoted(device.manufacturer),
+                        Logger::number(device.elements.size()),
+                        Logger::number(Format::standardControlCount(device)),
+                        Logger::code(backends));
+                }
+                else if(hasName)
                 {
                     Logger::debug(
                         LogArea::Input,
                         record,
                         "{} #{}: {} ({} controls, {} standard; {})",
-                        Logger::code(Format::deviceKind(device)),
+                        Logger::code(kind),
                         Logger::number(device.id.slot),
                         Logger::quoted(name),
+                        Logger::number(device.elements.size()),
+                        Logger::number(Format::standardControlCount(device)),
+                        Logger::code(backends));
+                }
+                else if(hasManufacturer)
+                {
+                    Logger::debug(
+                        LogArea::Input,
+                        record,
+                        "{} #{} by {} ({} controls, {} standard; {})",
+                        Logger::code(kind),
+                        Logger::number(device.id.slot),
+                        Logger::quoted(device.manufacturer),
                         Logger::number(device.elements.size()),
                         Logger::number(Format::standardControlCount(device)),
                         Logger::code(backends));
@@ -98,11 +129,9 @@ namespace GameWIP::Game::RuntimeDiagnostics
                     Logger::debug(
                         LogArea::Input,
                         record,
-                        "{} #{}: {} by {} ({} controls, {} standard; {})",
-                        Logger::code(Format::deviceKind(device)),
+                        "{} #{} ({} controls, {} standard; {})",
+                        Logger::code(kind),
                         Logger::number(device.id.slot),
-                        Logger::quoted(name),
-                        Logger::quoted(device.manufacturer),
                         Logger::number(device.elements.size()),
                         Logger::number(Format::standardControlCount(device)),
                         Logger::code(backends));

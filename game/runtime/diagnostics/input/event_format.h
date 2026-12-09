@@ -19,6 +19,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
 
     [[nodiscard]] std::string controlName(Input::Types::StandardId id);
     [[nodiscard]] std::string controlName(const Input::Types::HidControlId &id);
+    [[nodiscard]] std::string controlName(const Input::Types::ControlIdentity &identity);
     [[nodiscard]] std::string value(const Input::Types::Value &value);
 
     /// ------------------------------------------------------------
@@ -26,6 +27,8 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
     /// ------------------------------------------------------------
 
     [[nodiscard]] std::string_view deviceLabel(const Input::Types::DeviceInfo &device) noexcept;
+    [[nodiscard]] std::string deviceCategorySummary(const Input::Types::DeviceInfo &device);
+    [[nodiscard]] bool isGenericDeviceLabel(std::string_view label) noexcept;
     [[nodiscard]] std::size_t standardControlCount(const Input::Types::DeviceInfo &device);
     [[nodiscard]] std::string backendSummary(std::span<const Input::Types::SourceInfo> sources);
 
@@ -41,6 +44,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
     /// ------------------------------------------------------------
 
     [[nodiscard]] std::string_view valueKind(Input::Types::ValueKind kind) noexcept;
+    [[nodiscard]] std::string_view valueValidity(Input::Types::ValueValidity validity) noexcept;
     [[nodiscard]] std::string_view reportingMode(Input::Types::ReportingMode mode) noexcept;
     [[nodiscard]] std::string_view backend(Input::Types::BackendKind kind) noexcept;
     [[nodiscard]] std::string_view deviceOrigin(Input::Types::DeviceOrigin origin) noexcept;

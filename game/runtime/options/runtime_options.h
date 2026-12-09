@@ -49,7 +49,7 @@ namespace GameWIP::Game::Runtime
 
         // Input backend selection
         bool inputBackendsConfigured = false;                   ///< Whether --inputBackends was supplied.
-        std::array<InputTypes::BackendKind, 6> inputBackends{}; ///< Optional selected Win32 backends.
+        std::array<InputTypes::BackendKind, 7> inputBackends{}; ///< Optional selected Win32 backends.
         std::size_t inputBackendCount = 0;                      ///< Number of selected backends.
 
         // Runtime target and cadence

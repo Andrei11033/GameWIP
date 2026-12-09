@@ -273,4 +273,20 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
         return std::format("HID {:04X}:{:04X}", id.usagePage, id.usage);
     }
 
+    std::string controlName(const Input::Types::ControlIdentity &identity)
+    {
+        if(identity.standard.has_value())
+        {
+            if(std::string name = controlName(*identity.standard); !name.empty())
+            {
+                return name;
+            }
+        }
+        if(identity.hid.has_value())
+        {
+            return controlName(*identity.hid);
+        }
+        return {};
+    }
+
 } // namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat

@@ -5,7 +5,7 @@
 
 #include "desktop/window.h"
 #include "input/frame.h"
-#include "input/native/desktop_win32.h"
+#include "input/desktop/attachment.h"
 #include "input/system.h"
 #include "runtime/diagnostics/runtime_diagnostics.h"
 #include "runtime/options/runtime_options.h"
@@ -26,8 +26,8 @@ namespace GameWIP::Game::Runtime
         Input::System system;
         Input::Types::Frame frame;
 
-        // Win32 attachment
-        Input::Platform::Win32::Attachment attachment;
+        // Desktop attachment
+        Input::Attachment attachment;
 
         // Backend selection
         void applyBackendSelection(const Options &options, Input::Types::Configuration &configuration) const;

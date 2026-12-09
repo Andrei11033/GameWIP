@@ -17,7 +17,7 @@ namespace GameWIP::Game::Runtime
         /// @brief Detaches the runtime's Win32 source before the generic session closes.
         [[nodiscard]] GameWIP::Status::Types::Result<void> detachInput(void *context) noexcept
         {
-            auto *attachment = static_cast<Input::Platform::Win32::Attachment *>(context);
+            auto *attachment = static_cast<Input::Attachment *>(context);
             if(attachment == nullptr || !attachment->isAttached())
             {
                 return GameWIP::Status::Types::Result<void>::success();
@@ -45,12 +45,12 @@ namespace GameWIP::Game::Runtime
 
     GameWIP::Status::Types::Result<void> RuntimeInput::attachToWindow(Desktop::Window &window) noexcept
     {
-        return Input::Platform::Win32::attachToWindow(system, attachment, window);
+        return attachment.attach(system, window);
     }
 
     void RuntimeInput::logBackends()
     {
-        Platform::Win32::logInputBackends(attachment);
+        Platform::Win32::logInputBackends(system);
     }
 
     bool RuntimeInput::finish()

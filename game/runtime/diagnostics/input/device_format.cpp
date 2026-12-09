@@ -4,8 +4,10 @@
 #include "event_format.h"
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
@@ -19,6 +21,41 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
     std::string_view deviceLabel(const Input::Types::DeviceInfo &device) noexcept
     {
         return device.displayName.empty() ? std::string_view{device.name} : std::string_view{device.displayName};
+    }
+
+    std::string deviceCategorySummary(const Input::Types::DeviceInfo &device)
+    {
+        using Category = Input::Types::DeviceCategory;
+        constexpr std::array<std::pair<Category, std::string_view>, 7> categoryNames{
+            {{Category::Keyboard, "keyboard"},
+             {Category::Mouse, "mouse"},
+             {Category::Pointer, "pointer"},
+             {Category::GameController, "game controller"},
+             {Category::TouchSurface, "touch surface"},
+             {Category::Sensor, "sensor"},
+             {Category::Pen, "pen"}}};
+
+        std::string summary;
+        for(const auto &[category, name] : categoryNames)
+        {
+            if(!Input::Types::hasCategory(device.categories, category))
+            {
+                continue;
+            }
+
+            if(!summary.empty())
+            {
+                summary.append(", ");
+            }
+            summary.append(name);
+        }
+        return summary;
+    }
+
+    bool isGenericDeviceLabel(std::string_view label) noexcept
+    {
+        return label.empty() || label == "Keyboard" || label == "Mouse" || label == "Pointer" || label == "Gamepad" || label == "Game Controller" ||
+               label == "Touch Surface" || label == "Sensor" || label == "Pen" || label == "Window Pointer";
     }
 
     std::string backendSummary(std::span<const Input::Types::SourceInfo> sources)
@@ -59,6 +96,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
     {
         using Category = Input::Types::DeviceCategory;
         const unsigned int knownCategories = static_cast<unsigned int>(Input::Types::hasCategory(device.categories, Category::Keyboard)) +
+                                             static_cast<unsigned int>(Input::Types::hasCategory(device.categories, Category::Mouse)) +
                                              static_cast<unsigned int>(Input::Types::hasCategory(device.categories, Category::Pointer)) +
                                              static_cast<unsigned int>(Input::Types::hasCategory(device.categories, Category::GameController)) +
                                              static_cast<unsigned int>(Input::Types::hasCategory(device.categories, Category::TouchSurface)) +
@@ -71,6 +109,10 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
         if(Input::Types::hasCategory(device.categories, Category::Keyboard))
         {
             return "keyboard";
+        }
+        if(Input::Types::hasCategory(device.categories, Category::Mouse))
+        {
+            return "mouse";
         }
         if(Input::Types::hasCategory(device.categories, Category::Pointer))
         {
@@ -92,87 +134,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
         {
             return "pen";
         }
-
-        bool keyboard = false;
-        bool mouse = false;
-        bool gamepad = false;
-        bool pointer = false;
-        bool sensor = false;
-        bool hasHidControls = false;
-        bool hasHidSource = false;
-
-        for(const Input::Types::ElementInfo &element : device.elements)
-        {
-            if(element.identity.standard.has_value())
-            {
-                switch(element.identity.standard->domain)
-                {
-                case Input::Types::StandardDomain::Keyboard:
-                    keyboard = true;
-                    break;
-                case Input::Types::StandardDomain::Mouse:
-                    mouse = true;
-                    break;
-                case Input::Types::StandardDomain::Gamepad:
-                    gamepad = true;
-                    break;
-                case Input::Types::StandardDomain::Pointer:
-                    pointer = true;
-                    break;
-                case Input::Types::StandardDomain::Sensor:
-                    sensor = true;
-                    break;
-                case Input::Types::StandardDomain::None:
-                    break;
-                }
-            }
-
-            if(element.identity.hid.has_value())
-            {
-                hasHidControls = true;
-                keyboard = keyboard || element.identity.hid->usagePage == 0x07;
-            }
-        }
-
-        for(const Input::Types::SourceInfo &source : device.sources)
-        {
-            using Backend = Input::Types::BackendKind;
-            hasHidSource = hasHidSource || source.backend == Backend::Win32Hid || source.backend == Backend::LinuxHidraw;
-            gamepad = gamepad || source.backend == Backend::XInput;
-        }
-
-        const unsigned int recognizedKinds = static_cast<unsigned int>(keyboard) + static_cast<unsigned int>(mouse) +
-                                             static_cast<unsigned int>(gamepad) + static_cast<unsigned int>(pointer) +
-                                             static_cast<unsigned int>(sensor);
-        if(recognizedKinds > 1)
-        {
-            return "composite device";
-        }
-
-        if(keyboard)
-        {
-            return "keyboard";
-        }
-
-        if(mouse)
-        {
-            return "mouse";
-        }
-
-        if(gamepad)
-        {
-            return "gamepad";
-        }
-
-        if(pointer)
-        {
-            return "pointer";
-        }
-        if(sensor)
-        {
-            return "sensor";
-        }
-        return hasHidControls || hasHidSource ? "HID device" : "generic device";
+        return "device";
     }
 
 } // namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat

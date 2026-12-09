@@ -6,10 +6,15 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${command:gamewip-workflows.developmentExecutable}",
-      "args": [],
+      "args": ["--inputDebug"],
       "stopAtEntry": false,
       "cwd": "${command:gamewip-workflows.developmentDirectory}",
-      "environment": [{ "name": "PATH", "value": "${command:gamewip-workflows.targetRuntimePath}" }],
+      "environment": [
+        {
+          "name": "PATH",
+          "value": "${command:gamewip-workflows.targetRuntimePath}"
+        }
+      ],
       "externalConsole": false,
       "MIMode": "gdb",
       "miDebuggerPath": "${command:gamewip-workflows.debuggerPath}",
@@ -18,6 +23,11 @@
           "description": "Enable GDB pretty-printing",
           "text": "-enable-pretty-printing",
           "ignoreFailures": true
+        },
+        {
+          "description": "Stop when C++ exceptions are thrown",
+          "text": "catch throw",
+          "ignoreFailures": false
         }
       ],
       "preLaunchTask": "GameWIP: Build Development"

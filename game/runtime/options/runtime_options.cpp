@@ -105,6 +105,10 @@ namespace
         {
             backend = Backend::Win32WindowMessage;
         }
+        else if(value == "precisionTouchpad")
+        {
+            backend = Backend::Win32PrecisionTouchpad;
+        }
         else
         {
             return false;
@@ -122,7 +126,7 @@ namespace
         }
 
         // Parse the full list before changing the selected backends.
-        std::array<GameWIP::Input::Types::BackendKind, 6> backends{};
+        std::array<GameWIP::Input::Types::BackendKind, 7> backends{};
         std::size_t count = 0;
         std::size_t offset = 0;
         while(offset < value.size())

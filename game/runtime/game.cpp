@@ -15,6 +15,7 @@
 
 #include "logger/logging.h"
 #include "logger/message_format.h"
+#include "logger/reports.h"
 #include "desktop/window.h"
 
 #include <gamewip/version.h>
@@ -22,6 +23,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
+#include <exception>
 #include <format>
 #include <optional>
 #include <string>
@@ -127,8 +129,15 @@ namespace
             case Backend::Win32WindowMessage:
                 name = "windowMessages";
                 break;
-            case Backend::LinuxEvdev:
-            case Backend::LinuxHidraw:
+            case Backend::Win32PrecisionTouchpad:
+                name = "precisionTouchpad";
+                break;
+            case Backend::Evdev:
+                name = "evdev";
+                break;
+            case Backend::Hidraw:
+                name = "hidraw";
+                break;
             case Backend::Synthetic:
             case Backend::OpenXr:
                 name = "unsupported";
@@ -407,6 +416,20 @@ namespace GameWIP::Game
         Logger::info(LogArea::Runtime, "GameWIP version {}", GameWIP::Version::display);
         logRuntimeOptions(options);
 
-        return Runtime::finishRuntime(runSession(options));
+        int exitCode = EXIT_FAILURE;
+        try
+        {
+            exitCode = runSession(options);
+        }
+        catch(const std::exception &exception)
+        {
+            static_cast<void>(Logger::reportError(LogArea::Runtime, "Unhandled C++ exception in game runtime: {}", exception.what()));
+        }
+        catch(...)
+        {
+            static_cast<void>(Logger::reportError(LogArea::Runtime, "Unhandled non-standard C++ exception in game runtime"));
+        }
+
+        return Runtime::finishRuntime(exitCode);
     }
 } // namespace GameWIP::Game

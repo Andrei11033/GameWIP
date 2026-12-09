@@ -123,6 +123,9 @@ namespace
         case Types::EventKind::ElementChanged:
         case Types::EventKind::ElementRepeated:
         case Types::EventKind::ElementInvalidated:
+        case Types::EventKind::ControlChanged:
+        case Types::EventKind::ControlValueChanged:
+        case Types::EventKind::ControlInvalidated:
         case Types::EventKind::TextCommitted:
         case Types::EventKind::CompositionStarted:
         case Types::EventKind::CompositionUpdated:
@@ -136,18 +139,29 @@ namespace
     {
         // Build the device summary.
         const std::string_view label = Format::deviceLabel(device);
-        const std::string_view name = label.empty() ? std::string_view{"<unnamed>"} : label;
+        const std::string_view name = label.empty() ? std::string_view{"Unknown"} : label;
+        const std::string categorySummary = Format::deviceCategorySummary(device);
+        const std::string_view kind = categorySummary.empty() ? Format::deviceKind(device) : std::string_view{categorySummary};
+        const bool hasName = categorySummary.empty() || !Format::isGenericDeviceLabel(name);
         const std::size_t standardControls = Format::standardControlCount(device);
         const std::string backends = Format::backendSummary(device.sources);
         const std::string_view manufacturer = device.manufacturer;
 
-        std::string report = std::format(
-            "{} #{}{}: {}",
-            Logger::code(Format::deviceKind(device)),
-            Logger::number(device.id.slot),
-            action.empty() ? "" : std::format(" {}", action),
-            Logger::quoted(name));
-        if(!manufacturer.empty() && manufacturer != name)
+        std::string report;
+        if(hasName)
+        {
+            report = std::format(
+                "{} #{}{}: {}",
+                Logger::code(kind),
+                Logger::number(device.id.slot),
+                action.empty() ? "" : std::format(" {}", action),
+                Logger::quoted(name));
+        }
+        else
+        {
+            report = std::format("{} #{}{}", Logger::code(kind), Logger::number(device.id.slot), action.empty() ? "" : std::format(" {}", action));
+        }
+        if(!manufacturer.empty() && (!hasName || manufacturer != name))
         {
             report += std::format(" by {}", Logger::quoted(manufacturer));
         }
