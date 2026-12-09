@@ -12,6 +12,7 @@ GameWIP::Input::Synthetic::Source::addRelativeDelta
 GameWIP::Input::Synthetic::Source::attach
 GameWIP::Input::Synthetic::Source::commitText
 GameWIP::Input::Synthetic::Source::detach
+GameWIP::Input::Synthetic::Source::findElement
 GameWIP::Input::Synthetic::Source::invalidate
 GameWIP::Input::Synthetic::Source::removeDevice
 GameWIP::Input::Synthetic::Source::repeat

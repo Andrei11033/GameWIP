@@ -192,6 +192,9 @@ namespace GameWIP::Test::DigitizerTests
         {
             return;
         }
+        const Input::Types::ControlIdentity activeIdentity = active->identity;
+        const Input::Types::ElementId positionId = position->id;
+        const Input::Types::ControlIdentity pressureIdentity = pressure->identity;
         static_cast<void>(context.expectTrue(
             "Digitizer usages in one collection do not decode unrelated coordinates",
             findElement(*device, "Contact 2 Position") == nullptr));
@@ -246,17 +249,17 @@ namespace GameWIP::Test::DigitizerTests
             return;
         }
 
-        const auto activeControl = frame.findControlState(deviceResult.value(), active->identity);
+        const auto activeControl = frame.findControlState(deviceResult.value(), activeIdentity);
         static_cast<void>(context.expectTrue("contact Active follows the HID tip switch", activeControl != nullptr && activeControl->active));
 
-        const Input::Types::ElementEvent *positionEvent = findElementEvent(frame, position->id);
+        const Input::Types::ElementEvent *positionEvent = findElementEvent(frame, positionId);
         const auto *positionValue = positionEvent == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&positionEvent->value);
         static_cast<void>(context.expectTrue(
             "logical contact position normalizes declared absolute ranges",
             positionValue != nullptr && std::fabs(positionValue->x - (256.0 / 1023.0)) < 0.000001 &&
                 std::fabs(positionValue->y - (768.0 / 1023.0)) < 0.000001));
 
-        const auto pressureControl = frame.findControlState(deviceResult.value(), pressure->identity);
+        const auto pressureControl = frame.findControlState(deviceResult.value(), pressureIdentity);
         const auto *pressureValue = pressureControl == nullptr ? nullptr : std::get_if<double>(&pressureControl->value);
         static_cast<void>(context.expectTrue(
             "logical pressure normalizes its declared absolute range",
@@ -283,14 +286,14 @@ namespace GameWIP::Test::DigitizerTests
         }
         static_cast<void>(context.expectTrue(
             "derived position becomes unavailable when a required field is unknown",
-            frame.state(position->id) != nullptr && frame.state(position->id)->validity == Input::Types::ValueValidity::Unavailable));
+            frame.state(positionId) != nullptr && frame.state(positionId)->validity == Input::Types::ValueValidity::Unavailable));
 
         static_cast<void>(context.expectTrue("X coordinate recovers", source.setAbsoluteValue(xId.value(), std::uint64_t{512}).ok()));
         if(!context.expectTrue("recovered Digitizer frame captures", input.capture(frame).ok()))
         {
             return;
         }
-        positionEvent = findElementEvent(frame, position->id);
+        positionEvent = findElementEvent(frame, positionId);
         positionValue = positionEvent == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&positionEvent->value);
         static_cast<void>(context.expectTrue("derived position recovers after both fields are known", positionValue != nullptr));
 

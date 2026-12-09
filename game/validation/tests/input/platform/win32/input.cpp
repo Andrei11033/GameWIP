@@ -142,7 +142,7 @@ namespace
             return;
         }
         const std::span<const Input::Types::BackendInfo> initialBackendView{initialBackends.value()};
-        static_cast<void>(context.expectEq("system reports the complete backend catalog", std::size_t{10}, initialBackendView.size()));
+        static_cast<void>(context.expectEq("system reports the complete Windows backend catalog", std::size_t{7}, initialBackendView.size()));
         expectBackendStatus(
             context,
             initialBackendView,

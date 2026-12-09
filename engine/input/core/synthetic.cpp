@@ -500,10 +500,8 @@ namespace GameWIP::Input::Synthetic
         return {};
     }
 
-    GameWIP::Status::Types::Status Source::findElementStatus(
-        Types::DeviceId device,
-        std::string_view persistentKey,
-        Types::ElementId &outElement) const noexcept
+    GameWIP::Status::Types::Status Source::findElementStatus(Types::DeviceId device, std::string_view persistentKey, Types::ElementId &outElement)
+        const noexcept
     {
         outElement = {};
         if(impl_ == nullptr)
@@ -679,29 +677,7 @@ namespace GameWIP::Input::Synthetic
         {
             return status(Code::NotFound);
         }
-        const std::size_t stateIndex = state.findStateIndex(element);
-        if(state.findElement(element) == nullptr || stateIndex == state.states.size())
-        {
-            return status(Code::NotFound);
-        }
-
-        Types::ElementState &elementState = state.states[stateIndex];
-        const bool previousKnown = elementState.validity == Types::ValueValidity::Valid;
-        elementState.validity = Types::ValueValidity::Unavailable;
-        elementState.lastObservation = timestampOrNow(when);
-        state.appendEvent({
-            .timestamp = elementState.lastObservation,
-            .kind = Types::EventKind::ElementInvalidated,
-            .cause = Types::EventCause::Synthesized,
-            .data =
-                Types::ElementEvent{
-                    .id = element,
-                    .value = elementState.value,
-                    .previousValue = elementState.value,
-                    .previousKnown = previousKnown,
-                },
-        });
-        return GameWIP::Status::Types::Status{};
+        return Internal::BackendWriter{state}.invalidate(element, timestampOrNow(when), Types::EventCause::Synthesized);
     }
 
     /// ------------------------------------------------------------
