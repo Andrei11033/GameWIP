@@ -10,4 +10,5 @@ namespace GameWIP::TestSupport
 namespace GameWIP::Test::InputGroupTests
 {
     void testSourceGrouping(GameWIP::TestSupport::Context &context);
+    void testDescriptorViewStability(GameWIP::TestSupport::Context &context);
 } // namespace GameWIP::Test::InputGroupTests

@@ -31,10 +31,11 @@ namespace GameWIP::Input
             const Types::SourceInfo &source) noexcept
         {
             return record.descriptor.origin == device.origin && record.descriptor.backend == source.backend &&
-                   record.backendName == source.backendName && record.name == device.name && record.manufacturer == device.manufacturer &&
-                   record.persistentKey == source.persistentKey && record.descriptor.identityConfidence == source.identityConfidence &&
-                   record.descriptor.vendorId == source.vendorId && record.descriptor.productId == source.productId &&
-                   record.descriptor.connected == source.active && record.descriptor.categories == source.categories;
+                   record.descriptor.backendName == source.backendName && record.descriptor.name == device.name &&
+                   record.descriptor.manufacturer == device.manufacturer && record.descriptor.persistentKey == source.persistentKey &&
+                   record.descriptor.identityConfidence == source.identityConfidence && record.descriptor.vendorId == source.vendorId &&
+                   record.descriptor.productId == source.productId && record.descriptor.connected == source.active &&
+                   record.descriptor.categories == source.categories;
         }
 
         [[nodiscard]] std::size_t sourceForElement(
@@ -143,7 +144,7 @@ namespace GameWIP::Input
                         sources_.end(),
                         [&state, &device, &source, sourceIndex](const auto &candidate)
                         {
-                            return candidate.persistentKey.empty() && candidate.descriptor.backend == source.backend &&
+                            return candidate.descriptor.persistentKey.empty() && candidate.descriptor.backend == source.backend &&
                                    candidate.descriptor.backendName == source.backendName && candidate.descriptor.vendorId == source.vendorId &&
                                    candidate.descriptor.productId == source.productId &&
                                    state.resolveDeviceId(candidate.device) == state.resolveDeviceId(device.id) &&
@@ -171,16 +172,12 @@ namespace GameWIP::Input
                 record->transportLocator = source.transportLocator;
                 if(changed)
                 {
-                    record->backendName = source.backendName;
-                    record->name = device.name;
-                    record->manufacturer = device.manufacturer;
-                    record->persistentKey = source.persistentKey;
                     record->descriptor.origin = device.origin;
                     record->descriptor.backend = source.backend;
-                    record->descriptor.backendName = record->backendName;
-                    record->descriptor.name = record->name;
-                    record->descriptor.manufacturer = record->manufacturer;
-                    record->descriptor.persistentKey = record->persistentKey;
+                    record->descriptor.backendName = source.backendName;
+                    record->descriptor.name = device.name;
+                    record->descriptor.manufacturer = device.manufacturer;
+                    record->descriptor.persistentKey = source.persistentKey;
                     record->descriptor.identityConfidence = source.identityConfidence;
                     record->descriptor.vendorId = source.vendorId;
                     record->descriptor.productId = source.productId;
@@ -189,7 +186,7 @@ namespace GameWIP::Input
                     sourceChanges_.push_back({
                         .change = added ? DescriptorChange::Added : DescriptorChange::Updated,
                         .source = record->id,
-                        .descriptor = record->descriptor,
+                        .descriptor = record->descriptor.view(),
                     });
                     record->reported = true;
                 }
@@ -207,7 +204,7 @@ namespace GameWIP::Input
             sourceChanges_.push_back({
                 .change = DescriptorChange::Removed,
                 .source = record.id,
-                .descriptor = record.descriptor,
+                .descriptor = record.descriptor.view(),
             });
             record.reported = false;
             deviceMetadataDirty_ = true;
@@ -283,11 +280,11 @@ namespace GameWIP::Input
                 }
 
                 const bool added = !record->reported;
-                const bool changed = added || record->element != element.id || record->name != element.name ||
-                                     record->persistentKey != element.persistentKey || record->descriptor.identity != element.identity ||
+                const bool changed = added || record->element != element.id || record->descriptor.name != element.name ||
+                                     record->descriptor.persistentKey != element.persistentKey || record->descriptor.identity != element.identity ||
                                      record->descriptor.kind != element.kind || record->descriptor.reporting != element.reporting ||
                                      record->descriptor.provenance != element.provenance ||
-                                     !Internal::Helpers::sameComponents(record->components, element.components);
+                                     !Internal::Helpers::sameComponents(record->descriptor.components, element.components);
                 record->seen = true;
                 record->element = element.id;
                 if(element.id.slot != 0 && element.id.slot <= elementRecordsBySlot_.size())
@@ -305,20 +302,17 @@ namespace GameWIP::Input
                 }
                 if(changed)
                 {
-                    record->name = element.name;
-                    record->persistentKey = element.persistentKey;
-                    record->components = element.components;
-                    record->descriptor.name = record->name;
-                    record->descriptor.persistentKey = record->persistentKey;
+                    record->descriptor.name = element.name;
+                    record->descriptor.persistentKey = element.persistentKey;
                     record->descriptor.identity = element.identity;
                     record->descriptor.kind = element.kind;
                     record->descriptor.reporting = element.reporting;
-                    record->descriptor.components = record->components;
+                    record->descriptor.components = element.components;
                     record->descriptor.provenance = element.provenance;
                     elementChanges_.push_back({
                         .change = added ? DescriptorChange::Added : DescriptorChange::Updated,
                         .element = record->id,
-                        .descriptor = record->descriptor,
+                        .descriptor = record->descriptor.view(),
                     });
                     record->reported = true;
                 }
@@ -335,7 +329,7 @@ namespace GameWIP::Input
             elementChanges_.push_back({
                 .change = DescriptorChange::Removed,
                 .element = record.id,
-                .descriptor = record.descriptor,
+                .descriptor = record.descriptor.view(),
             });
             record.reported = false;
         }

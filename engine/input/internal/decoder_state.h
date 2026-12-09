@@ -97,6 +97,62 @@ namespace GameWIP::Input::Internal
     /// Descriptor records
     /// ------------------------------------------------------------
 
+    struct OwnedSourceDescriptor
+    {
+        Types::DeviceOrigin origin = Types::DeviceOrigin::Physical;
+        Types::BackendKind backend = Types::BackendKind::Synthetic;
+        std::string backendName{};
+        std::string name{};
+        std::string manufacturer{};
+        std::string persistentKey{};
+        Types::IdentityConfidence identityConfidence = Types::IdentityConfidence::None;
+        std::optional<std::uint16_t> vendorId{};
+        std::optional<std::uint16_t> productId{};
+        bool connected = true;
+        Types::DeviceCategory categories = Types::DeviceCategory::None;
+
+        [[nodiscard]] SourceDescriptorView view() const noexcept
+        {
+            return {
+                .origin = origin,
+                .backend = backend,
+                .backendName = backendName,
+                .name = name,
+                .manufacturer = manufacturer,
+                .persistentKey = persistentKey,
+                .identityConfidence = identityConfidence,
+                .vendorId = vendorId,
+                .productId = productId,
+                .connected = connected,
+                .categories = categories,
+            };
+        }
+    };
+
+    struct OwnedElementDescriptor
+    {
+        std::string name{};
+        std::string persistentKey{};
+        Types::ControlIdentity identity{};
+        Types::ValueKind kind = Types::ValueKind::None;
+        Types::ReportingMode reporting = Types::ReportingMode::Absolute;
+        std::vector<Types::ComponentInfo> components{};
+        Types::ValueProvenance provenance = Types::ValueProvenance::NativeDecoded;
+
+        [[nodiscard]] ElementDescriptorView view() const noexcept
+        {
+            return {
+                .name = name,
+                .persistentKey = persistentKey,
+                .identity = identity,
+                .kind = kind,
+                .reporting = reporting,
+                .components = std::span<const Types::ComponentInfo>{components},
+                .provenance = provenance,
+            };
+        }
+    };
+
     struct DecoderSourceRecord
     {
         // Backend and merged-device identity
@@ -105,12 +161,8 @@ namespace GameWIP::Input::Internal
         Types::DeviceId device{};
         std::size_t sourceIndex = 0;
 
-        // Latest descriptor snapshot
-        SourceDescriptorView descriptor{};
-        std::string backendName{};
-        std::string name{};
-        std::string manufacturer{};
-        std::string persistentKey{};
+        // Own descriptor strings; callback views are created only when needed.
+        OwnedSourceDescriptor descriptor{};
         std::string transportLocator{};
 
         // Batch state
@@ -125,11 +177,8 @@ namespace GameWIP::Input::Internal
         BackendElementRef id{};
         Types::ElementId element{};
 
-        // Latest descriptor snapshot
-        ElementDescriptorView descriptor{};
-        std::string name{};
-        std::string persistentKey{};
-        std::vector<Types::ComponentInfo> components{};
+        // Own descriptor strings and components; callback views are created only when needed.
+        OwnedElementDescriptor descriptor{};
 
         // Batch state
         bool seen = false;

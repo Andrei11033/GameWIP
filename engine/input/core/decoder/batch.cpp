@@ -206,7 +206,7 @@ namespace GameWIP::Input
                             }
 
                             const bool matches = report.sourcePersistentKey.empty() ? state.resolveDeviceId(source.device) == deviceId
-                                                                                    : source.persistentKey == report.sourcePersistentKey;
+                                                                                    : source.descriptor.persistentKey == report.sourcePersistentKey;
                             if(!matches)
                             {
                                 continue;

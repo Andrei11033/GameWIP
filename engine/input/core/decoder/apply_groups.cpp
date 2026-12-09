@@ -47,8 +47,8 @@ namespace GameWIP::Input
                 {
                     const Types::SourceInfo &source = device.sources[sourceIndex];
                     const bool matchesSource =
-                        !record.persistentKey.empty()
-                            ? source.backend == record.descriptor.backend && source.persistentKey == record.persistentKey
+                        !record.descriptor.persistentKey.empty()
+                            ? source.backend == record.descriptor.backend && source.persistentKey == record.descriptor.persistentKey
                             : state.resolveDeviceId(record.device) == device.id && source.persistentKey.empty() &&
                                   source.backend == record.descriptor.backend && source.backendName == record.descriptor.backendName &&
                                   source.vendorId == record.descriptor.vendorId && source.productId == record.descriptor.productId;

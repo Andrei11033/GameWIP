@@ -57,7 +57,8 @@ namespace GameWIP::Input
                     }
 
                     const Types::DeviceId deviceId = state.resolveDeviceId(source->device);
-                    const std::string sourceKey = source->persistentKey.empty() ? std::to_string(source->id.value) : source->persistentKey;
+                    const std::string sourceKey =
+                        source->descriptor.persistentKey.empty() ? std::to_string(source->id.value) : source->descriptor.persistentKey;
                     const std::string persistentKey = proposal.persistentKey.empty()
                                                           ? Internal::Helpers::sourceElementKey(sourceKey, proposal.key)
                                                           : Internal::Helpers::sharedDecoderElementKey(proposal.persistentKey);

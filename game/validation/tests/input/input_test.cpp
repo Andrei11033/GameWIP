@@ -1052,6 +1052,7 @@ namespace GameWIP::Test
         runner.runSuite("Input system lifecycle", testSystemLifecycle);
         runner.runSuite("Synthetic input source", testSyntheticSource);
         runner.runSuite("Input decoder source grouping", InputGroupTests::testSourceGrouping);
+        runner.runSuite("Input decoder descriptor view stability", InputGroupTests::testDescriptorViewStability);
         runner.runSuite("Input decoder Feature requests", InputFeatureTests::testFeatureRequests);
         runner.runSuite("Input decoder failures", InputFailureTests::testDecoderFailures);
         runner.runSuite("Input invalid report details", InputFailureTests::testInvalidReportDetails);

@@ -169,8 +169,8 @@ namespace GameWIP::Input
 
                         GameWIP::HID::DeviceInfo device{};
                         device.path = source->transportLocator;
-                        device.name = source->name;
-                        device.manufacturer = source->manufacturer;
+                        device.name = source->descriptor.name;
+                        device.manufacturer = source->descriptor.manufacturer;
                         device.accessible = true;
                         if(source->descriptor.vendorId.has_value())
                         {

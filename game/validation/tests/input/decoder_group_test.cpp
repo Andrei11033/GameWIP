@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <memory>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace GameWIP::Test::InputGroupTests
@@ -123,6 +124,68 @@ namespace GameWIP::Test::InputGroupTests
             bool submitted_ = false;
             bool regrouped_ = false;
             bool sharedElementsAdded_ = false;
+        };
+
+        class DescriptorViewProbe final : public Input::Decoder
+        {
+        public:
+            [[nodiscard]] Status::Result<void> processBatch(const Input::DecoderBatchView &batch, Input::DecoderWriter &) noexcept override
+            {
+                for(const Input::SourceChangeView &change : batch.sources)
+                {
+                    const Input::SourceDescriptorView &descriptor = change.descriptor;
+                    valid_ = valid_ && descriptor.backend == Input::Types::BackendKind::Synthetic && descriptor.backendName == "Synthetic" &&
+                             descriptor.origin == Input::Types::DeviceOrigin::Virtual && descriptor.manufacturer == "GameWIP" &&
+                             descriptor.persistentKey.starts_with("synthetic:descriptor-view:") &&
+                             (descriptor.name == "Descriptor Device A" || descriptor.name == "Descriptor Device B" ||
+                              descriptor.name == "Descriptor Device C" || descriptor.name == "Descriptor Device D");
+                }
+
+                for(const Input::ElementChangeView &change : batch.elements)
+                {
+                    const Input::ElementDescriptorView &descriptor = change.descriptor;
+                    valid_ = valid_ && descriptor.name == "Descriptor Vector" && descriptor.persistentKey.starts_with("vector-") &&
+                             descriptor.kind == Input::Types::ValueKind::Vector2F32 && descriptor.components.size() == 2 &&
+                             descriptor.components[0].index == 0 && descriptor.components[0].name == "Horizontal component name" &&
+                             descriptor.components[1].index == 1 && descriptor.components[1].name == "Vertical component name";
+                }
+
+                sawSourceRemoval_ = sawSourceRemoval_ || std::any_of(
+                                                             batch.sources.begin(),
+                                                             batch.sources.end(),
+                                                             [](const Input::SourceChangeView &change)
+                                                             {
+                                                                 return change.change == Input::DescriptorChange::Removed;
+                                                             });
+                sawElementRemoval_ = sawElementRemoval_ || std::any_of(
+                                                               batch.elements.begin(),
+                                                               batch.elements.end(),
+                                                               [](const Input::ElementChangeView &change)
+                                                               {
+                                                                   return change.change == Input::DescriptorChange::Removed;
+                                                               });
+                return Status::Result<void>::success();
+            }
+
+            [[nodiscard]] bool descriptorsRemainValid() const noexcept
+            {
+                return valid_;
+            }
+
+            [[nodiscard]] bool sawSourceRemoval() const noexcept
+            {
+                return sawSourceRemoval_;
+            }
+
+            [[nodiscard]] bool sawElementRemoval() const noexcept
+            {
+                return sawElementRemoval_;
+            }
+
+        private:
+            bool valid_ = true;
+            bool sawSourceRemoval_ = false;
+            bool sawElementRemoval_ = false;
         };
     } // namespace
 
@@ -568,5 +631,77 @@ namespace GameWIP::Test::InputGroupTests
         static_cast<void>(context.expectTrue("second source detaches", secondSource.detach().ok()));
         static_cast<void>(context.expectTrue("third source detaches", thirdSource.detach().ok()));
         static_cast<void>(context.expectTrue("grouping system closes", input.close().ok()));
+    }
+
+    void testDescriptorViewStability(TestSupport::Context &context)
+    {
+        Input::System input;
+        auto decoder = std::make_unique<DescriptorViewProbe>();
+        DescriptorViewProbe *probe = decoder.get();
+        if(!context.expectTrue("descriptor probe registers", input.addDecoder("descriptor-view-probe", std::move(decoder)).ok()) ||
+           !context.expectTrue("descriptor view system opens", input.open(InputTest::configurationWithoutNativeBackends()).ok()))
+        {
+            return;
+        }
+
+        Input::Synthetic::Source source;
+        if(!context.expectTrue("descriptor view source attaches", source.attach(input).ok()))
+        {
+            return;
+        }
+
+        constexpr std::array deviceNames{
+            std::string_view{"Descriptor Device A"},
+            std::string_view{"Descriptor Device B"},
+            std::string_view{"Descriptor Device C"},
+            std::string_view{"Descriptor Device D"},
+        };
+        std::array<Input::Types::DeviceId, deviceNames.size()> devices{};
+        for(std::size_t index = 0; index < deviceNames.size(); ++index)
+        {
+            const std::string key = "descriptor-view:" + std::to_string(index);
+            const Input::Types::SyntheticDeviceDescription description{
+                .name = std::string{deviceNames[index]},
+                .persistentKey = key,
+                .elements = {{
+                    .name = "Descriptor Vector",
+                    .persistentKey = "vector-" + std::to_string(index),
+                    .kind = Input::Types::ValueKind::Vector2F32,
+                    .components = {{.index = 0, .name = "Horizontal component name"}, {.index = 1, .name = "Vertical component name"}},
+                }},
+            };
+            const auto added = source.addDevice(description);
+            if(!context.expectTrue("descriptor test device registers", added.ok()))
+            {
+                return;
+            }
+            devices[index] = added.value();
+            if(index == 1)
+            {
+                Input::Types::Frame frame;
+                if(!context.expectTrue("initial descriptor capture succeeds", input.capture(frame).ok()))
+                {
+                    return;
+                }
+            }
+        }
+
+        Input::Types::Frame frame;
+        if(!context.expectTrue("descriptor capture after vector growth succeeds", input.capture(frame).ok()))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("source and element views survive record-vector growth", probe->descriptorsRemainValid()));
+
+        if(!context.expectTrue("descriptor test device removal succeeds", source.removeDevice(devices.front()).ok()) ||
+           !context.expectTrue("removed descriptor capture succeeds", input.capture(frame).ok()))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("removed source descriptor remains valid", probe->sawSourceRemoval()));
+        static_cast<void>(context.expectTrue("removed element descriptor remains valid", probe->sawElementRemoval()));
+        static_cast<void>(context.expectTrue("all removal views remain valid", probe->descriptorsRemainValid()));
+        static_cast<void>(context.expectTrue("descriptor view source detaches", source.detach().ok()));
+        static_cast<void>(context.expectTrue("descriptor view system closes", input.close().ok()));
     }
 } // namespace GameWIP::Test::InputGroupTests
