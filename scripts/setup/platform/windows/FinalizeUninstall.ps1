@@ -52,7 +52,7 @@ if ($markerToken -cne $LaunchToken)
 # Preserve the build tree when setup failed.
 if ($SetupExitCode -ne 0)
 {
-    Remove-Item -LiteralPath $markerPath -Force
+    Remove-Item -LiteralPath $markerPath -Force -ProgressAction SilentlyContinue
     Write-Warning 'Setup did not finish cleanly; build/ was preserved for diagnosis.'
     exit 0
 }

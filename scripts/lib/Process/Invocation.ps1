@@ -334,12 +334,12 @@ function Invoke-GameWipProcess
     }
 
     # Temporary streams are no longer needed once the retained result is built.
-    Remove-Item -LiteralPath $stdoutPath, $stderrPath -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $stdoutPath, $stderrPath -Force -ProgressAction SilentlyContinue -ErrorAction SilentlyContinue
     $resultLogPath = $LogPath
 
     if ($ephemeralLog)
     {
-        Remove-Item -LiteralPath $LogPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $LogPath -Force -ProgressAction SilentlyContinue -ErrorAction SilentlyContinue
         $resultLogPath = $null
     }
 

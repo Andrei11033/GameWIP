@@ -46,7 +46,7 @@ try
 
 finally
 {
-    Remove-Item -LiteralPath $hashRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $hashRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # ------------------------------------------------------------
@@ -127,7 +127,7 @@ try
 
 finally
 {
-    Remove-Item -LiteralPath $qualityScopeManifest -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $qualityScopeManifest -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 $linuxTargets = @($BuildTargets.targets | Where-Object platform -eq 'linux')
@@ -266,7 +266,7 @@ finally
         Set-Item -Path "function:$functionName" -Value $preflightFunctions[$functionName]
     }
 
-    Remove-Item -LiteralPath $zigPreflightRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $zigPreflightRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 $savedRuntimeTarget = (Get-Command Get-GameWipSelectedBuildTarget).ScriptBlock
@@ -441,7 +441,7 @@ try
 
 finally
 {
-    Remove-Item -LiteralPath $moduleDiscoveryRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $moduleDiscoveryRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 if ($CommandConfig.ActionOptions.unicode -notcontains 'ClangFormatPath')
@@ -513,7 +513,7 @@ try
 
 finally
 {
-    Remove-Item -LiteralPath $benchmarkComparisonTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $benchmarkComparisonTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 foreach ($handler in @('test', 'module', 'stress', 'bench', 'menu-advanced-validation'))
@@ -739,7 +739,7 @@ finally
 
     if (Test-Path -LiteralPath $hygieneFixtureRoot)
     {
-        Remove-Item -LiteralPath $hygieneFixtureRoot -Recurse -Force
+        Remove-Item -LiteralPath $hygieneFixtureRoot -Recurse -Force -ProgressAction SilentlyContinue
     }
 }
 
@@ -1008,7 +1008,7 @@ try
 
 finally
 {
-    Remove-Item -LiteralPath $runnerFixtureRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $runnerFixtureRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # ------------------------------------------------------------
@@ -1065,7 +1065,7 @@ try
 
 finally
 {
-    Remove-Item -Path function:Read-Host
+    Remove-Item -Path function:Read-Host -ProgressAction SilentlyContinue
     Set-Item -Path function:Test-GameWipInteractiveConsole -Value $interactiveConsoleImplementation
 }
 
@@ -1135,7 +1135,7 @@ finally
 {
     if (Test-Path -LiteralPath $schemaTestRoot)
     {
-        Remove-Item -LiteralPath $schemaTestRoot -Recurse -Force
+        Remove-Item -LiteralPath $schemaTestRoot -Recurse -Force -ProgressAction SilentlyContinue
     }
 }
 
@@ -1206,7 +1206,7 @@ finally
 {
     $Script:RepositoryRoot = $savedRepositoryRoot
     Set-Item -Path function:Get-GameWipSelectedBuildTarget -Value $savedSelectedBuildTarget
-    Remove-Item -LiteralPath $freshTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $freshTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # ------------------------------------------------------------
@@ -1356,7 +1356,7 @@ finally
 
 if (Test-Path -LiteralPath $configureArgumentPath)
 {
-    Remove-Item -LiteralPath $configureArgumentPath -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $configureArgumentPath -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # MSYS2 bootstrap must choose a dated stable release, not the nightly channel.
@@ -1666,7 +1666,7 @@ finally
 
     if ($msysRoot -and (Test-Path -LiteralPath $msysRoot))
     {
-        Remove-Item -LiteralPath $msysRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $msysRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
     }
     Remove-Variable -Name ZigIndexFixture, ZigIndexFixtureEmpty, Msys2QueryRoot, Msys2QueryProcessResult, LatestQueryCancellationRequested -Scope Script -ErrorAction SilentlyContinue
 }
@@ -1738,7 +1738,7 @@ if (Test-GameWipWindowsHost)
 
     finally
     {
-        Remove-Item -LiteralPath $pythonLayoutTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $pythonLayoutTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
     }
 }
 
@@ -1825,7 +1825,7 @@ if (Test-GameWipWindowsHost)
             Set-Item -Path "function:$name" -Value $originalPythonNativeFunctions[$name]
         }
 
-        Remove-Item -LiteralPath $pythonNativeTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $pythonNativeTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
         Remove-Variable -Name PythonNativeTestRoot, PythonNativeTestInterpreter, PythonNativeQueryTool, PythonNativeInstallTool, PythonNativeInstallVersion, PythonPipInstallCalled, PythonNativeDependencyTool -Scope Script -ErrorAction SilentlyContinue
     }
 }
@@ -2042,7 +2042,7 @@ finally
 
     if (Test-Path -LiteralPath $resultShapePath)
     {
-        Remove-Item -LiteralPath $resultShapePath -Recurse -Force
+        Remove-Item -LiteralPath $resultShapePath -Recurse -Force -ProgressAction SilentlyContinue
     }
 }
 
@@ -2076,7 +2076,7 @@ try
 
 finally
 {
-    Remove-Item -Path function:Read-Host
+    Remove-Item -Path function:Read-Host -ProgressAction SilentlyContinue
     Set-Item -Path function:Test-GameWipInteractiveConsole -Value $interactiveConsoleImplementation
 }
 
@@ -2154,7 +2154,7 @@ try
 
 finally
 {
-    Remove-Item -Path function:Read-Host
+    Remove-Item -Path function:Read-Host -ProgressAction SilentlyContinue
     Set-Item -Path function:Test-GameWipInteractiveConsole -Value $interactiveConsoleImplementation
 }
 
@@ -2235,7 +2235,7 @@ finally
 {
     if (Test-Path -LiteralPath $atomicRoot)
     {
-        Remove-Item -LiteralPath $atomicRoot -Recurse -Force
+        Remove-Item -LiteralPath $atomicRoot -Recurse -Force -ProgressAction SilentlyContinue
     }
 }
 
@@ -2287,7 +2287,7 @@ finally
 {
     if (Test-Path -LiteralPath $candidateRoot)
     {
-        Remove-Item -LiteralPath $candidateRoot -Recurse -Force
+        Remove-Item -LiteralPath $candidateRoot -Recurse -Force -ProgressAction SilentlyContinue
     }
 }
 
@@ -2323,7 +2323,7 @@ if (Test-GameWipWindowsHost)
     {
         if (Test-Path -LiteralPath $shimRoot)
         {
-            Remove-Item -LiteralPath $shimRoot -Recurse -Force
+            Remove-Item -LiteralPath $shimRoot -Recurse -Force -ProgressAction SilentlyContinue
         }
     }
 }
@@ -2365,7 +2365,7 @@ finally
 {
     if (Test-Path -LiteralPath $runRoot)
     {
-        Remove-Item -LiteralPath $runRoot -Recurse -Force
+        Remove-Item -LiteralPath $runRoot -Recurse -Force -ProgressAction SilentlyContinue
     }
 }
 
@@ -2465,7 +2465,7 @@ if (-not (Test-GameWipWindowsHost))
             Stop-Process -Id $descendantId -Force -ErrorAction SilentlyContinue
         }
 
-        Remove-Item -LiteralPath $unixCancellationRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $unixCancellationRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
     }
 }
 
@@ -2532,7 +2532,7 @@ finally
 {
     $Script:OperationContext = $null
     Set-Item -Path function:Get-GameWipManagedToolRoot -Value $managedRootImplementation
-    Remove-Item -LiteralPath $managedRootTest -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $managedRootTest -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 $managedRootImplementation = (Get-Command Get-GameWipManagedToolRoot).ScriptBlock
@@ -2648,7 +2648,7 @@ finally
     Set-Item -Path function:Get-GameWipFileSha256 -Value $hashImplementation
     Set-Item -Path function:Get-GameWipToolCandidateVersion -Value $candidateVersionImplementation
     Set-Item -Path function:Write-GameWipManagedToolShim -Value $shimImplementation
-    Remove-Item -LiteralPath $releaseRollbackRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $releaseRollbackRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 $processLogRoot = Join-Path $repositoryRoot ('build\gamewip\temp\process-log-mutation-test-' + [guid]::NewGuid().ToString('N'))
@@ -2680,7 +2680,7 @@ try
 finally
 {
     $Script:OperationContext = $null
-    Remove-Item -LiteralPath $processLogRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $processLogRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 $savedLastExitCode = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
@@ -2725,7 +2725,7 @@ try
 finally
 {
     $Script:OperationContext = $null
-    Remove-Item -LiteralPath $atomicRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $atomicRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # ------------------------------------------------------------
@@ -2948,7 +2948,7 @@ finally
     $Script:OperationContext = $savedOperationContext
     Set-Item -Path function:Get-GameWipMsys2Root -Value $savedMsys2RootResolver
     Remove-Variable -Name TrackedPlanMsys2Root -Scope Script -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $trackedPlanRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $trackedPlanRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # ------------------------------------------------------------
@@ -2988,7 +2988,7 @@ try
 
 finally
 {
-    Remove-Item -LiteralPath $untrackedPath -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $untrackedPath -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 $informational = Get-GameWipProjectTool -Id unicode

@@ -71,7 +71,7 @@ function Reset-GameWipPresetBuildTree
     }
 
     Write-GameWipOperationEvent -Phase execute -Step "fresh-$Name" -Severity info -Message "Removing build tree '$relativePresetRoot'."
-    Remove-Item -LiteralPath $presetRoot -Recurse -Force
+    Remove-Item -LiteralPath $presetRoot -Recurse -Force -ProgressAction SilentlyContinue
 }
 
 function Test-GameWipPresetConfigured

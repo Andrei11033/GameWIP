@@ -143,7 +143,7 @@ if (Test-GameWipWindowsHost)
     {
         if (Test-Path -LiteralPath $msysLayoutTestRoot)
         {
-            Remove-Item -LiteralPath $msysLayoutTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $msysLayoutTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
         }
     }
 }
@@ -174,7 +174,7 @@ finally
 
     if (Test-Path -LiteralPath $readOnlyTreeTestRoot)
     {
-        Remove-Item -LiteralPath $readOnlyTreeTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $readOnlyTreeTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
     }
 }
 
@@ -409,7 +409,7 @@ try
 finally
 {
     $script:SetupStatePath = $originalSetupStatePath
-    Remove-Item -LiteralPath $setupStateTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $setupStateTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # Linux package ownership records only packages newly added by setup.
@@ -495,11 +495,11 @@ finally
         }
         else
         {
-            Remove-Item -Path "function:$name" -ErrorAction SilentlyContinue
+            Remove-Item -Path "function:$name" -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
         }
     }
 
-    Remove-Item -LiteralPath $linuxPackageTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $linuxPackageTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
     Remove-Variable -Name LinuxPackageQueryCount, LinuxPackageCommands -Scope Script -ErrorAction SilentlyContinue
 }
 
@@ -522,7 +522,7 @@ try
 finally
 {
     $ProjectConfig.storage.state = $originalSetupStateRoot
-    Remove-Item -LiteralPath (Resolve-GameWipStoragePath -RelativePath $editorStateRoot) -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Resolve-GameWipStoragePath -RelativePath $editorStateRoot) -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # ------------------------------------------------------------
@@ -690,7 +690,7 @@ finally
 
     if (Test-Path -LiteralPath $setupPreviewPath)
     {
-        Remove-Item -LiteralPath $setupPreviewPath -Recurse -Force
+        Remove-Item -LiteralPath $setupPreviewPath -Recurse -Force -ProgressAction SilentlyContinue
     }
 
     Set-Item -Path function:Invoke-GameWipSetupActionBody -Value $originalSetupActionBody
@@ -842,7 +842,7 @@ if (Test-GameWipWindowsHost)
 
     finally
     {
-        Remove-Item function:Get-ItemProperty -ErrorAction SilentlyContinue
+        Remove-Item function:Get-ItemProperty -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
     }
 
     # Prepare a deterministic installed MSYS2 fixture.
@@ -907,7 +907,7 @@ if (Test-GameWipWindowsHost)
 
         if (Test-Path -LiteralPath $msys2PlanRoot)
         {
-            Remove-Item -LiteralPath $msys2PlanRoot -Recurse -Force
+            Remove-Item -LiteralPath $msys2PlanRoot -Recurse -Force -ProgressAction SilentlyContinue
         }
 
         Remove-Variable -Name Msys2PlanRoot, Msys2PlanInstalledPackages -Scope Script -ErrorAction SilentlyContinue
@@ -1104,7 +1104,7 @@ if (-not (Test-GameWipWindowsHost))
         $script:LinuxUninstallTestCurrentPowerShell = $powerShellRoot
         $script:LinuxUninstallBuildCleanupRequest = $null
         $script:SetupStateReadStatus = 'valid'
-        Remove-Item Env:GAMEWIP_SETUP_LAUNCH_TOKEN -ErrorAction SilentlyContinue
+        Remove-Item Env:GAMEWIP_SETUP_LAUNCH_TOKEN -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 
         $inventory = Get-GameWipLinuxUninstallInventory -RepositoryRoot $repositoryRoot
 
@@ -1174,7 +1174,7 @@ if (-not (Test-GameWipWindowsHost))
 
         if ([string]::IsNullOrEmpty($originalLaunchToken))
         {
-            Remove-Item Env:GAMEWIP_SETUP_LAUNCH_TOKEN -ErrorAction SilentlyContinue
+            Remove-Item Env:GAMEWIP_SETUP_LAUNCH_TOKEN -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
         }
         else
         {

@@ -244,7 +244,7 @@ function Invoke-GameWipHttpRead
                 {
                     if (-not [string]::IsNullOrWhiteSpace([string]$temporaryOutFile))
                     {
-                        Remove-Item -LiteralPath $temporaryOutFile -Force -ErrorAction SilentlyContinue
+                        Remove-Item -LiteralPath $temporaryOutFile -Force -ProgressAction SilentlyContinue -ErrorAction SilentlyContinue
                     }
                 }
             }

@@ -183,7 +183,7 @@ function Install-GameWipPowerShellGalleryTool
 
         if ($destinationParentCreated -and (Test-Path -LiteralPath $destinationParent) -and @(Get-ChildItem -LiteralPath $destinationParent -Force).Count -eq 0)
         {
-            Remove-Item -LiteralPath $destinationParent -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $destinationParent -Force -ProgressAction SilentlyContinue -ErrorAction SilentlyContinue
         }
     }
 }

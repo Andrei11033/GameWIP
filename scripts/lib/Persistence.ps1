@@ -94,7 +94,7 @@ function Write-GameWipTextAtomic
     {
         if (-not [string]::IsNullOrWhiteSpace([string]$temporaryPath))
         {
-            Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $temporaryPath -Force -ProgressAction SilentlyContinue -ErrorAction SilentlyContinue
         }
     }
 }

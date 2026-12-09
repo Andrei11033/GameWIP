@@ -268,7 +268,7 @@ function Invoke-GameWipUnicodeGenerator
 
     $python = Resolve-GameWipPython
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OutputPath) | Out-Null
-    Remove-Item -LiteralPath $OutputPath -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $OutputPath -Force -ProgressAction SilentlyContinue -ErrorAction SilentlyContinue
     Invoke-GameWipNative `
         -Name "unicode-generate-$($Paths.Version)" `
         -FilePath $python.Path `
