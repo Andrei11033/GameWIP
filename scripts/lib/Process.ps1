@@ -68,7 +68,11 @@ function ConvertTo-GameWipNativeCommandLine
 
 function Resolve-GameWipProcessLaunch
 {
-    param([Parameter(Mandatory = $true)][string]$FilePath, [string[]]$Arguments = @())
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string[]]$Arguments = @(),
+        [string]$WorkingDirectory = $RepositoryRoot
+    )
 
     $extension = [IO.Path]::GetExtension($FilePath).ToLowerInvariant()
 
@@ -100,17 +104,32 @@ function Resolve-GameWipProcessLaunch
         }
     }
 
-    return [pscustomobject]@{
+    $launch = [pscustomobject]@{
         FilePath = $FilePath
         ArgumentLine = (@($Arguments | ForEach-Object { ConvertTo-GameWipNativeArgument $_ }) -join ' ')
     }
+
+    if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Linux))
+    {
+        return Resolve-GameWipLinuxCrashDumpLaunch `
+            -Launch $launch `
+            -FilePath $FilePath `
+            -Arguments $Arguments `
+            -WorkingDirectory $WorkingDirectory
+    }
+
+    return $launch
 }
 
 function Resolve-GameWipOwnedProcessLaunch
 {
-    param([Parameter(Mandatory = $true)][string]$FilePath, [string[]]$Arguments = @())
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string[]]$Arguments = @(),
+        [string]$WorkingDirectory = $RepositoryRoot
+    )
 
-    $launch = Resolve-GameWipProcessLaunch -FilePath $FilePath -Arguments $Arguments
+    $launch = Resolve-GameWipProcessLaunch -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory
 
     if (Test-GameWipWindowsHost)
     {

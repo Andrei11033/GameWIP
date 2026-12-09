@@ -173,6 +173,11 @@ function Show-GameWipAdvancedMenu
             {
                 Show-GameWipRunHistoryMenu
             }
+
+            'menu-crash-dumps'
+            {
+                Show-GameWipCrashDumpMenu
+            }
         }
     }
 }

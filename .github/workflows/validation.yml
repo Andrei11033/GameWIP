@@ -581,6 +581,7 @@ jobs:
           $env:PATH = "$qualityPython$([IO.Path]::PathSeparator)$env:PATH"
           ./.github/scripts/WorkflowHelper.Tests.ps1
           ./.github/scripts/ProjectHelper.Tests.ps1
+          ./.github/scripts/CrashDumps.Tests.ps1
           ./.github/scripts/SetupHelper.Tests.ps1
 
       - name: Check changed JSON

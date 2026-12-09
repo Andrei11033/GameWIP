@@ -846,7 +846,7 @@ foreach ($compatibility in $expectedToolSemantics.Keys)
 $expectedMenuIds = @(
     'root', 'development', 'validation', 'quality', 'hygiene', 'tools', 'tool-updates',
     'git-workspace', 'github-workflows', 'advanced', 'advanced-validation', 'dependencies',
-    'unicode-data', 'run-history'
+    'unicode-data', 'hid-usage-data', 'run-history', 'crash-dumps'
 )
 $actualMenuIds = @($CommandConfig.Menus | ForEach-Object { [string]$_.Id })
 
@@ -865,7 +865,7 @@ if (($rootHandlers -join "`n") -cne ($expectedRootHandlers -join "`n"))
 
 $advancedHandlers = @($CommandConfig.Menus | Where-Object Id -eq 'advanced' | ForEach-Object { $_.Items } | ForEach-Object Handler)
 
-foreach ($requiredAdvancedHandler in @('menu-advanced-validation', 'menu-hygiene', 'menu-github-workflows', 'menu-dependencies', 'menu-unicode-data', 'menu-run-history'))
+foreach ($requiredAdvancedHandler in @('menu-advanced-validation', 'menu-hygiene', 'menu-github-workflows', 'menu-dependencies', 'menu-unicode-data', 'menu-hid-usage-data', 'menu-run-history', 'menu-crash-dumps'))
 {
     if ($advancedHandlers -notcontains $requiredAdvancedHandler)
     {
@@ -1016,19 +1016,27 @@ finally
 # ------------------------------------------------------------
 
 $interactiveConsoleImplementation = (Get-Command Test-GameWipInteractiveConsole).ScriptBlock
+$consoleLineImplementation = (Get-Command Read-GameWipConsoleLine).ScriptBlock
 function Test-GameWipInteractiveConsole
 {
     return $true
 }
 
 $script:menuInput = [System.Collections.Generic.Queue[string]]::new()
-$script:menuInput.Enqueue('q')
+$script:menuInput.Enqueue('<escape>')
 $script:menuInput.Enqueue('invalid')
 $script:menuInput.Enqueue('x')
-function Read-Host
+function Read-GameWipConsoleLine
 {
-    param([string]$Prompt)
-    return $script:menuInput.Dequeue()
+    param([string]$Prompt, [switch]$AllowEscape)
+    $value = $script:menuInput.Dequeue()
+
+    if ($value -eq '<escape>' -and $AllowEscape)
+    {
+        return New-GameWipChoiceResult -Status Cancelled -Value $null
+    }
+
+    return New-GameWipChoiceResult -Status Selected -Value $value
 }
 
 try
@@ -1049,7 +1057,7 @@ try
 
     if ($cancelledMenu.Status -ne 'Cancelled')
     {
-        throw 'The shared declarative menu renderer did not accept Q as its exit choice.'
+        throw 'The shared declarative menu renderer did not accept Escape as its exit choice.'
     }
 
     if ($menuResult.Status -ne 'Selected' -or $menuResult.Value -ne 'test-handler')
@@ -1065,7 +1073,7 @@ try
 
 finally
 {
-    Remove-Item -Path function:Read-Host -ProgressAction SilentlyContinue
+    Set-Item -Path function:Read-GameWipConsoleLine -Value $consoleLineImplementation
     Set-Item -Path function:Test-GameWipInteractiveConsole -Value $interactiveConsoleImplementation
 }
 
@@ -2053,14 +2061,16 @@ if ($operationResult -is [array] -or $operationResult.Status -ne 'failed')
 
 # Catalogs larger than the single-key alphabet use numbered line input.
 $interactiveConsoleImplementation = (Get-Command Test-GameWipInteractiveConsole).ScriptBlock
+$consoleLineImplementation = (Get-Command Read-GameWipConsoleLine).ScriptBlock
 function Test-GameWipInteractiveConsole
 {
     return $true
 }
 
-function Read-Host
+function Read-GameWipConsoleLine
 {
-    return '25'
+    param([string]$Prompt, [switch]$AllowEscape)
+    return New-GameWipChoiceResult -Status Selected -Value '25'
 }
 
 try
@@ -2076,12 +2086,13 @@ try
 
 finally
 {
-    Remove-Item -Path function:Read-Host -ProgressAction SilentlyContinue
+    Set-Item -Path function:Read-GameWipConsoleLine -Value $consoleLineImplementation
     Set-Item -Path function:Test-GameWipInteractiveConsole -Value $interactiveConsoleImplementation
 }
 
 # Short menus, defaults, cancellation, and confirmations use the same line input.
 $interactiveConsoleImplementation = (Get-Command Test-GameWipInteractiveConsole).ScriptBlock
+$consoleLineImplementation = (Get-Command Read-GameWipConsoleLine).ScriptBlock
 function Test-GameWipInteractiveConsole
 {
     return $true
@@ -2089,17 +2100,24 @@ function Test-GameWipInteractiveConsole
 
 $script:menuInput = [System.Collections.Generic.Queue[string]]::new()
 $script:menuInput.Enqueue('2')
-$script:menuInput.Enqueue('q')
+$script:menuInput.Enqueue('<escape>')
 $script:menuInput.Enqueue('')
 $script:menuInput.Enqueue('')
 $script:menuInput.Enqueue('2,3')
 $script:menuInput.Enqueue('')
 $script:menuInput.Enqueue('n')
-$script:menuInput.Enqueue('q')
-function Read-Host
+$script:menuInput.Enqueue('<escape>')
+function Read-GameWipConsoleLine
 {
-    param([string]$Prompt)
-    return $script:menuInput.Dequeue()
+    param([string]$Prompt, [switch]$AllowEscape)
+    $value = $script:menuInput.Dequeue()
+
+    if ($value -eq '<escape>' -and $AllowEscape)
+    {
+        return New-GameWipChoiceResult -Status Cancelled -Value $null
+    }
+
+    return New-GameWipChoiceResult -Status Selected -Value $value
 }
 
 try
@@ -2128,7 +2146,7 @@ try
 
     if ($cancelledChoice.Status -ne 'Cancelled')
     {
-        throw 'A short menu did not accept Q as cancellation.'
+        throw 'A short menu did not accept Escape as cancellation.'
     }
 
     if ($defaultChoice.Status -ne 'Selected' -or $defaultChoice.Value -ne 'first' -or -not $defaultConfirmation)
@@ -2143,7 +2161,7 @@ try
 
     if ($negativeConfirmation -or -not $cancelledConfirmation)
     {
-        throw 'Yes/no confirmation did not accept typed answers and Q cancellation.'
+        throw 'Yes/no confirmation did not accept typed answers and Escape cancellation.'
     }
 
     if ($script:menuInput.Count -ne 0)
@@ -2154,7 +2172,7 @@ try
 
 finally
 {
-    Remove-Item -Path function:Read-Host -ProgressAction SilentlyContinue
+    Set-Item -Path function:Read-GameWipConsoleLine -Value $consoleLineImplementation
     Set-Item -Path function:Test-GameWipInteractiveConsole -Value $interactiveConsoleImplementation
 }
 

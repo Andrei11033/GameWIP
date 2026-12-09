@@ -974,6 +974,59 @@
           "key": "7",
           "label": "Run history",
           "handler": "menu-run-history"
+        },
+        {
+          "key": "8",
+          "label": "Crash dumps",
+          "handler": "menu-crash-dumps"
+        }
+      ]
+    },
+    {
+      "id": "crash-dumps",
+      "title": "Project crash dumps",
+      "prompt": "Choose an action:",
+      "exitLabel": "Back",
+      "items": [
+        {
+          "key": "1",
+          "label": "Status",
+          "handler": "crash-dumps-status"
+        },
+        {
+          "key": "2",
+          "label": "Enable automatic dumps",
+          "handler": "crash-dumps-enable"
+        },
+        {
+          "key": "3",
+          "label": "Disable automatic dumps",
+          "handler": "crash-dumps-disable"
+        },
+        {
+          "key": "4",
+          "label": "List dumps",
+          "handler": "crash-dumps-list"
+        },
+        {
+          "key": "5",
+          "label": "View or debug a dump",
+          "handler": "crash-dumps-view"
+        },
+        {
+          "key": "6",
+          "label": "Inspect dump details",
+          "handler": "crash-dumps-info"
+        },
+        {
+          "key": "7",
+          "label": "Export a dump",
+          "handler": "crash-dumps-export"
+        },
+        {
+          "key": "8",
+          "label": "Clean helper-owned dumps",
+          "handler": "crash-dumps-clean"
         }
       ]
     },

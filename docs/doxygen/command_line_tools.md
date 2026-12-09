@@ -305,6 +305,40 @@ Use `gamewip history list` for the newest 25 receipts, `gamewip history list all
 for complete history, `gamewip history show latest`, and
 `gamewip history clean <selector>` to inspect or clean that owned history.
 
+## Crash dumps
+
+Open **Advanced > Crash dumps** to inspect the current policy, enable or disable
+automatic dumps, list project dumps, open a dump, export one, or clean the
+helper-owned dump folder. The helper-owned folder is
+`<storage-root>/crashdumps/<platform>` (default
+`build/gamewip/crashdumps/<platform>`).
+
+On Windows, enabling requests administrator approval and configures full Windows
+Error Reporting LocalDumps for the project's executable names, retaining up to
+10 dumps per executable in the helper-owned folder. Windows keys LocalDumps by
+executable basename, so another application using one of these names can match
+the same policy. Disabling restores only the per-executable values that the
+helper originally replaced; it leaves unrelated values and the global
+LocalDumps policy unchanged. A global LocalDumps policy can therefore continue
+to capture project crashes after the helper's per-executable policy is
+disabled. Listing checks the helper folder, configured global and
+per-executable LocalDumps folders, and the standard
+`%LOCALAPPDATA%\CrashDumps` folder when no global folder is configured.
+Cleanup removes files inside the marked helper-owned folder while preserving
+its directory and ownership marker. Viewing opens a dump in WinDbg when it is
+available, otherwise through the Windows file association. Export copies a
+selected dump into the helper-owned folder.
+
+On Linux, the helper enables a soft `RLIMIT_CORE` increase only for project
+executables inside the selected build tree when they are launched through the
+GameWIP helper. It does not raise the hard limit or change kernel or systemd
+configuration. Whether a core is retained still depends on the hard limit and
+the host's `systemd-coredump` policy. `coredumpctl` is needed to list, inspect,
+debug, and export systemd-managed dumps. Viewing launches `coredumpctl debug`;
+exported cores go to the helper-owned folder. Cleanup removes files inside the
+marked helper-owned folder while preserving its directory and ownership marker.
+It never deletes journal or systemd-managed core files.
+
 ## Related pages
 
 - @ref project_environment_setup

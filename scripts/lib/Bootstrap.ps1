@@ -30,11 +30,13 @@ if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropS
 {
     . (Join-Path $ScriptsRoot 'platform/windows/Environment.ps1')
     . (Join-Path $ScriptsRoot 'platform/windows/Tracy.ps1')
+    . (Join-Path $ScriptsRoot 'platform/windows/CrashDumps.ps1')
     Update-GameWipProcessPath
 }
 elseif ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Linux))
 {
     . (Join-Path $ScriptsRoot 'platform/linux/Tracy.ps1')
+    . (Join-Path $ScriptsRoot 'platform/linux/CrashDumps.ps1')
 }
 
 foreach ($defaultVariable in @{
@@ -92,6 +94,7 @@ $libraryFiles = @(
     'Workflows.ps1',
     'Unicode.ps1',
     'HidUsage.ps1',
+    'CrashDumps.ps1',
     'Formatting.ps1',
     'Tools.ps1',
     'ToolOwnership.ps1',
@@ -123,6 +126,7 @@ $libraryFiles = @(
     'Interactive/Tools.ps1',
     'Interactive/Repository.ps1',
     'Interactive/HidUsage.ps1',
+    'Interactive/CrashDumps.ps1',
     'Interactive/Advanced.ps1',
     'Interactive/RootMenu.ps1'
 )
