@@ -5,6 +5,7 @@
 #include "input/internal/results.h"
 
 #include <algorithm>
+#include <limits>
 #include <new>
 #include <utility>
 
@@ -13,7 +14,7 @@ namespace GameWIP::Input
     namespace
     {
         using OperationResult = GameWIP::Status::Types::Result<void>;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
         [[nodiscard]] OperationResult failure(StatusCode code) noexcept
@@ -38,7 +39,7 @@ namespace GameWIP::Input
         std::unique_ptr<Decoder> decoder,
         const DecoderOptions &options) noexcept
     {
-        if(id.empty() || id.find('\0') != std::string_view::npos || decoder == nullptr || options.maximumProposals == 0 ||
+        if(id.empty() || id.contains('\0') || decoder == nullptr || options.maximumProposals == 0 ||
            (options.parsedHidFields && !options.rawReports) ||
            (options.featureReports && (options.maximumPendingFeatureRequests == 0 || options.maximumPendingFeatureRequests > 256 ||
                                        options.maximumFeatureReportBytes == 0 || options.maximumFeatureReportBytes > 65536)))
@@ -55,10 +56,15 @@ namespace GameWIP::Input
         {
             return failure(StatusCode::AlreadyExists);
         }
+        if(entries_.size() >= std::numeric_limits<decltype(Types::DecoderId::value)>::max())
+        {
+            return failure(StatusCode::SizeLimitExceeded);
+        }
 
         try
         {
             Entry entry{};
+            entry.token.value = static_cast<decltype(entry.token.value)>(entries_.size() + 1);
             entry.id = id;
             entry.decoder = std::move(decoder);
             entry.options = options;
@@ -178,6 +184,51 @@ namespace GameWIP::Input
             }
 
             DecoderBatchView decoderBatch = batch;
+            if(!suppressedObservations_.empty())
+            {
+                entrySuppressedObservations_.clear();
+                for(const ObservationView &observation : suppressedObservations_)
+                {
+                    const bool ownsSuppression = std::any_of(
+                        entry.nativeSuppressions.begin(),
+                        entry.nativeSuppressions.end(),
+                        [&observation](const NativeElementSuppressionRecord &suppression)
+                        {
+                            return suppression.observeValues && suppression.element == observation.element;
+                        });
+                    if(ownsSuppression)
+                    {
+                        entrySuppressedObservations_.push_back(observation);
+                    }
+                }
+
+                if(!entrySuppressedObservations_.empty())
+                {
+                    entryObservations_.clear();
+                    if(entrySuppressedObservations_.size() > std::numeric_limits<std::size_t>::max() - batch.observations.size())
+                    {
+                        return failure(StatusCode::SizeLimitExceeded);
+                    }
+                    entryObservations_.reserve(batch.observations.size() + entrySuppressedObservations_.size());
+                    std::size_t visibleIndex = 0;
+                    std::size_t suppressedIndex = 0;
+                    while(visibleIndex < batch.observations.size() || suppressedIndex < entrySuppressedObservations_.size())
+                    {
+                        const bool haveVisible = visibleIndex < batch.observations.size();
+                        const bool haveSuppressed = suppressedIndex < entrySuppressedObservations_.size();
+                        if(haveVisible && (!haveSuppressed || batch.observations[visibleIndex].sequence <
+                                                                  entrySuppressedObservations_[suppressedIndex].sequence))
+                        {
+                            entryObservations_.push_back(batch.observations[visibleIndex++]);
+                        }
+                        else
+                        {
+                            entryObservations_.push_back(entrySuppressedObservations_[suppressedIndex++]);
+                        }
+                    }
+                    decoderBatch.observations = entryObservations_;
+                }
+            }
             if(!entry.options.rawReports)
             {
                 decoderBatch.rawReports = {};
@@ -309,6 +360,25 @@ namespace GameWIP::Input
             });
     }
 
+    bool Internal::DecoderManager::observesSuppressedElement(const SystemState &state, Types::ElementId element) const noexcept
+    {
+        const Types::ElementId resolvedElement = state.resolveElementId(element);
+        return std::any_of(
+            entries_.begin(),
+            entries_.end(),
+            [&state, resolvedElement](const Entry &entry)
+            {
+                return entry.enabled &&
+                       std::any_of(
+                           entry.nativeSuppressions.begin(),
+                           entry.nativeSuppressions.end(),
+                           [&state, resolvedElement](const NativeElementSuppressionRecord &suppression)
+                           {
+                               return suppression.observeValues && state.resolveElementId(suppression.inputElement) == resolvedElement;
+                           });
+            });
+    }
+
     std::uint64_t Internal::DecoderManager::failureCount() const noexcept
     {
         return failureCount_;
@@ -317,6 +387,17 @@ namespace GameWIP::Input
     std::span<const Types::DecoderFailureInfo> Internal::DecoderManager::failures() const noexcept
     {
         return failures_;
+    }
+
+    std::string_view Internal::DecoderManager::decoderName(Types::DecoderId id) const noexcept
+    {
+        if(!id.isValid())
+        {
+            return {};
+        }
+
+        const std::size_t index = static_cast<std::size_t>(id.value - 1);
+        return index < entries_.size() && entries_[index].token == id ? std::string_view{entries_[index].id} : std::string_view{};
     }
 
     void Internal::DecoderManager::recordFailure(const Entry &entry, Types::DecoderFailureStage stage, GameWIP::Status::Types::Status status) noexcept
@@ -365,7 +446,7 @@ namespace GameWIP::Input
             return {};
         }
 
-        const auto updateRawCapture = [&state]() noexcept
+        const auto updateRawCapture = [&state] noexcept
         {
             const bool enabled = state.captureRawReportsRequested || state.decoders->wantsRawReports();
             state.configuration.captureRawReports = enabled;

@@ -2,6 +2,7 @@
 /// @brief Tests decoder-owned visibility for backend controls.
 
 #include "validation/tests/input/decoder_visibility_test.h"
+#include "validation/tests/input/input_configuration.h"
 
 #include "input/decoder.h"
 #include "input/input.h"
@@ -15,6 +16,7 @@
 namespace GameWIP::Test::InputVisibilityTests
 {
     namespace Input = GameWIP::Input;
+    namespace InputTest = GameWIP::Test::InputTests;
     namespace Status = GameWIP::Status::Types;
     namespace TestSupport = GameWIP::TestSupport;
 
@@ -144,7 +146,7 @@ namespace GameWIP::Test::InputVisibilityTests
         {
             return;
         }
-        if(!context.expectTrue("visibility system opens", input.open().ok()))
+        if(!context.expectTrue("visibility system opens", input.open(InputTest::configurationWithoutNativeBackends()).ok()))
         {
             return;
         }

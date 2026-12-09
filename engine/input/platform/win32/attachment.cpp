@@ -1,60 +1,71 @@
 /// @file attachment.cpp
 /// @brief Implements the Win32 Input attachment lifecycle and backend polling.
 
-#include "input/win32.h"
+#include "input/platform/win32/internal/attachment.h"
 
+#include "input/internal/backend_writer.h"
 #include "input/internal/results.h"
-#include "input/platform/backend.h"
+#include "input/internal/provider_registry.h"
 #include "input/platform/win32/internal/attachment_state.h"
 #include "input/platform/win32/internal/device_helpers.h"
+#include "input/platform/win32/internal/helpers/raw_input_packet.h"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <format>
 #include <new>
 #include <string>
 #include <utility>
+
+#include <hidusage.h>
 
 namespace GameWIP::Input::Platform::Win32
 {
     namespace
     {
-        std::atomic<AttachmentState *> processRegistrationOwner{nullptr};
-    }
+        std::atomic<AttachmentState *> processAttachmentOwner{nullptr};
+
+        [[nodiscard]] std::shared_ptr<AttachmentState> makeAttachmentState() noexcept
+        {
+            try
+            {
+                return std::make_shared<AttachmentState>();
+            }
+            catch(const std::bad_alloc &)
+            {
+                return {};
+            }
+        }
+
+        [[nodiscard]] GameWIP::Status::Types::Status detachBackendModules(AttachmentState &attachment) noexcept
+        {
+            if(attachment.state == nullptr)
+            {
+                return {};
+            }
+
+            const std::span<const Internal::Backends::Module> modules = Internal::Backends::modules();
+            for(std::size_t index = modules.size(); index > 0;)
+            {
+                const Internal::Backends::Module &module = modules[--index];
+                if(!module.platformAvailable || module.detach == nullptr)
+                {
+                    continue;
+                }
+
+                const GameWIP::Status::Types::Status detachStatus = module.detach(*attachment.state, &attachment);
+                if(!detachStatus.ok())
+                {
+                    return detachStatus;
+                }
+            }
+            return {};
+        }
+    } // namespace
 
     /// ------------------------------------------------------------
     /// Backend selection and status
     /// ------------------------------------------------------------
-
-    [[nodiscard]] static std::string nativeCodeDetail(
-        std::int64_t nativeCode,
-        GameWIP::Status::Types::NativeCodeDomain domain = GameWIP::Status::Types::NativeCodeDomain::Win32Error)
-    {
-        return std::format("native={} 0x{:08X}", GameWIP::Status::Types::nativeCodeDomainName(domain), static_cast<std::uint32_t>(nativeCode));
-    }
-
-    [[nodiscard]] static std::string nativeCodeDetail(const GameWIP::Status::Types::Status &status)
-    {
-        const GameWIP::Status::Types::Diagnostic *diagnostic = status.diagnostic();
-        if(diagnostic == nullptr || !diagnostic->nativeCode.has_value())
-        {
-            return {};
-        }
-
-        return nativeCodeDetail(diagnostic->nativeCode->value, diagnostic->nativeCode->domain);
-    }
-
-    bool backendSelected(const Types::Configuration &configuration, Types::BackendKind backend) noexcept
-    {
-        if(!configuration.enabledBackends.has_value())
-        {
-            return true;
-        }
-
-        const auto &enabledBackends = *configuration.enabledBackends;
-        return std::find(enabledBackends.begin(), enabledBackends.end(), backend) != enabledBackends.end();
-    }
 
     void setBackendStatus(AttachmentState &attachment, Types::BackendKind backend, Types::BackendStatus statusValue, std::string_view detail)
     {
@@ -70,6 +81,43 @@ namespace GameWIP::Input::Platform::Win32
             entry->status = statusValue;
             entry->detail.assign(detail);
         }
+
+        if(attachment.state != nullptr)
+        {
+            const GameWIP::Status::Types::Status updateStatus = Internal::setBackendStatus(*attachment.state, backend, statusValue, detail);
+            if(!updateStatus.ok())
+            {
+                throw std::bad_alloc{};
+            }
+        }
+    }
+
+    void resetAttachmentBackendStatuses(AttachmentState &attachment) noexcept
+    {
+        if(attachment.state == nullptr)
+        {
+            return;
+        }
+
+        for(Types::BackendInfo &backend : attachment.backendStatuses)
+        {
+            backend.status = Internal::backendSelected(attachment.state->configuration, backend.backend) ? Types::BackendStatus::NotAttached
+                                                                                                         : Types::BackendStatus::Disabled;
+            backend.detail.clear();
+
+            const auto systemBackend = std::find_if(
+                attachment.state->backendStatuses.begin(),
+                attachment.state->backendStatuses.end(),
+                [&backend](const Types::BackendInfo &candidate)
+                {
+                    return candidate.backend == backend.backend;
+                });
+            if(systemBackend != attachment.state->backendStatuses.end())
+            {
+                systemBackend->status = backend.status;
+                systemBackend->detail.clear();
+            }
+        }
     }
 
     /// ------------------------------------------------------------
@@ -77,7 +125,7 @@ namespace GameWIP::Input::Platform::Win32
     /// ------------------------------------------------------------
 
     Attachment::Attachment() noexcept
-        : impl_(std::unique_ptr<AttachmentState>(new (std::nothrow) AttachmentState{}))
+        : impl_(makeAttachmentState())
     {
     }
 
@@ -110,11 +158,6 @@ namespace GameWIP::Input::Platform::Win32
         return GameWIP::Status::Types::Result<std::vector<Types::BackendInfo>>::success(std::move(result));
     }
 
-    GameWIP::Status::Types::Result<void> Attachment::poll() noexcept
-    {
-        return GameWIP::Input::Internal::result(pollStatus());
-    }
-
     GameWIP::Status::Types::Status Attachment::attachStatus(System &system, void *windowHandle) noexcept
     {
         // Validate the attachment target and Input session.
@@ -143,14 +186,14 @@ namespace GameWIP::Input::Platform::Win32
             return status(Code::ResourceBusy);
         }
 
-        if(system.impl_->backendHooks.beforeCapture != nullptr)
+        if(impl_->providerToken != 0)
         {
             return status(Code::AlreadyOpen);
         }
 
-        // Claim the process-wide native registration slot.
+        // Claim the process-wide Win32 attachment slot.
         AttachmentState *expected = nullptr;
-        if(!processRegistrationOwner.compare_exchange_strong(expected, impl_.get(), std::memory_order_acq_rel))
+        if(!processAttachmentOwner.compare_exchange_strong(expected, impl_.get(), std::memory_order_acq_rel))
         {
             return status(Code::ResourceBusy);
         }
@@ -159,217 +202,78 @@ namespace GameWIP::Input::Platform::Win32
         {
             // Bind the attachment to the session and window.
             impl_->system = &system;
+            impl_->state = system.impl_.get();
             impl_->windowHandle = windowHandle;
             impl_->attached = true;
 
-            // Reset backend status before initialization.
-            for(Types::BackendInfo &backend : impl_->backendStatuses)
+            // Prepare status entries from the build-generated backend catalog.
+            impl_->backendStatuses.clear();
+            for(const Internal::Backends::Module &module : Internal::Backends::modules())
             {
-                backend.status = backendSelected(system.impl_->configuration, backend.backend) ? Types::BackendStatus::Unavailable
-                                                                                               : Types::BackendStatus::Disabled;
-                backend.detail.clear();
+                if(!module.requiresAttachment)
+                {
+                    continue;
+                }
+
+                const bool selected = Internal::backendSelected(system.impl_->configuration, module.backend);
+                const Types::BackendStatus backendStatus = !selected                   ? Types::BackendStatus::Disabled
+                                                           : !module.platformAvailable ? Types::BackendStatus::Unsupported
+                                                                                       : Types::BackendStatus::NotAttached;
+                const std::string_view detail =
+                    !selected ? std::string_view{}
+                              : (!module.platformAvailable ? module.unavailableDetail : std::string_view{"Requires Input::Attachment"});
+                impl_->backendStatuses.push_back({.backend = module.backend, .status = backendStatus, .detail = std::string(detail)});
             }
 
-            // Apply the configured backend selection.
-            impl_->rawInputEnabled = backendSelected(system.impl_->configuration, Types::BackendKind::Win32RawInput);
-            impl_->hidEnabled = backendSelected(system.impl_->configuration, Types::BackendKind::Win32Hid);
-            impl_->xinputEnabled = backendSelected(system.impl_->configuration, Types::BackendKind::XInput);
-            impl_->gameInputEnabled = backendSelected(system.impl_->configuration, Types::BackendKind::GameInput);
-            impl_->directInputEnabled = backendSelected(system.impl_->configuration, Types::BackendKind::DirectInput);
-            impl_->windowMessagesEnabled = backendSelected(system.impl_->configuration, Types::BackendKind::Win32WindowMessage);
-
-            // Register Raw Input, HID, and XInput sources.
-            if(impl_->rawInputEnabled)
+            // Retain attachment state before acquiring native resources.
+            const auto provider = Internal::registerProvider(
+                *system.impl_,
+                Internal::Backends::Hooks{
+                    .capture = &Attachment::captureProvider,
+                    .stop = &Attachment::stopProvider,
+                    .failureContext = "Input attachment capture failed",
+                    .context = impl_.get(),
+                },
+                impl_);
+            if(!provider.ok())
             {
-                const GameWIP::Status::Types::Status rawInputStatus =
-                    registerRawInputCollection(*impl_, HID_USAGE_PAGE_GENERIC, 0, RIDEV_PAGEONLY | RIDEV_DEVNOTIFY);
-                if(rawInputStatus.ok())
-                {
-                    setBackendStatus(*impl_, Types::BackendKind::Win32RawInput, Types::BackendStatus::Enabled);
-                }
-                else
-                {
-                    impl_->rawInputEnabled = false;
-                    ++system.impl_->health.totalBackendFailures;
-                    setBackendStatus(*impl_, Types::BackendKind::Win32RawInput, Types::BackendStatus::Failed, nativeCodeDetail(rawInputStatus));
-                }
+                const GameWIP::Status::Types::Status &providerStatus = provider.status();
+                const GameWIP::Status::Types::Status rollbackStatus = detachStatus();
+                return rollbackStatus.ok() ? providerStatus : rollbackStatus;
             }
+            impl_->providerToken = provider.value();
 
-            if(impl_->hidEnabled)
+            // Let each selected module acquire its own attachment resources.
+            for(const Internal::Backends::Module &module : Internal::Backends::modules())
             {
-                if(!registerHidDeviceNotification(*impl_))
+                if(!module.platformAvailable || module.attach == nullptr || !Internal::backendSelected(system.impl_->configuration, module.backend))
                 {
-                    const DWORD error = GetLastError();
-                    ++system.impl_->health.totalBackendFailures;
-                    setBackendStatus(*impl_, Types::BackendKind::Win32Hid, Types::BackendStatus::Failed, nativeCodeDetail(error));
-                    impl_->hidEnabled = false;
+                    continue;
                 }
-                else
+
+                const GameWIP::Status::Types::Status moduleStatus = module.attach(*system.impl_, impl_.get());
+                if(moduleStatus.ok())
                 {
-                    const GameWIP::Status::Types::Status hidCollectionsStatus = registerHidCollections(*impl_);
-                    if(hidCollectionsStatus.ok())
-                    {
-                        setBackendStatus(*impl_, Types::BackendKind::Win32Hid, Types::BackendStatus::Enabled);
-                    }
-                    else
-                    {
-                        ++system.impl_->health.totalBackendFailures;
-                        setBackendStatus(*impl_, Types::BackendKind::Win32Hid, Types::BackendStatus::Failed, nativeCodeDetail(hidCollectionsStatus));
-                        unregisterHidDeviceNotification(*impl_);
-                        impl_->hidEnabled = false;
-                    }
+                    continue;
                 }
-            }
-
-            if(impl_->xinputEnabled)
-            {
-                loadXInput(*impl_);
-                if(impl_->xinputGetState != nullptr)
+                if(moduleStatus.code() == Code::OutOfMemory)
                 {
-                    setBackendStatus(*impl_, Types::BackendKind::XInput, Types::BackendStatus::Enabled);
+                    const GameWIP::Status::Types::Status rollbackStatus = detachStatus();
+                    return rollbackStatus.ok() ? moduleStatus : rollbackStatus;
                 }
-                else
-                {
-                    setBackendStatus(*impl_, Types::BackendKind::XInput, Types::BackendStatus::Unavailable, "XInput runtime not found");
-                    impl_->xinputEnabled = false;
-                }
+
+                system.impl_->recordBackendFailure(module.backend, std::nullopt, "Backend attachment failed", moduleStatus);
+                const GameWIP::Status::Types::Diagnostic *diagnostic = moduleStatus.diagnostic();
+                const std::string_view detail = diagnostic == nullptr ? std::string_view{"Backend attachment failed"} : diagnostic->message;
+                setBackendStatus(*impl_, module.backend, Types::BackendStatus::Failed, detail);
             }
-
-            // Connect the attachment to the capture lifecycle.
-            system.impl_->backendHooks.beforeCapture = &Attachment::beforeCapture;
-            system.impl_->backendHooks.close = &Attachment::closeSystem;
-
-            system.impl_->backendHooks.context = impl_.get();
-
-            // Enumerate native devices and add fallback sources.
-            const bool enumerated = (impl_->rawInputEnabled || impl_->hidEnabled) ? enumerateNativeDevices(*system.impl_, *impl_) : true;
-            if(!enumerated)
-            {
-                ++system.impl_->health.totalBackendFailures;
-            }
-
-            const auto hasRole = [this](DeviceRole role)
-            {
-                return std::any_of(
-                    impl_->devices.begin(),
-                    impl_->devices.end(),
-                    [role](const DeviceBinding &device)
-                    {
-                        return device.role == role;
-                    });
-            };
-
-            if(impl_->rawInputEnabled && (!enumerated || !hasRole(DeviceRole::Keyboard)))
-            {
-                addDevice(*system.impl_, *impl_, DeviceRole::Keyboard, 0, "Keyboard", {}, true);
-            }
-
-            if(impl_->rawInputEnabled && (!enumerated || !hasRole(DeviceRole::Mouse)))
-            {
-                addDevice(*system.impl_, *impl_, DeviceRole::Mouse, 0, "Mouse", {}, true);
-            }
-
-            if(impl_->windowMessagesEnabled)
-            {
-                setBackendStatus(*impl_, Types::BackendKind::Win32WindowMessage, Types::BackendStatus::Enabled);
-                addDevice(
-                    *system.impl_,
-                    *impl_,
-                    DeviceRole::Pointer,
-                    0,
-                    "Window Pointer",
-                    {},
-                    true,
-                    Types::SourceInfo{
-                        .backend = Types::BackendKind::Win32WindowMessage,
-                        .backendName = "Win32 Window Messages",
-                        .active = true,
-                        .persistentKey = "win32:window:pointer:" + std::to_string(surfaceValue(impl_->windowHandle)),
-                        .identityConfidence = Types::IdentityConfidence::ConnectionPath,
-                    });
-            }
-
-            // Initialize the optional polling backends.
-            if(impl_->directInputEnabled)
-            {
-                const GameWIP::Status::Types::Status directInputStatus = initializeDirectInput(*impl_);
-                if(directInputStatus.ok())
-                {
-                    setBackendStatus(*impl_, Types::BackendKind::DirectInput, Types::BackendStatus::Enabled);
-                    const GameWIP::Status::Types::Status enumerationStatus = enumerateDirectInputDevices(*impl_, *system.impl_);
-                    if(!enumerationStatus.ok())
-                    {
-                        ++system.impl_->health.totalBackendFailures;
-                        setBackendStatus(*impl_, Types::BackendKind::DirectInput, Types::BackendStatus::Failed, nativeCodeDetail(enumerationStatus));
-                    }
-                }
-                else
-                {
-                    if(directInputStatus.code() != Code::Unsupported)
-                    {
-                        ++system.impl_->health.totalBackendFailures;
-                    }
-                    const Types::BackendStatus backendStatus =
-                        directInputStatus.code() == Code::Unsupported ? Types::BackendStatus::Unavailable : Types::BackendStatus::Failed;
-                    setBackendStatus(
-                        *impl_,
-                        Types::BackendKind::DirectInput,
-                        backendStatus,
-                        directInputStatus.code() == Code::Unsupported ? "DirectInput runtime not found" : nativeCodeDetail(directInputStatus));
-                    impl_->directInputEnabled = false;
-                }
-            }
-
-            if(impl_->gameInputEnabled)
-            {
-                const GameWIP::Status::Types::Status gameInputStatus = initializeGameInput(*impl_, *system.impl_);
-                if(gameInputStatus.ok())
-                {
-                    setBackendStatus(*impl_, Types::BackendKind::GameInput, Types::BackendStatus::Enabled);
-                }
-                else
-                {
-                    if(gameInputStatus.code() != Code::Unsupported)
-                    {
-                        ++system.impl_->health.totalBackendFailures;
-                    }
-                    const Types::BackendStatus backendStatus =
-                        gameInputStatus.code() == Code::Unsupported ? Types::BackendStatus::Unavailable : Types::BackendStatus::Failed;
-                    setBackendStatus(
-                        *impl_,
-                        Types::BackendKind::GameInput,
-                        backendStatus,
-                        gameInputStatus.code() == Code::Unsupported ? "GameInput runtime not found" : nativeCodeDetail(gameInputStatus));
-                    impl_->gameInputEnabled = false;
-                }
-            }
-
             return GameWIP::Status::Types::Status{};
         }
         catch(const std::bad_alloc &)
         {
-            // Release backends and registrations created by this attempt.
-            unregisterHidDeviceNotification(*impl_);
-            unregisterRawInput(*impl_);
-            shutdownGameInput(*impl_);
-            shutdownDirectInput(*impl_);
-            releaseXInput(*impl_);
-            processRegistrationOwner.store(nullptr, std::memory_order_release);
-
-            if(system.impl_->backendHooks.context == impl_.get())
-            {
-                // Remove callbacks installed by the partial attachment.
-                system.impl_->backendHooks = {};
-            }
-
-            // Reset attachment state before returning the allocation error.
-            impl_->system = nullptr;
-            impl_->windowHandle = nullptr;
-            impl_->attached = false;
-            impl_->devices.clear();
-            impl_->pendingHighSurrogate = 0;
-            impl_->rawInputBuffer.clear();
-            return status(Code::OutOfMemory);
+            // Reuse detach cleanup to invalidate every source published so far.
+            const GameWIP::Status::Types::Status cleanupStatus = detachStatus();
+            return cleanupStatus.ok() ? status(Code::OutOfMemory) : cleanupStatus;
         }
     }
 
@@ -388,43 +292,53 @@ namespace GameWIP::Input::Platform::Win32
             {
                 return ownerStatus;
             }
+        }
 
-            // Publish disconnects and remove capture callbacks.
+        // Keep the attachment alive if any backend needs to retry native cleanup.
+        const GameWIP::Status::Types::Status backendStatus = detachBackendModules(*impl_);
+        if(!backendStatus.ok())
+        {
+            return backendStatus;
+        }
+
+        if(impl_->system != nullptr && impl_->system->isOpen())
+        {
+            // Publish disconnects and unregister the capture provider.
             for(DeviceBinding &device : impl_->devices)
             {
                 invalidateDevice(*impl_->system->impl_, *impl_, device, Types::EventCause::Disconnected);
             }
 
-            if(impl_->system->impl_->backendHooks.context == impl_.get())
+            if(impl_->providerToken != 0)
             {
-                impl_->system->impl_->backendHooks = {};
+                const GameWIP::Status::Types::Status providerStatus = Internal::unregisterProvider(*impl_->system->impl_, impl_->providerToken);
+                if(!providerStatus.ok() && providerStatus.code() != Code::NotFound)
+                {
+                    return providerStatus;
+                }
+                impl_->providerToken = 0;
             }
         }
 
-        // Stop backends and release native registrations.
-        unregisterHidDeviceNotification(*impl_);
-        unregisterRawInput(*impl_);
-        releaseXInput(*impl_);
-        shutdownGameInput(*impl_);
-        shutdownDirectInput(*impl_);
+        resetAttachmentBackendStatuses(*impl_);
 
         AttachmentState *owner = impl_.get();
-        processRegistrationOwner.compare_exchange_strong(owner, nullptr, std::memory_order_acq_rel);
+        processAttachmentOwner.compare_exchange_strong(owner, nullptr, std::memory_order_acq_rel);
 
         // Clear attachment state.
         impl_->system = nullptr;
+        impl_->state = nullptr;
         impl_->windowHandle = nullptr;
         impl_->attached = false;
         impl_->devices.clear();
-        impl_->pendingHighSurrogate = 0;
-        impl_->rawInputBuffer.clear();
+        impl_->windowMessages.pendingHighSurrogate = 0;
 
         return GameWIP::Status::Types::Status{};
     }
 
     bool Attachment::isAttached() const noexcept
     {
-        return impl_ != nullptr && impl_->attached && impl_->system != nullptr && impl_->system->isOpen();
+        return impl_ != nullptr && impl_->attached && impl_->state != nullptr && impl_->state->open && !impl_->state->closing;
     }
 
     GameWIP::Status::Types::Status Attachment::backendsStatus(std::vector<Types::BackendInfo> &outBackends) const noexcept
@@ -456,208 +370,126 @@ namespace GameWIP::Input::Platform::Win32
         return isAttached() ? Types::SurfaceId{surfaceValue(impl_->windowHandle)} : Types::SurfaceId{};
     }
 
-    /// ------------------------------------------------------------
-    /// Backend polling
-    /// ------------------------------------------------------------
-
-    GameWIP::Status::Types::Status Attachment::pollStatus() noexcept
+    GameWIP::Status::Types::Result<bool> Attachment::handleMessage(std::uint32_t message, std::uint64_t wParam, std::int64_t lParam) noexcept
     {
+        bool handled = false;
+        const GameWIP::Status::Types::Status operationStatus = handleMessageStatus(message, wParam, lParam, handled);
+        if(!operationStatus.ok())
+        {
+            return GameWIP::Input::Internal::failedResult<bool>(operationStatus);
+        }
+        return GameWIP::Status::Types::Result<bool>::success(handled);
+    }
+
+    GameWIP::Status::Types::Status Attachment::handleMessageStatus(
+        std::uint32_t message,
+        std::uint64_t wParam,
+        std::int64_t lParam,
+        bool &outHandled) noexcept
+    {
+        outHandled = false;
         if(impl_ == nullptr)
         {
             return status(Code::OutOfMemory);
         }
 
         const GameWIP::Status::Types::Status ownerStatus = checkAttached(*impl_);
-        return ownerStatus.ok() ? pollNative(*impl_) : ownerStatus;
-    }
-
-    GameWIP::Status::Types::Status Attachment::pollNative(AttachmentState &implementation) noexcept
-    {
-        try
+        if(!ownerStatus.ok())
         {
-            SystemState &state = *implementation.system->impl_;
-            GameWIP::Status::Types::Status pollStatus;
-
-            // Poll XInput and publish changed controller state.
-            if(implementation.xinputEnabled && implementation.xinputGetState != nullptr)
-            {
-                for(DWORD slot = 0; slot < 4; ++slot)
-                {
-                    // Read the slot state and find its current device.
-                    XINPUT_STATE packet{};
-                    const DWORD result = implementation.xinputGetState(slot, &packet);
-                    DeviceBinding *gamepad = findDevice(implementation, DeviceRole::Gamepad, slot);
-
-                    // Disconnect devices that no longer respond.
-                    if(result != ERROR_SUCCESS)
-                    {
-                        if(gamepad != nullptr)
-                        {
-                            invalidateDevice(state, implementation, *gamepad, Types::EventCause::Disconnected);
-                        }
-                        implementation.xinputHasPackets[slot] = false;
-                        continue;
-                    }
-
-                    // Create or reconnect the gamepad descriptor.
-                    if(gamepad == nullptr)
-                    {
-                        addDevice(state, implementation, DeviceRole::Gamepad, slot, "XInput Controller " + std::to_string(slot + 1), {}, true);
-                        gamepad = findDevice(implementation, DeviceRole::Gamepad, slot);
-                    }
-                    else if(!gamepad->connected)
-                    {
-                        reconnectDevice(state, implementation, *gamepad);
-                    }
-
-                    // Skip missing bindings and unchanged packets.
-                    if(gamepad == nullptr)
-                    {
-                        continue;
-                    }
-
-                    if(implementation.xinputHasPackets[slot] && implementation.xinputPackets[slot] == packet.dwPacketNumber)
-                    {
-                        continue;
-                    }
-
-                    // Save the packet number before publishing its controls.
-                    implementation.xinputPackets[slot] = packet.dwPacketNumber;
-                    implementation.xinputHasPackets[slot] = true;
-
-                    const WORD buttons = packet.Gamepad.wButtons;
-                    const std::array<std::pair<WORD, Types::StandardId>, 14> buttonMap{
-                        {{XINPUT_GAMEPAD_A, Standard::Gamepad::South},
-                         {XINPUT_GAMEPAD_B, Standard::Gamepad::East},
-                         {XINPUT_GAMEPAD_X, Standard::Gamepad::West},
-                         {XINPUT_GAMEPAD_Y, Standard::Gamepad::North},
-                         {XINPUT_GAMEPAD_DPAD_UP, Standard::Gamepad::DpadUp},
-                         {XINPUT_GAMEPAD_DPAD_DOWN, Standard::Gamepad::DpadDown},
-                         {XINPUT_GAMEPAD_DPAD_LEFT, Standard::Gamepad::DpadLeft},
-                         {XINPUT_GAMEPAD_DPAD_RIGHT, Standard::Gamepad::DpadRight},
-                         {XINPUT_GAMEPAD_LEFT_SHOULDER, Standard::Gamepad::LeftShoulder},
-                         {XINPUT_GAMEPAD_RIGHT_SHOULDER, Standard::Gamepad::RightShoulder},
-                         {XINPUT_GAMEPAD_BACK, Standard::Gamepad::Back},
-                         {XINPUT_GAMEPAD_START, Standard::Gamepad::Start},
-                         {XINPUT_GAMEPAD_LEFT_THUMB, Standard::Gamepad::LeftStickButton},
-                         {XINPUT_GAMEPAD_RIGHT_THUMB, Standard::Gamepad::RightStickButton}}};
-
-                    // Publish button states.
-                    for(const auto &[mask, standard] : buttonMap)
-                    {
-                        if(ElementBinding *button = standardElement(*gamepad, standard); button != nullptr)
-                        {
-                            publish(state, button->id, (buttons & mask) != 0, false);
-                        }
-                    }
-
-                    // Publish stick axes.
-                    if(ElementBinding *leftStick = findRole(*gamepad, ElementRole::LeftStick); leftStick != nullptr)
-                    {
-                        publish(
-                            state,
-                            leftStick->id,
-                            Types::Vector2F32{xInputAxis(packet.Gamepad.sThumbLX), xInputAxis(packet.Gamepad.sThumbLY)},
-                            false);
-                    }
-
-                    if(ElementBinding *rightStick = findRole(*gamepad, ElementRole::RightStick); rightStick != nullptr)
-                    {
-                        publish(
-                            state,
-                            rightStick->id,
-                            Types::Vector2F32{xInputAxis(packet.Gamepad.sThumbRX), xInputAxis(packet.Gamepad.sThumbRY)},
-                            false);
-                    }
-
-                    const std::array<std::pair<BYTE, Types::StandardId>, 2> triggerMap{
-                        {{packet.Gamepad.bLeftTrigger, Standard::Gamepad::LeftTrigger},
-                         {packet.Gamepad.bRightTrigger, Standard::Gamepad::RightTrigger}}};
-
-                    // Publish trigger axes.
-                    for(const auto &[value, standard] : triggerMap)
-                    {
-                        if(ElementBinding *trigger = standardElement(*gamepad, standard); trigger != nullptr)
-                        {
-                            publish(state, trigger->id, xInputTrigger(value), false);
-                        }
-                    }
-                }
-            }
-
-            // Poll the other selected backends and keyboard fallback.
-            if(implementation.directInputEnabled)
-            {
-                const GameWIP::Status::Types::Status directInputStatus = pollDirectInput(implementation, state);
-                if(!directInputStatus.ok() && pollStatus.ok())
-                {
-                    pollStatus = directInputStatus;
-                }
-            }
-
-            if(implementation.gameInputEnabled)
-            {
-                const GameWIP::Status::Types::Status gameInputStatus = pollGameInput(implementation, state);
-                if(!gameInputStatus.ok() && pollStatus.ok())
-                {
-                    pollStatus = gameInputStatus;
-                }
-            }
-
-            if(implementation.windowMessagesEnabled)
-            {
-                processWindowKeyboardTransitions(state, implementation);
-            }
-
-            return pollStatus;
+            return ownerStatus;
         }
-        catch(const std::bad_alloc &)
+
+        SystemState &state = *impl_->state;
+        if(message == WM_INPUT)
         {
-            // Mark this poll as incomplete for the next captured frame.
-            ++implementation.system->impl_->health.totalBackendFailures;
-            implementation.system->impl_->pendingDiscontinuity = true;
-            return status(Code::OutOfMemory);
+            prepareRawInputPacket(state, *impl_, lParam);
         }
+        GameWIP::Status::Types::Status firstFailure{};
+        for(const Internal::Backends::Module &module : Internal::Backends::modules())
+        {
+            if(!module.platformAvailable || module.handleMessage == nullptr || !Internal::backendSelected(state.configuration, module.backend))
+            {
+                continue;
+            }
+
+            bool moduleHandled = false;
+            const GameWIP::Status::Types::Status moduleStatus = module.handleMessage(state, impl_.get(), message, wParam, lParam, moduleHandled);
+            outHandled = outHandled || moduleHandled;
+            if(!moduleStatus.ok() && firstFailure.ok())
+            {
+                firstFailure = moduleStatus;
+            }
+        }
+        impl_->rawInputPacketReady = false;
+
+        if(message == WM_KILLFOCUS || (message == WM_ACTIVATEAPP && wParam == 0))
+        {
+            invalidateFocus(state, *impl_);
+            outHandled = true;
+        }
+
+        return firstFailure;
     }
 
     /// ------------------------------------------------------------
     /// Input session callbacks
     /// ------------------------------------------------------------
 
-    void Attachment::beforeCapture(SystemState &, void *context) noexcept
+    GameWIP::Status::Types::Status Attachment::captureProvider(Internal::BackendWriter &writer, void *context) noexcept
     {
         auto *attachment = static_cast<AttachmentState *>(context);
         if(attachment == nullptr || attachment->system == nullptr)
         {
-            return;
+            return status(Code::NotOpen);
         }
-        (void)pollNative(*attachment);
+
+        SystemState &state = *attachment->state;
+        for(const Internal::Backends::Module &module : Internal::Backends::modules())
+        {
+            if(!module.platformAvailable || module.captureAttachment == nullptr || !Internal::backendSelected(state.configuration, module.backend))
+            {
+                continue;
+            }
+
+            const GameWIP::Status::Types::Status captureStatus = module.captureAttachment(state, writer, attachment);
+            if(captureStatus.ok())
+            {
+                continue;
+            }
+
+            writer.markDiscontinuity();
+            writer.recordBackendFailure(module.backend, captureStatus, "Backend attachment capture failed");
+        }
+        return {};
     }
 
-    void Attachment::closeSystem(SystemState &, void *context) noexcept
+    GameWIP::Status::Types::Status Attachment::stopProvider(void *context) noexcept
     {
         auto *attachment = static_cast<AttachmentState *>(context);
         if(attachment == nullptr)
         {
-            return;
+            return {};
         }
 
-        // Stop backends and release native registrations.
-        unregisterHidDeviceNotification(*attachment);
-        unregisterRawInput(*attachment);
-        releaseXInput(*attachment);
-        shutdownGameInput(*attachment);
-        shutdownDirectInput(*attachment);
+        // Preserve the provider and its context when native cleanup can be retried.
+        const GameWIP::Status::Types::Status backendStatus = detachBackendModules(*attachment);
+        if(!backendStatus.ok())
+        {
+            return backendStatus;
+        }
 
         AttachmentState *owner = attachment;
-        processRegistrationOwner.compare_exchange_strong(owner, nullptr, std::memory_order_acq_rel);
+        processAttachmentOwner.compare_exchange_strong(owner, nullptr, std::memory_order_acq_rel);
 
         // Clear attachment state.
         attachment->system = nullptr;
+        resetAttachmentBackendStatuses(*attachment);
+        attachment->state = nullptr;
         attachment->windowHandle = nullptr;
         attachment->attached = false;
+        attachment->providerToken = 0;
         attachment->devices.clear();
-        attachment->pendingHighSurrogate = 0;
-        attachment->rawInputBuffer.clear();
+        attachment->windowMessages.pendingHighSurrogate = 0;
+        return {};
     }
 } // namespace GameWIP::Input::Platform::Win32

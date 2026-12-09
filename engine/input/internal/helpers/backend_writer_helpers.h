@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <span>
+#include <string_view>
 
 namespace GameWIP::Input::Internal
 {
@@ -16,6 +17,12 @@ namespace GameWIP::Input::Internal::Helpers
 {
     [[nodiscard]] bool hasActiveSource(const Types::DeviceInfo &device) noexcept;
     [[nodiscard]] Types::DeviceCategory sourceCategories(std::span<const Types::SourceInfo> sources) noexcept;
+    [[nodiscard]] std::string_view preferredDeviceName(
+        const SystemState &state,
+        std::span<const Types::SourceInfo> sources,
+        std::string_view fallback) noexcept;
+    [[nodiscard]] Types::BackendKind controlNameBackend(const Types::ElementInfo &element) noexcept;
+    [[nodiscard]] bool controlNameBackendWins(const SystemState &state, Types::BackendKind candidate, Types::BackendKind current) noexcept;
     [[nodiscard]] std::size_t findMergeTarget(const SystemState &state, const Types::DeviceInfo &device) noexcept;
     [[nodiscard]] bool hasSource(const Types::DeviceInfo &device, const Types::SourceInfo &source) noexcept;
     [[nodiscard]] bool hasElementKey(const Types::DeviceInfo &device, const Types::ElementInfo &element) noexcept;

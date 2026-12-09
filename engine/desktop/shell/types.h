@@ -1,4 +1,4 @@
-/// @file shell_types.h
+/// @file engine/desktop/shell/types.h
 /// @brief Shared portable value vocabulary for GameWIP Desktop shell integration.
 
 #pragma once

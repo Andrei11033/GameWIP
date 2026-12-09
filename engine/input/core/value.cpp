@@ -3,6 +3,7 @@
 
 #include "input/internal/value.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <type_traits>
@@ -12,6 +13,129 @@ namespace GameWIP::Input::Internal
 {
     namespace
     {
+        [[nodiscard]] std::optional<long double> numericScalar(const Types::Scalar &value) noexcept
+        {
+            return std::visit(
+                [](const auto current) -> std::optional<long double>
+                {
+                    const long double converted = static_cast<long double>(current);
+                    return std::isfinite(converted) ? std::optional<long double>{converted} : std::nullopt;
+                },
+                value);
+        }
+
+        [[nodiscard]] bool hasPhysicalUnit(Types::Unit unit) noexcept
+        {
+            switch(unit)
+            {
+            case Types::Unit::Metre:
+            case Types::Unit::Radian:
+            case Types::Unit::Degree:
+            case Types::Unit::Second:
+            case Types::Unit::MetrePerSecond:
+            case Types::Unit::MetrePerSecondSquared:
+            case Types::Unit::RadianPerSecond:
+            case Types::Unit::DegreePerSecond:
+            case Types::Unit::Tesla:
+            case Types::Unit::Newton:
+                return true;
+            case Types::Unit::Unspecified:
+            case Types::Unit::Count:
+            case Types::Unit::Pixel:
+            case Types::Unit::NormalizedByBackend:
+            case Types::Unit::Percent:
+                return false;
+            }
+            return true;
+        }
+
+        [[nodiscard]] bool hasMeaningfulRangeUnit(Types::Unit unit) noexcept
+        {
+            return hasPhysicalUnit(unit) || unit == Types::Unit::Count || unit == Types::Unit::Pixel || unit == Types::Unit::Percent;
+        }
+
+        [[nodiscard]] bool hasNormalizedBackendUnit(Types::Unit unit) noexcept
+        {
+            return unit == Types::Unit::NormalizedByBackend;
+        }
+
+        [[nodiscard]] std::optional<double> normalizedComponent(
+            const Types::Value &value,
+            const Types::ElementInfo &element,
+            std::size_t componentIndex) noexcept
+        {
+            if(element.reporting != Types::ReportingMode::Absolute)
+            {
+                return std::nullopt;
+            }
+
+            const auto componentInfo = std::find_if(
+                element.components.begin(),
+                element.components.end(),
+                [componentIndex](const Types::ComponentInfo &candidate)
+                {
+                    return candidate.index == componentIndex;
+                });
+            if(componentInfo == element.components.end())
+            {
+                return std::nullopt;
+            }
+
+            const Types::NumericInfo &numeric = componentInfo->numeric;
+            if(numeric.unit == Types::Unit::NormalizedByBackend)
+            {
+                const std::optional<Types::Scalar> raw = component(value, componentIndex);
+                const std::optional<long double> current = raw.has_value() ? numericScalar(*raw) : std::nullopt;
+                if(!current.has_value())
+                {
+                    return std::nullopt;
+                }
+                const double result = static_cast<double>(*current);
+                return std::isfinite(result) ? std::optional<double>{result} : std::nullopt;
+            }
+
+            if(numeric.normalization == Types::NormalizationMode::None || hasPhysicalUnit(numeric.unit) || !numeric.minimum.has_value() ||
+               !numeric.maximum.has_value())
+            {
+                return std::nullopt;
+            }
+
+            const std::optional<Types::Scalar> raw = component(value, componentIndex);
+            const std::optional<long double> current = raw.has_value() ? numericScalar(*raw) : std::nullopt;
+            const std::optional<long double> minimum = numericScalar(*numeric.minimum);
+            const std::optional<long double> maximum = numericScalar(*numeric.maximum);
+            if(!current.has_value() || !minimum.has_value() || !maximum.has_value() || *maximum <= *minimum)
+            {
+                return std::nullopt;
+            }
+
+            long double normalized = 0.0L;
+            if(numeric.normalization == Types::NormalizationMode::Unipolar)
+            {
+                normalized = (*current - *minimum) / (*maximum - *minimum);
+                normalized = std::clamp(normalized, 0.0L, 1.0L);
+            }
+            else
+            {
+                if(!numeric.neutral.has_value())
+                {
+                    return std::nullopt;
+                }
+
+                const std::optional<long double> neutral = numericScalar(*numeric.neutral);
+                if(!neutral.has_value() || *neutral <= *minimum || *neutral >= *maximum)
+                {
+                    return std::nullopt;
+                }
+
+                normalized = *current < *neutral ? (*current - *neutral) / (*neutral - *minimum) : (*current - *neutral) / (*maximum - *neutral);
+                normalized = std::clamp(normalized, -1.0L, 1.0L);
+            }
+
+            const double result = static_cast<double>(normalized);
+            return std::isfinite(result) ? std::optional<double>{result} : std::nullopt;
+        }
+
         /// ------------------------------------------------------------
         /// Checked accumulation
         /// ------------------------------------------------------------
@@ -140,6 +264,43 @@ namespace GameWIP::Input::Internal
         }
     } // namespace
 
+    void declareRangeNormalization(Types::NumericInfo &numeric) noexcept
+    {
+        if(numeric.normalization != Types::NormalizationMode::None || hasMeaningfulRangeUnit(numeric.unit) ||
+           hasNormalizedBackendUnit(numeric.unit) || numeric.nullStateSupported || !numeric.minimum.has_value() || !numeric.maximum.has_value())
+        {
+            return;
+        }
+
+        const std::optional<long double> minimum = numericScalar(*numeric.minimum);
+        const std::optional<long double> maximum = numericScalar(*numeric.maximum);
+        if(!minimum.has_value() || !maximum.has_value() || *maximum <= *minimum)
+        {
+            return;
+        }
+
+        if(*minimum >= 0.0L)
+        {
+            numeric.normalization = Types::NormalizationMode::Unipolar;
+            return;
+        }
+
+        if(*maximum <= 0.0L)
+        {
+            return;
+        }
+
+        if(!numeric.neutral.has_value())
+        {
+            numeric.neutral = Types::Scalar{std::int64_t{0}};
+        }
+        const std::optional<long double> neutral = numericScalar(*numeric.neutral);
+        if(neutral.has_value() && *neutral > *minimum && *neutral < *maximum)
+        {
+            numeric.normalization = Types::NormalizationMode::Bipolar;
+        }
+    }
+
     /// ------------------------------------------------------------
     /// Value description and components
     /// ------------------------------------------------------------
@@ -227,6 +388,45 @@ namespace GameWIP::Input::Internal
     bool hasValueKind(const Types::Value &value, Types::ValueKind kind) noexcept
     {
         return valueKind(value) == kind;
+    }
+
+    Types::Value logicalValue(const Types::Value &value, const Types::ElementInfo &element) noexcept
+    {
+        if(element.reporting != Types::ReportingMode::Absolute)
+        {
+            return value;
+        }
+
+        const std::size_t count = componentCount(valueKind(value));
+        if(count == 0 || count > 3)
+        {
+            return value;
+        }
+
+        const std::optional<double> x = normalizedComponent(value, element, 0);
+        if(!x.has_value())
+        {
+            return value;
+        }
+
+        if(count == 1)
+        {
+            return *x;
+        }
+
+        const std::optional<double> y = normalizedComponent(value, element, 1);
+        if(!y.has_value())
+        {
+            return value;
+        }
+
+        if(count == 2)
+        {
+            return Types::Vector2F64{*x, *y};
+        }
+
+        const std::optional<double> z = normalizedComponent(value, element, 2);
+        return z.has_value() ? Types::Value{Types::Vector3F64{*x, *y, *z}} : value;
     }
 
     std::optional<Types::Scalar> component(const Types::Value &value, std::size_t index) noexcept

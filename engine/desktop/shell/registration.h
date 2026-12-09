@@ -1,4 +1,4 @@
-/// @file shell_registration.h
+/// @file engine/desktop/shell/registration.h
 /// @brief Portable current-user shell file and URI registration for GameWIP Desktop.
 
 #pragma once

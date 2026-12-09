@@ -1,4 +1,4 @@
-/// @file display_info.h
+/// @file engine/desktop/display/info.h
 /// @brief Rich monitor and operating-system display-color inspection for GameWIP Window.
 
 #pragma once

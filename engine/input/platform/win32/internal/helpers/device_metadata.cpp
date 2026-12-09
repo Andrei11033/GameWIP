@@ -15,6 +15,7 @@
 #include <vector>
 
 #include <setupapi.h>
+#include <hidsdi.h>
 
 namespace GameWIP::Input::Platform::Win32
 {
@@ -118,23 +119,32 @@ namespace GameWIP::Input::Platform::Win32
             GUID containerId{};
             DEVPROPTYPE propertyType = 0;
             DWORD propertySize = 0;
-            if(!SetupDiGetDevicePropertyW(
-                   deviceInfoSet,
-                   &deviceData,
-                   &kContainerIdKey,
-                   &propertyType,
-                   reinterpret_cast<PBYTE>(&containerId),
-                   sizeof(containerId),
-                   &propertySize,
-                   0) ||
-               propertyType != DEVPROP_TYPE_GUID || propertySize != sizeof(containerId) ||
-               (containerId.Data1 == 0 && containerId.Data2 == 0 && containerId.Data3 == 0 &&
-                std::ranges::all_of(
-                    containerId.Data4,
-                    [](BYTE byte)
-                    {
-                        return byte == 0;
-                    })))
+            const bool containerIdRead = SetupDiGetDevicePropertyW(
+                                             deviceInfoSet,
+                                             &deviceData,
+                                             &kContainerIdKey,
+                                             &propertyType,
+                                             reinterpret_cast<PBYTE>(&containerId),
+                                             sizeof(containerId),
+                                             &propertySize,
+                                             0) != FALSE;
+            const bool containerIdHasEmptyPrefix = containerId.Data1 == 0 && containerId.Data2 == 0 && containerId.Data3 == 0;
+            const bool containerIdHasEmptySuffix = std::ranges::all_of(
+                containerId.Data4,
+                [](BYTE byte)
+                {
+                    return byte == 0;
+                });
+
+            // Windows also uses a zero-prefix, all-ones suffix as an unavailable Container ID.
+            const bool containerIdHasUnavailableSuffix = std::ranges::all_of(
+                containerId.Data4,
+                [](BYTE byte)
+                {
+                    return byte == 0xFF;
+                });
+            const bool containerIdUnavailable = containerIdHasEmptyPrefix && (containerIdHasEmptySuffix || containerIdHasUnavailableSuffix);
+            if(!containerIdRead || propertyType != DEVPROP_TYPE_GUID || propertySize != sizeof(containerId) || containerIdUnavailable)
             {
                 return {};
             }
@@ -223,55 +233,4 @@ namespace GameWIP::Input::Platform::Win32
         }
     }
 
-    [[nodiscard]] std::string hidDeviceFallbackName(bool hasNativeInfo, USAGE usagePage, USAGE usage)
-    {
-        if(!hasNativeInfo)
-        {
-            return "Opaque HID Device";
-        }
-        return "HID Device " + std::to_string(usagePage) + ":" + std::to_string(usage);
-    }
-
-    [[nodiscard]] bool isGenericDeviceName(std::string_view name) noexcept
-    {
-        return name.empty() || name == "Keyboard" || name == "Mouse" || name == "Opaque HID Device" || name.starts_with("HID Device ");
-    }
-
-    [[nodiscard]] bool hidDeviceInfo(HANDLE nativeDevice, RID_DEVICE_INFO &outInfo) noexcept
-    {
-        outInfo = {};
-        outInfo.cbSize = sizeof(outInfo);
-        UINT size = sizeof(outInfo);
-        return GetRawInputDeviceInfoW(nativeDevice, RIDI_DEVICEINFO, &outInfo, &size) != static_cast<UINT>(-1) && outInfo.dwType == RIM_TYPEHID;
-    }
-
-    [[nodiscard]] bool hidPreparsedData(HANDLE nativeDevice, std::vector<std::byte> &outPreparsedData, HIDP_CAPS &outCaps) noexcept
-    {
-        // Query and read the descriptor before parsing its capabilities.
-        UINT size = 0;
-        if(GetRawInputDeviceInfoW(nativeDevice, RIDI_PREPARSEDDATA, nullptr, &size) == static_cast<UINT>(-1) || size == 0)
-        {
-            return false;
-        }
-
-        try
-        {
-            outPreparsedData.resize(size);
-        }
-        catch(const std::bad_alloc &)
-        {
-            return false;
-        }
-
-        UINT received = size;
-        if(GetRawInputDeviceInfoW(nativeDevice, RIDI_PREPARSEDDATA, outPreparsedData.data(), &received) == static_cast<UINT>(-1) || received != size)
-        {
-            outPreparsedData.clear();
-            return false;
-        }
-
-        outCaps = {};
-        const auto preparsed = reinterpret_cast<PHIDP_PREPARSED_DATA>(outPreparsedData.data());
-        return HidP_GetCaps(preparsed, &outCaps) == HIDP_STATUS_SUCCESS;
-    }
 } // namespace GameWIP::Input::Platform::Win32

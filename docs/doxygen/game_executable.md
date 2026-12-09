@@ -92,7 +92,7 @@ These paths use the helper's default Windows AMD64 target. Direct CMake builds u
 | `--inputDebug` | Every game build | Logs non-sensor keyboard, button, axis, mouse-delta, and pointer-position changes at Debug; Trace adds event details and bounded raw reports. |
 | `--sensorDebug` | Every game build | Logs sensor-control changes at Debug; Trace adds event details. Sensor decoding remains enabled independently. |
 | `--inputDevices` | Every game build | Adds bounded grouped device descriptors at Trace. |
-| `--inputBackends=<list>` | Windows | Selects comma-separated `rawInput`, `hid`, `xinput`, `gameInput`, `directInput`, or `windowMessages` providers; `none` disables them all. Without it, all available providers are tried. |
+| `--inputBackends=<list>` | Windows | Selects comma-separated `rawInput`, `hid`, `xinput`, `gameInput`, `directInput`, `windowMessages`, or `precisionTouchpad` providers; `none` disables them all. Without it, all available providers are tried. |
 | `--windowEvents` | Every game build | Logs each Window event with its details at Debug and Trace. |
 | `--startup-tests` | `dev`, `profile`, or a custom startup-test build | Runs embedded correctness validation before runtime. Options for the separately built `GameWIPTests` executable may accompany it. |
 | `--benchmark_*` or `--v=<level>` | A custom build with startup benchmarks | Forwards Google Benchmark options to the embedded benchmark runner. |
@@ -138,16 +138,17 @@ ordinary game runtime begins.
 6. Run startup benchmarks when they were compiled into the executable.
 7. Stop startup when Google Benchmark rejects its arguments.
 8. Enter `GameWIP::Game::run()`, which composes Desktop and Input services,
-   opens the game window, attaches Input on Windows, and runs the event loop.
+   opens the game window, connects Input when the selected platform provides a
+   window-input adapter, and runs the event loop.
 9. Return the runtime facade's exit code.
 
 ## Input and Desktop integration
 
-`game/runtime/game.cpp` initializes Input before opening the Desktop window. On
-Windows it calls `GameWIP::Input::Platform::Win32::attachToWindow()` to route
-native window messages to Input. The runtime captures Input frames to report
-device changes and input activity, but does not map controls to game actions.
-See @ref input_library and @ref desktop_native_interop for contracts and error
+`game/runtime/game.cpp` initializes Input before opening the Desktop window.
+When the selected platform has a window-input adapter, it uses
+`GameWIP::Input::Attachment` to connect Input to the window. The runtime captures
+Input frames to report device changes and input activity, but does not map
+controls to game actions. See @ref input_library for its contract and error
 handling.
 
 Tracy-enabled builds emit frame marks before startup validation, startup
@@ -194,21 +195,24 @@ startup wiring into runtime composition.
 3. Open Input and a visible, focused borderless fullscreen window. By default,
    Desktop selects the display. `GAMEWIP_DISPLAY_INDEX` can select a zero-based
    entry from the enumerated display list. Desktop owns mode application and
-   restoration; see @ref desktop_fullscreen_monitors. On Windows, attach Input
-   to the window. Info logs the device count and connection changes. Debug
+   restoration; see @ref desktop_fullscreen_monitors. When the selected platform
+   provides a window-input adapter, attach Input to the window. Info logs the
+   device count and connection changes. Debug
    lists each connected logical device once with its reported name, inferred
    type, source backends, total control count, and count with standard IDs.
    Key, button, wheel, and axis changes identify their device number when
    `--inputDebug` is enabled. Win32
-   uses HID product and manufacturer strings when available, with generic labels
-   as fallback. Interfaces are grouped by Windows device-container identity
-   when available, with each interface path retained under its source.
+   uses HID product and manufacturer strings when available; missing product
+   names are reported as `Unknown`. Interfaces are grouped by Windows
+   device-container identity when available, with each interface path retained
+   under its source.
    Controls without a standard ID can still be reported by HID identity.
    `--inputDevices` adds bounded grouped source, path, and control details at
    Trace, including reported ranges. Keyboard controls are counted rather than
    expanded.
-   `--inputDebug` logs non-sensor raw axis values, mouse movement and wheel
-   deltas, and window-relative pointer position at Debug; Trace adds event
+   `--inputDebug` logs non-sensor raw axes, relative values such as mouse
+   movement and wheel deltas (`value:`), and window-relative pointer position
+   at Debug; Trace adds event
    metadata, raw keyboard fields, mouse-button flags, and one bounded report
    preview per device and backend. `--sensorDebug` logs sensor-control changes
    separately at Debug, with structured event details at Trace. It does not
@@ -245,11 +249,13 @@ that standalone color discovery, `WM_CLOSE`, and owner-thread cleanup do not
 replace the intended successful process exit code.
 
 Failure to initialize Logger, enumerate displays, open Input, open or close the
-window, attach Input, pump events, or close Input returns `EXIT_FAILURE`. Once
-Logger has started, it is flushed and shut down on every runtime result. A
-normal-path flush or shutdown failure also changes the result to
-`EXIT_FAILURE`. Undelivered operation failures retain their original status on
-stderr.
+window, attach Input, pump events, or close Input returns `EXIT_FAILURE`. An
+exception escaping the runtime session is reported through Logger and converted
+to `EXIT_FAILURE`; Logger is then flushed and shut down through the normal
+runtime path. This boundary handles C++ exceptions. It does not handle
+operating-system exceptions or process termination. A normal-path flush or
+shutdown failure also changes the result to `EXIT_FAILURE`. Undelivered
+operation failures retain their original status on stderr.
 
 Runtime messages use the registered area IDs, so the console can group and
 color each subsystem consistently. The default line layout places the padded

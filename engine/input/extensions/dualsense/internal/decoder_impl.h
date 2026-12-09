@@ -35,35 +35,35 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
     struct DeviceState
     {
         // Backend source identity
+        std::string persistentKey{};
         BackendSourceRef source{};
         Types::BackendKind backend = Types::BackendKind::Synthetic;
         Types::IdentityConfidence identityConfidence = Types::IdentityConfidence::None;
-        std::string persistentKey{};
         bool connected = true;
         bool edge = false;
 
         // Decoder-owned controls and latest report
         std::vector<NativeElementState> nativeElements{};
+        Protocol::DecodedState lastValues{};
+        std::uint8_t lastBluetoothSequence = 0;
         bool ownsControls = false;
         bool elementsRegistered = false;
         bool hasValues = false;
-        Protocol::DecodedState lastValues{};
         bool hasBluetoothSequence = false;
-        std::uint8_t lastBluetoothSequence = 0;
 
         // Feature reports and physical identity
-        FeatureReportKind pendingFeature = FeatureReportKind::None;
         std::uint64_t pendingFeatureRequestId = 0;
+        std::uint64_t retryAfterCapture = 0;
+        Protocol::SensorCalibration calibration{};
+        std::array<char, 12> pairingAddress{};
+        FeatureReportKind pendingFeature = FeatureReportKind::None;
         std::uint8_t calibrationAttempts = 0;
         std::uint8_t pairingInfoAttempts = 0;
         std::uint8_t pairingBusyRetries = 0;
         std::uint8_t calibrationBusyRetries = 0;
-        std::uint64_t retryAfterCapture = 0;
         bool pairingFeatureUnavailable = false;
         bool calibrationFeatureUnavailable = false;
         bool pairingInfoReadThisConnection = false;
-        Protocol::SensorCalibration calibration{};
-        std::array<char, 12> pairingAddress{};
         bool hasPairingAddress = false;
         bool groupSubmitted = false;
     };

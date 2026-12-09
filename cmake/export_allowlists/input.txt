@@ -5,7 +5,6 @@ GameWIP::Input::Platform::Win32::Attachment::backends
 GameWIP::Input::Platform::Win32::Attachment::detach
 GameWIP::Input::Platform::Win32::Attachment::handleMessage
 GameWIP::Input::Platform::Win32::Attachment::isAttached
-GameWIP::Input::Platform::Win32::Attachment::poll
 GameWIP::Input::Platform::Win32::Attachment::surfaceId
 GameWIP::Input::Synthetic::Source::~Source
 GameWIP::Input::Synthetic::Source::addDevice
@@ -24,6 +23,7 @@ GameWIP::Input::Decoder::stop
 GameWIP::Input::DecoderWriter::DecoderWriter
 GameWIP::Input::DecoderWriter::addElement
 GameWIP::Input::DecoderWriter::groupSources
+GameWIP::Input::DecoderWriter::invalidate
 GameWIP::Input::DecoderWriter::markDiscontinuity
 GameWIP::Input::DecoderWriter::removeElement
 GameWIP::Input::DecoderWriter::report
@@ -32,11 +32,14 @@ GameWIP::Input::DecoderWriter::restoreElement
 GameWIP::Input::DecoderWriter::setDeviceMetadata
 GameWIP::Input::DecoderWriter::suppressElement
 GameWIP::Input::System::addDecoder
+GameWIP::Input::System::backendFailures
+GameWIP::Input::System::backends
 GameWIP::Input::System::~System
 GameWIP::Input::System::capture
 GameWIP::Input::System::close
 GameWIP::Input::System::copyDeviceInfo
 GameWIP::Input::System::decoderFailures
+GameWIP::Input::System::decoderName
 GameWIP::Input::System::devices
 GameWIP::Input::System::findDevice
 GameWIP::Input::System::findElement
@@ -53,6 +56,8 @@ GameWIP::Input::Types::Frame::changeCount
 GameWIP::Input::Types::Frame::component
 GameWIP::Input::Types::Frame::componentChange
 GameWIP::Input::Types::Frame::componentDelta
+GameWIP::Input::Types::Frame::findControlState
+GameWIP::Input::Types::Frame::findDeviceState
 GameWIP::Input::Types::Frame::isDown
 GameWIP::Input::Types::Frame::pressCount
 GameWIP::Input::Types::Frame::releaseCount

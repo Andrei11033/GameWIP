@@ -6,17 +6,19 @@
 #endif
 
 #include "validation/tests/input/platform.h"
+#include "validation/tests/input/input_configuration.h"
 
 #include "desktop/window/events.h"
 #include "desktop/native/win32.h"
 #include "desktop/window.h"
 #include "input/input.h"
-#include "input/native/desktop_win32.h"
+#include "input/desktop/attachment.h"
 #include "input/platform/win32/internal/keyboard_mapping.h"
 #include "test_support/test_support.h"
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <span>
 #include <string_view>
@@ -26,6 +28,7 @@ namespace
 {
     namespace Desktop = GameWIP::Desktop;
     namespace Input = GameWIP::Input;
+    namespace InputTest = GameWIP::Test::InputTests;
     namespace TestSupport = GameWIP::TestSupport;
 
     /// ------------------------------------------------------------
@@ -35,7 +38,15 @@ namespace
     /// @brief Verifies standard and extended Win32 keyboard scan-code mappings.
     void testKeyboardMapping(TestSupport::Context &context)
     {
+        using Input::Platform::Win32::isStandardKeyboardUsage;
         using Input::Platform::Win32::keyboardUsageForScanCode;
+
+        // Standard vocabulary boundaries
+        static_cast<void>(context.expectTrue("ANSI keyboard usages have standard identities", isStandardKeyboardUsage(0x31)));
+        static_cast<void>(context.expectTrue("Application/Menu has a standard identity", isStandardKeyboardUsage(0x65)));
+        static_cast<void>(context.expectTrue("keyboard modifiers have standard identities", isStandardKeyboardUsage(0xE7)));
+        static_cast<void>(context.expectEq("non-US keys remain HID-only", false, isStandardKeyboardUsage(0x64)));
+        static_cast<void>(context.expectEq("extended function keys remain HID-only", false, isStandardKeyboardUsage(0x68)));
 
         // Modifiers
         static_cast<void>(context.expectEq("left Shift maps to HID Left Shift", std::uint32_t{0xE1}, keyboardUsageForScanCode(0x2A, false, false)));
@@ -83,12 +94,29 @@ namespace
     /// Desktop attachment
     /// ------------------------------------------------------------
 
+    void expectBackendStatus(
+        TestSupport::Context &context,
+        std::span<const Input::Types::BackendInfo> backends,
+        Input::Types::BackendKind backend,
+        Input::Types::BackendStatus expected,
+        std::string_view description)
+    {
+        const auto entry = std::find_if(
+            backends.begin(),
+            backends.end(),
+            [backend](const Input::Types::BackendInfo &candidate)
+            {
+                return candidate.backend == backend;
+            });
+        static_cast<void>(context.expectTrue(description, entry != backends.end() && entry->status == expected));
+    }
+
     /// @brief Verifies Desktop message forwarding into the Win32 Input attachment.
     void testDesktopAttachment(TestSupport::Context &context)
     {
         Input::System input;
         Desktop::Window window;
-        Input::Platform::Win32::Attachment attachment;
+        Input::Attachment attachment;
 
         // Open a hidden Desktop window and attach Input to its event stream.
         Desktop::Types::Description description;
@@ -102,17 +130,90 @@ namespace
             return;
         }
 
-        if(!context.expectTrue("Win32 Input system opens", input.open().ok()))
+        if(!context.expectTrue("Win32 Input system opens", input.open(InputTest::windowMessageConfiguration()).ok()))
         {
             return;
         }
 
-        if(!context.expectTrue("Input attaches to Desktop window", Input::Platform::Win32::attachToWindow(input, attachment, window).ok()))
+        // Check window-bound status before and after the attachment starts.
+        const auto initialBackends = input.backends();
+        if(!context.expectTrue("Input backend status is available before attachment", initialBackends.ok()))
+        {
+            return;
+        }
+        const std::span<const Input::Types::BackendInfo> initialBackendView{initialBackends.value()};
+        static_cast<void>(context.expectEq("system reports the complete backend catalog", std::size_t{10}, initialBackendView.size()));
+        expectBackendStatus(
+            context,
+            initialBackendView,
+            Input::Types::BackendKind::GameInput,
+            Input::Types::BackendStatus::Disabled,
+            "unselected GameInput remains disabled");
+        expectBackendStatus(
+            context,
+            initialBackendView,
+            Input::Types::BackendKind::Win32Hid,
+            Input::Types::BackendStatus::Disabled,
+            "unselected HID remains disabled");
+        expectBackendStatus(
+            context,
+            initialBackendView,
+            Input::Types::BackendKind::XInput,
+            Input::Types::BackendStatus::Disabled,
+            "unselected XInput remains disabled");
+        expectBackendStatus(
+            context,
+            initialBackendView,
+            Input::Types::BackendKind::Win32RawInput,
+            Input::Types::BackendStatus::Disabled,
+            "unselected Raw Input remains disabled");
+        expectBackendStatus(
+            context,
+            initialBackendView,
+            Input::Types::BackendKind::DirectInput,
+            Input::Types::BackendStatus::Disabled,
+            "unselected DirectInput remains disabled");
+        expectBackendStatus(
+            context,
+            initialBackendView,
+            Input::Types::BackendKind::Win32WindowMessage,
+            Input::Types::BackendStatus::NotAttached,
+            "selected window-message backend reports NotAttached before attach");
+
+        if(!context.expectTrue("Input attaches to Desktop window", attachment.attach(input, window).ok()))
         {
             return;
         }
         static_cast<void>(context.expectTrue("Win32 attachment reports attached", attachment.isAttached()));
         static_cast<void>(context.expectTrue("Win32 attachment exposes a surface", attachment.surfaceId().isValid()));
+
+        const auto systemBackends = input.backends();
+        const auto attachmentBackends = attachment.backends();
+        if(context.expectTrue("system backend status includes attached providers", systemBackends.ok()) &&
+           context.expectTrue("attachment backend status is available", attachmentBackends.ok()))
+        {
+            const std::span<const Input::Types::BackendInfo> systemBackendView{systemBackends.value()};
+            const std::span<const Input::Types::BackendInfo> attachmentBackendView{attachmentBackends.value()};
+            expectBackendStatus(
+                context,
+                systemBackendView,
+                Input::Types::BackendKind::Win32WindowMessage,
+                Input::Types::BackendStatus::Enabled,
+                "system reports the attached window-message backend as Enabled");
+            expectBackendStatus(
+                context,
+                attachmentBackendView,
+                Input::Types::BackendKind::Win32WindowMessage,
+                Input::Types::BackendStatus::Enabled,
+                "attachment reports its window-message backend as Enabled");
+            expectBackendStatus(
+                context,
+                systemBackendView,
+                Input::Types::BackendKind::Win32Hid,
+                Input::Types::BackendStatus::Disabled,
+                "system retains independent-provider selection status");
+            static_cast<void>(context.expectEq("attachment reports only its four backends", std::size_t{4}, attachmentBackends.value().size()));
+        }
 
         // Resolve the native handle and capture the initial device frame.
         const auto nativeHandle = Desktop::Native::Win32::getHandle(window);
@@ -120,6 +221,12 @@ namespace
         {
             return;
         }
+
+        Input::Attachment competingAttachment;
+        const auto competingAttachResult = competingAttachment.attach(input, window);
+        static_cast<void>(context.expectTrue(
+            "Win32 rejects a second active process attachment",
+            !competingAttachResult.ok() && competingAttachResult.status().code() == GameWIP::Status::Types::Code::ResourceBusy));
 
         Input::Types::Frame frame;
         if(!context.expectTrue("initial Win32 Input capture succeeds", input.capture(frame).ok()))
@@ -139,6 +246,23 @@ namespace
         }
         static_cast<void>(context.expectEq("Win32 text is forwarded", std::string_view{"A"}, frame.textUtf8()));
 
+        // Verify the aggregate keyboard fallback reports a normalized key state.
+        constexpr std::uint32_t kAScanCode = 0x1EU;
+        const LPARAM keyDownParameters = static_cast<LPARAM>(1U | (kAScanCode << 16U));
+        const ULONG_PTR keyUpBits = static_cast<ULONG_PTR>(keyDownParameters) | (ULONG_PTR{3} << 30U);
+        const LPARAM keyUpParameters = static_cast<LPARAM>(keyUpBits);
+        static_cast<void>(SendMessageW(windowHandle, WM_KEYDOWN, static_cast<WPARAM>('A'), keyDownParameters));
+        const auto pendingKeyDownCapture = input.capture(frame);
+        if(!context.expectTrue("Win32 keyboard fallback capture succeeds", pendingKeyDownCapture.ok()))
+        {
+            return;
+        }
+        const auto keyDownCapture = input.capture(frame);
+        if(!context.expectTrue("Win32 keyboard fallback captures a key press", keyDownCapture.ok()))
+        {
+            return;
+        }
+
         const auto devicesResult = input.devices();
         if(!context.expectTrue("Win32 devices are queryable", devicesResult.ok()))
         {
@@ -153,12 +277,59 @@ namespace
         }
         static_cast<void>(context.expectTrue("window pointer is discoverable", true));
 
-        const auto *position = std::get_if<Input::Types::Vector2I64>(frame.value(pointer.value()));
-        static_cast<void>(context.expectTrue("window pointer position is forwarded", position != nullptr && position->x == 123 && position->y == 45));
+        const auto key = Input::Query::findStandard(devices, {Input::Types::StandardDomain::Keyboard, 0x04U});
+        if(!key.has_value())
+        {
+            static_cast<void>(context.expectTrue("aggregate keyboard exposes the A key", false));
+            return;
+        }
+        static_cast<void>(context.expectTrue("aggregate keyboard exposes the A key", true));
+        const Input::Types::Value *keyValue = frame.value(*key);
+        const auto *keyPressed = keyValue == nullptr ? nullptr : std::get_if<bool>(keyValue);
+        if(context.expectTrue("aggregate keyboard A state is available", keyPressed != nullptr))
+        {
+            static_cast<void>(context.expectEq("aggregate keyboard reports A pressed", true, *keyPressed));
+        }
+
+        // Confirm key release reaches the same aggregate control.
+        static_cast<void>(SendMessageW(windowHandle, WM_KEYUP, static_cast<WPARAM>('A'), keyUpParameters));
+        const auto pendingKeyUpCapture = input.capture(frame);
+        if(!context.expectTrue("Win32 keyboard fallback capture succeeds", pendingKeyUpCapture.ok()))
+        {
+            return;
+        }
+        const auto keyUpCapture = input.capture(frame);
+        if(!context.expectTrue("Win32 keyboard fallback captures a key release", keyUpCapture.ok()))
+        {
+            return;
+        }
+        const Input::Types::Value *releasedKeyValue = frame.value(*key);
+        const auto *keyReleased = releasedKeyValue == nullptr ? nullptr : std::get_if<bool>(releasedKeyValue);
+        if(context.expectTrue("aggregate keyboard A state remains available", keyReleased != nullptr))
+        {
+            static_cast<void>(context.expectEq("aggregate keyboard reports A released", false, *keyReleased));
+        }
+
+        const Input::Types::Value *positionValue = frame.value(pointer.value());
+        const auto *position = positionValue == nullptr ? nullptr : std::get_if<Input::Types::Vector2I64>(positionValue);
+        if(context.expectTrue("window pointer position is available", position != nullptr))
+        {
+            static_cast<void>(context.expectEq("window pointer X coordinate is forwarded", std::int64_t{123}, position->x));
+            static_cast<void>(context.expectEq("window pointer Y coordinate is forwarded", std::int64_t{45}, position->y));
+        }
 
         // Detach the event sink before closing its owners.
-        static_cast<void>(context.expectTrue("Desktop message sink detaches", Desktop::Native::Win32::detachMessageSink(window).ok()));
         static_cast<void>(context.expectTrue("Win32 Input attachment detaches", attachment.detach().ok()));
+        const auto detachedBackends = input.backends();
+        if(context.expectTrue("system backend status remains available after detach", detachedBackends.ok()))
+        {
+            expectBackendStatus(
+                context,
+                std::span<const Input::Types::BackendInfo>{detachedBackends.value()},
+                Input::Types::BackendKind::Win32WindowMessage,
+                Input::Types::BackendStatus::NotAttached,
+                "selected window-message backend returns to NotAttached after detach");
+        }
         static_cast<void>(context.expectTrue("Win32 Input system closes", input.close().ok()));
         static_cast<void>(context.expectTrue("Win32 test window closes", window.close().ok()));
     }

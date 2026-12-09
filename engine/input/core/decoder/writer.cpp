@@ -16,7 +16,7 @@ namespace GameWIP::Input
     {
         using OperationResult = GameWIP::Status::Types::Result<void>;
         using RequestResult = GameWIP::Status::Types::Result<std::uint64_t>;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
         [[nodiscard]] OperationResult failure(StatusCode code) noexcept
@@ -85,7 +85,7 @@ namespace GameWIP::Input
         std::span<const BackendSourceRef> sources,
         Types::IdentityConfidence confidence) noexcept
     {
-        if(state_ == nullptr || localDeviceKey.empty() || localDeviceKey.find('\0') != std::string_view::npos || sources.size() < 2 ||
+        if(state_ == nullptr || localDeviceKey.empty() || localDeviceKey.contains('\0') || sources.size() < 2 ||
            confidence != Types::IdentityConfidence::DeviceUnique)
         {
             return failure(StatusCode::InvalidArgument);
@@ -123,13 +123,13 @@ namespace GameWIP::Input
 
     GameWIP::Status::Types::Result<void> DecoderWriter::setDeviceMetadata(BackendSourceRef source, const DeviceMetadataView &metadata) noexcept
     {
-        constexpr std::uint8_t knownCategories =
-            static_cast<std::uint8_t>(Types::DeviceCategory::Keyboard) | static_cast<std::uint8_t>(Types::DeviceCategory::Pointer) |
-            static_cast<std::uint8_t>(Types::DeviceCategory::GameController) | static_cast<std::uint8_t>(Types::DeviceCategory::TouchSurface) |
-            static_cast<std::uint8_t>(Types::DeviceCategory::Sensor) | static_cast<std::uint8_t>(Types::DeviceCategory::Pen);
-        const std::uint8_t categoryBits = static_cast<std::uint8_t>(metadata.categories);
-        if(state_ == nullptr || !source.isValid() || metadata.displayName.find('\0') != std::string_view::npos ||
-           (categoryBits & static_cast<std::uint8_t>(~knownCategories)) != 0)
+        constexpr std::uint32_t knownCategories =
+            static_cast<std::uint32_t>(Types::DeviceCategory::Keyboard) | static_cast<std::uint32_t>(Types::DeviceCategory::Mouse) |
+            static_cast<std::uint32_t>(Types::DeviceCategory::Pointer) | static_cast<std::uint32_t>(Types::DeviceCategory::GameController) |
+            static_cast<std::uint32_t>(Types::DeviceCategory::TouchSurface) | static_cast<std::uint32_t>(Types::DeviceCategory::Sensor) |
+            static_cast<std::uint32_t>(Types::DeviceCategory::Pen);
+        const std::uint32_t categoryBits = static_cast<std::uint32_t>(metadata.categories);
+        if(state_ == nullptr || !source.isValid() || metadata.displayName.contains('\0') || (categoryBits & ~knownCategories) != 0)
         {
             return failure(StatusCode::InvalidArgument);
         }
@@ -156,9 +156,9 @@ namespace GameWIP::Input
     GameWIP::Status::Types::Result<void> DecoderWriter::addElement(
         BackendSourceRef source,
         std::string_view localKey,
-        const ElementDescriptorView &descriptor) noexcept
+        const DecodedElementDescriptor &descriptor) noexcept
     {
-        if(state_ == nullptr || !source.isValid() || localKey.empty() || localKey.find('\0') != std::string_view::npos ||
+        if(state_ == nullptr || !source.isValid() || localKey.empty() || localKey.contains('\0') ||
            !Internal::Helpers::validElementDescriptor(
                descriptor.name,
                descriptor.identity,
@@ -183,7 +183,6 @@ namespace GameWIP::Input
             proposal.identity = descriptor.identity;
             proposal.valueKind = descriptor.kind;
             proposal.reporting = descriptor.reporting;
-            proposal.provenance = descriptor.provenance;
             proposal.components.assign(descriptor.components.begin(), descriptor.components.end());
             return appendProposal(*state_, std::move(proposal));
         }
@@ -195,7 +194,7 @@ namespace GameWIP::Input
 
     GameWIP::Status::Types::Result<void> DecoderWriter::removeElement(BackendSourceRef source, std::string_view localKey) noexcept
     {
-        if(state_ == nullptr || !source.isValid() || localKey.empty() || localKey.find('\0') != std::string_view::npos)
+        if(state_ == nullptr || !source.isValid() || localKey.empty() || localKey.contains('\0'))
         {
             return failure(StatusCode::InvalidArgument);
         }
@@ -214,7 +213,7 @@ namespace GameWIP::Input
         }
     }
 
-    GameWIP::Status::Types::Result<void> DecoderWriter::suppressElement(BackendElementRef element) noexcept
+    GameWIP::Status::Types::Result<void> DecoderWriter::suppressElement(BackendElementRef element, bool observeValues) noexcept
     {
         if(state_ == nullptr || !element.isValid())
         {
@@ -224,6 +223,7 @@ namespace GameWIP::Input
         Internal::DecoderProposal proposal{};
         proposal.kind = Internal::DecoderProposal::Kind::SuppressElement;
         proposal.element = element;
+        proposal.observeValues = observeValues;
         return appendProposal(*state_, std::move(proposal));
     }
 
@@ -250,7 +250,7 @@ namespace GameWIP::Input
         const Types::Value &value,
         Types::Timestamp timestamp) noexcept
     {
-        if(state_ == nullptr || !source.isValid() || localElementKey.empty() || localElementKey.find('\0') != std::string_view::npos ||
+        if(state_ == nullptr || !source.isValid() || localElementKey.empty() || localElementKey.contains('\0') ||
            Internal::valueKind(value) == Types::ValueKind::None)
         {
             return failure(StatusCode::InvalidArgument);
@@ -267,6 +267,35 @@ namespace GameWIP::Input
             proposal.source = source;
             proposal.key = qualifiedKey(state_->decoderId, localElementKey);
             proposal.value = value;
+            proposal.timestamp = timestamp;
+            return appendProposal(*state_, std::move(proposal));
+        }
+        catch(const std::bad_alloc &)
+        {
+            return abortBatch(state_, StatusCode::OutOfMemory);
+        }
+    }
+
+    GameWIP::Status::Types::Result<void> DecoderWriter::invalidate(
+        BackendSourceRef source,
+        std::string_view localElementKey,
+        Types::Timestamp timestamp) noexcept
+    {
+        if(state_ == nullptr || !source.isValid() || localElementKey.empty() || localElementKey.contains('\0'))
+        {
+            return failure(StatusCode::InvalidArgument);
+        }
+        if(state_->immediate)
+        {
+            return failure(StatusCode::Unsupported);
+        }
+
+        try
+        {
+            Internal::DecoderProposal proposal{};
+            proposal.kind = Internal::DecoderProposal::Kind::InvalidateValue;
+            proposal.source = source;
+            proposal.key = qualifiedKey(state_->decoderId, localElementKey);
             proposal.timestamp = timestamp;
             return appendProposal(*state_, std::move(proposal));
         }

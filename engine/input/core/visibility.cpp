@@ -23,7 +23,7 @@ namespace GameWIP::Input
 
     GameWIP::Status::Types::Status Internal::SystemState::suppressElement(Types::ElementId id) noexcept
     {
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
         id = resolveElementId(id);
@@ -71,6 +71,16 @@ namespace GameWIP::Input
         };
         pendingEvents.erase(std::remove_if(pendingEvents.begin(), pendingEvents.end(), isElementEvent), pendingEvents.end());
 
+        const auto isElementObservation = [this, id](const Internal::PendingControlObservation &observation)
+        {
+            Types::ElementId observationId = resolveElementId(observation.element);
+            observationId.device = resolveDeviceId(observationId.device);
+            return observationId == id;
+        };
+        pendingControlObservations.erase(
+            std::remove_if(pendingControlObservations.begin(), pendingControlObservations.end(), isElementObservation),
+            pendingControlObservations.end());
+
         const auto [deviceIndex, elementIndex] = findElementIndex(id);
         (void)elementIndex;
         if(deviceIndex != devices.size())
@@ -90,7 +100,7 @@ namespace GameWIP::Input
 
     GameWIP::Status::Types::Status Internal::SystemState::restoreElement(Types::ElementId id) noexcept
     {
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
         id = resolveElementId(id);
@@ -116,6 +126,9 @@ namespace GameWIP::Input
         }
 
         --suppressedElementCount;
+        states[stateIndex].becameTrueCount = 0;
+        states[stateIndex].becameFalseCount = 0;
+        states[stateIndex].repeatCount = 0;
         const auto [deviceIndex, elementIndex] = findElementIndex(id);
         (void)elementIndex;
         if(deviceIndex != devices.size())
@@ -174,6 +187,16 @@ namespace GameWIP::Input
                 return eventId == destination;
             };
             pendingEvents.erase(std::remove_if(pendingEvents.begin(), pendingEvents.end(), isDestinationEvent), pendingEvents.end());
+
+            const auto isDestinationObservation = [this, destination](const Internal::PendingControlObservation &observation)
+            {
+                Types::ElementId observationId = resolveElementId(observation.element);
+                observationId.device = resolveDeviceId(observationId.device);
+                return observationId == destination;
+            };
+            pendingControlObservations.erase(
+                std::remove_if(pendingControlObservations.begin(), pendingControlObservations.end(), isDestinationObservation),
+                pendingControlObservations.end());
         }
         else if(suppressedElementCount != 0)
         {
@@ -236,7 +259,7 @@ namespace GameWIP::Input
 
     void Internal::SystemState::appendElementState(Types::ElementState state)
     {
-        states.push_back(std::move(state));
+        states.push_back(state);
         try
         {
             elementSuppressionCounts.push_back(0);

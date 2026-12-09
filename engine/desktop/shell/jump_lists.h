@@ -1,4 +1,4 @@
-/// @file shell_jump_lists.h
+/// @file engine/desktop/shell/jump_lists.h
 /// @brief Portable jump-list and recent-item publication for GameWIP Desktop.
 
 #pragma once

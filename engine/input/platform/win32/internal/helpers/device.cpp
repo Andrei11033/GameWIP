@@ -3,6 +3,7 @@
 
 #include "input/platform/win32/internal/device_helpers.h"
 #include "input/internal/decoder_state.h"
+#include "input/internal/value.h"
 
 #include <algorithm>
 #include <string>
@@ -115,12 +116,14 @@ namespace GameWIP::Input::Platform::Win32
         std::optional<Types::Scalar> maximum,
         Types::Unit unit) noexcept
     {
-        return Types::NumericInfo{
+        Types::NumericInfo numeric{
             .nativeStorage = storage,
             .minimum = minimum,
             .maximum = maximum,
             .unit = unit,
         };
+        Internal::declareRangeNormalization(numeric);
+        return numeric;
     }
 
     [[nodiscard]] Types::ComponentInfo component(std::uint8_t index, std::string_view name, Types::NumericInfo numeric)

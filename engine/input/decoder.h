@@ -109,11 +109,25 @@ namespace GameWIP::Input
 
         // Value description
         Types::ValueKind kind = Types::ValueKind::None;                  ///< Reported value type.
-        Types::ReportingMode reporting = Types::ReportingMode::Absolute; ///< Absolute state or relative delta.
+        Types::ReportingMode reporting = Types::ReportingMode::Absolute; ///< Absolute state or relative numeric delta/Boolean sample.
         std::span<const Types::ComponentInfo> components{};              ///< Component metadata in index order.
 
         // Value provenance
         Types::ValueProvenance provenance = Types::ValueProvenance::NativeDecoded; ///< How the value was produced.
+    };
+
+    /// @brief Metadata for one element authored by a decoder.
+    struct DecodedElementDescriptor
+    {
+        // Control identity
+        std::string_view name{};           ///< Human-readable control name.
+        std::string_view persistentKey{};  ///< Optional identity shared by this control across sources of one logical device.
+        Types::ControlIdentity identity{}; ///< Standard or canonical HID identity.
+
+        // Value description
+        Types::ValueKind kind = Types::ValueKind::None;                  ///< Reported value type.
+        Types::ReportingMode reporting = Types::ReportingMode::Absolute; ///< Absolute state or relative numeric delta/Boolean sample.
+        std::span<const Types::ComponentInfo> components{};              ///< Component metadata in index order.
     };
 
     /// @brief One backend source descriptor change.
@@ -260,7 +274,7 @@ namespace GameWIP::Input
         [[nodiscard]] GameWIP::Status::Types::Result<void> addElement(
             BackendSourceRef source,
             std::string_view localKey,
-            const ElementDescriptorView &descriptor) noexcept;
+            const DecodedElementDescriptor &descriptor) noexcept;
 
         /// @brief Removes a control previously added by this decoder.
         /// @param source Source that owns the control.
@@ -270,9 +284,12 @@ namespace GameWIP::Input
 
         // Native control visibility
         /// @brief Hides a backend control from public descriptors, frame state, and events.
+        /// @details Set @p observeValues to receive future values, repeats, and invalidations privately while the element is suppressed. These
+        ///          observations are delivered only to this decoder and remain absent from public frames. By default, suppressed values are discarded.
         /// @param element Backend control to suppress while this decoder owns the suppression.
+        /// @param observeValues Whether this decoder needs future observations for the hidden element.
         /// @return Operation status.
-        [[nodiscard]] GameWIP::Status::Types::Result<void> suppressElement(BackendElementRef element) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<void> suppressElement(BackendElementRef element, bool observeValues = false) noexcept;
 
         /// @brief Restores a backend control previously suppressed by this decoder.
         /// @param element Backend control passed to suppressElement.
@@ -292,6 +309,16 @@ namespace GameWIP::Input
             const Types::Value &value,
             Types::Timestamp timestamp = {}) noexcept;
 
+        /// @brief Marks a decoded control's current value unavailable.
+        /// @param source Source that owns the decoded control.
+        /// @param localElementKey Key passed to addElement.
+        /// @param timestamp Optional source timestamp.
+        /// @return Operation status.
+        [[nodiscard]] GameWIP::Status::Types::Result<void> invalidate(
+            BackendSourceRef source,
+            std::string_view localElementKey,
+            Types::Timestamp timestamp = {}) noexcept;
+
         /// @brief Marks the current capture interval as potentially incomplete.
         /// @details Available during capture callbacks, not immediate descriptor callbacks.
         /// @return Operation status.
@@ -304,13 +331,15 @@ namespace GameWIP::Input
         /// @return Decoder-local token included with the later completion.
         [[nodiscard]] GameWIP::Status::Types::Result<std::uint64_t> requestFeatureReport(BackendSourceRef source, std::uint8_t reportId) noexcept;
 
-    private:
-        friend class Internal::DecoderManager;
-        explicit DecoderWriter(Internal::DecoderWriterState &state) noexcept;
+        // DecoderWriter is a short-lived, callback-scoped view.
         DecoderWriter(const DecoderWriter &) = delete;
         DecoderWriter &operator=(const DecoderWriter &) = delete;
         DecoderWriter(DecoderWriter &&) = delete;
         DecoderWriter &operator=(DecoderWriter &&) = delete;
+
+    private:
+        friend class Internal::DecoderManager;
+        explicit DecoderWriter(Internal::DecoderWriterState &state) noexcept;
         Internal::DecoderWriterState *state_ = nullptr;
     };
 

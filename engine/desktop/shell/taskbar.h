@@ -1,4 +1,4 @@
-/// @file shell_taskbar.h
+/// @file engine/desktop/shell/taskbar.h
 /// @brief Portable taskbar integration for GameWIP Desktop.
 
 #pragma once

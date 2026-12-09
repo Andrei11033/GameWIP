@@ -1,7 +1,4 @@
-target_sources(
-    Input
-    PRIVATE attachment.cpp devices.cpp directinput.cpp directinput_poll.cpp events.cpp gameinput.cpp hid.cpp hid_reports.cpp messages.cpp text.cpp
-)
+target_sources(Input PRIVATE attachment.cpp events.cpp)
 
 add_subdirectory(internal)
 

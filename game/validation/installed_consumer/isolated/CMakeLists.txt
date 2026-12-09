@@ -28,8 +28,9 @@ set(supported_packages
     TestSupport
 )
 
-if(GAMEWIP_DUALSENSE_ENABLED)
+if(GAMEWIP_INPUT_EXTENSIONS_ENABLED)
     list(APPEND supported_packages InputDualSense)
+    list(APPEND supported_packages InputDigitizer)
 endif()
 
 # Reject misspelled package selectors before configuring any target sources.

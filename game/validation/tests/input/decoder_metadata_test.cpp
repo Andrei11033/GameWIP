@@ -2,6 +2,7 @@
 /// @brief Tests decoder labels and capability aggregation.
 
 #include "validation/tests/input/decoder_metadata_test.h"
+#include "validation/tests/input/input_configuration.h"
 
 #include "input/decoder.h"
 #include "input/input.h"
@@ -14,6 +15,7 @@
 namespace GameWIP::Test::InputMetadataTests
 {
     namespace Input = GameWIP::Input;
+    namespace InputTest = GameWIP::Test::InputTests;
     namespace Status = GameWIP::Status::Types;
     namespace TestSupport = GameWIP::TestSupport;
 
@@ -102,7 +104,7 @@ namespace GameWIP::Test::InputMetadataTests
         MetadataProbe *second = secondDecoder.get();
         if(!context.expectTrue("first metadata decoder registers", input.addDecoder("metadata-first", std::move(firstDecoder)).ok()) ||
            !context.expectTrue("second metadata decoder registers", input.addDecoder("metadata-second", std::move(secondDecoder)).ok()) ||
-           !context.expectTrue("metadata system opens", input.open().ok()))
+           !context.expectTrue("metadata system opens", input.open(InputTest::configurationWithoutNativeBackends()).ok()))
         {
             return;
         }
@@ -151,6 +153,28 @@ namespace GameWIP::Test::InputMetadataTests
         static_cast<void>(context.expectEq("second metadata contribution succeeds", Status::Code::Success, second->metadataStatus()));
         static_cast<void>(
             context.expectTrue("metadata source reference is retained", first->source().isValid() && first->source() == second->source()));
+
+        Input::Types::Frame metadataFrame;
+        if(!context.expectTrue("metadata capability frame captures", input.capture(metadataFrame).ok()))
+        {
+            return;
+        }
+        std::size_t combinedCategoryCount = 0;
+        for(const Input::Types::DeviceState &state :
+            metadataFrame.devices(Input::Types::DeviceCategory::Sensor | Input::Types::DeviceCategory::TouchSurface))
+        {
+            static_cast<void>(state);
+            ++combinedCategoryCount;
+        }
+        static_cast<void>(context.expectEq("category view requires every requested bit", std::size_t{1}, combinedCategoryCount));
+
+        std::size_t allDeviceCount = 0;
+        for(const Input::Types::DeviceState &state : metadataFrame.devices(Input::Types::DeviceCategory::None))
+        {
+            static_cast<void>(state);
+            ++allDeviceCount;
+        }
+        static_cast<void>(context.expectEq("empty category mask includes every device", std::size_t{1}, allDeviceCount));
 
         const Input::Types::ElementInfo *trigger =
             Input::Query::findElementByPersistentKey(devicesResult.value(), "change-trigger", deviceResult.value());

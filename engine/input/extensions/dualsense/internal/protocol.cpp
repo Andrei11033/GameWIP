@@ -196,7 +196,7 @@ namespace GameWIP::Input::Extensions::DualSense::Internal::Protocol
             }
 
             decoded.axes[axis + 3] = {
-                .bias = static_cast<double>(positive - range / 2),
+                .bias = static_cast<double>(positive) - static_cast<double>(range) / 2.0,
                 .sensitivity = 2.0 * 8192.0 / static_cast<double>(range),
             };
         }
@@ -343,16 +343,17 @@ namespace GameWIP::Input::Extensions::DualSense::Internal::Protocol
             const std::size_t contactOffset = offset + 32 + contact * 4;
             const std::uint8_t flags = std::to_integer<std::uint8_t>(report[contactOffset]);
             TouchContact &decoded = result.contacts[contact];
-            decoded.active = (flags & 0x80U) == 0;
-            decoded.identifier = flags & 0x7FU;
+            const std::uint32_t flagBits = flags;
+            decoded.active = (flagBits & 0x80U) == 0;
+            decoded.identifier = static_cast<std::uint8_t>(flagBits & 0x7FU);
             if(decoded.active)
             {
                 const std::uint8_t xLow = std::to_integer<std::uint8_t>(report[contactOffset + 1]);
                 const std::uint8_t xyMiddle = std::to_integer<std::uint8_t>(report[contactOffset + 2]);
                 const std::uint8_t yHigh = std::to_integer<std::uint8_t>(report[contactOffset + 3]);
                 decoded.position = {
-                    static_cast<std::uint64_t>(xLow | (static_cast<std::uint16_t>(xyMiddle & 0x0FU) << 8U)),
-                    static_cast<std::uint64_t>((xyMiddle >> 4U) | (static_cast<std::uint16_t>(yHigh) << 4U)),
+                    static_cast<std::uint64_t>(static_cast<std::uint32_t>(xLow) | (static_cast<std::uint32_t>(xyMiddle & 0x0FU) << 8U)),
+                    static_cast<std::uint64_t>((static_cast<std::uint32_t>(xyMiddle) >> 4U) | (static_cast<std::uint32_t>(yHigh) << 4U)),
                 };
             }
         }

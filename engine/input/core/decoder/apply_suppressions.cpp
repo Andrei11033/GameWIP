@@ -10,7 +10,7 @@ namespace GameWIP::Input
     namespace
     {
         using OperationResult = GameWIP::Status::Types::Result<void>;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
         [[nodiscard]] OperationResult failure(StatusCode code) noexcept
@@ -98,6 +98,12 @@ namespace GameWIP::Input
 
                 if(existing != entry->nativeSuppressions.end())
                 {
+                    if(proposal.observeValues && !existing->observeValues &&
+                       state.pendingDecoderEvents.capacity() < state.configuration.eventCapacity)
+                    {
+                        state.pendingDecoderEvents.reserve(state.configuration.eventCapacity);
+                    }
+                    existing->observeValues = proposal.observeValues;
                     continue;
                 }
 
@@ -114,12 +120,16 @@ namespace GameWIP::Input
                 }
 
                 entry->nativeSuppressions.reserve(entry->nativeSuppressions.size() + 1);
+                if(proposal.observeValues && state.pendingDecoderEvents.capacity() < state.configuration.eventCapacity)
+                {
+                    state.pendingDecoderEvents.reserve(state.configuration.eventCapacity);
+                }
                 const Status suppressStatus = state.suppressElement(descriptor->element);
                 if(!suppressStatus.ok())
                 {
                     return OperationResult::failure(suppressStatus);
                 }
-                entry->nativeSuppressions.push_back({proposal.element, descriptor->element});
+                entry->nativeSuppressions.push_back({proposal.element, descriptor->element, proposal.observeValues});
             }
         }
 

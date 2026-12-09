@@ -1,4 +1,4 @@
-/// @file shell_tray.h
+/// @file engine/desktop/shell/tray.h
 /// @brief Portable system-tray icon and menu integration for GameWIP Desktop.
 
 #pragma once

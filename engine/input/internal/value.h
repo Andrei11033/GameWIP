@@ -16,6 +16,10 @@ namespace GameWIP::Input::Internal
     /// @return Numeric component count, or zero for nonnumeric values.
     [[nodiscard]] std::size_t componentCount(Types::ValueKind kind) noexcept;
 
+    /// @brief Declares a logical range transform when unit and range metadata support normalization.
+    /// @details Physical units and backend-normalized values keep their existing interpretation. Relative reporting is checked by the caller.
+    void declareRangeNormalization(Types::NumericInfo &numeric) noexcept;
+
     /// @brief Creates the typed neutral value for a public value kind.
     /// @param kind Value kind to initialize.
     /// @return Neutral value of the requested kind, or monostate for ValueKind::None.
@@ -33,9 +37,13 @@ namespace GameWIP::Input::Internal
     /// @return Numeric component, or no value when the kind or index is unsupported.
     [[nodiscard]] std::optional<Types::Scalar> component(const Types::Value &value, std::size_t index) noexcept;
 
-    /// @brief Adds one relative value to an existing value when both are compatible.
+    /// @brief Returns the logical-frame presentation, applying declared normalization when available.
+    /// @details Relative values, physical measurements, and values without a supported transform remain unchanged.
+    [[nodiscard]] Types::Value logicalValue(const Types::Value &value, const Types::ElementInfo &element) noexcept;
+
+    /// @brief Adds one numeric relative value to an existing value when both are compatible.
     /// @param current Accumulated value.
-    /// @param delta Relative value to add.
+    /// @param delta Numeric relative value to add.
     /// @return `true` when the values were added, otherwise `false`.
     [[nodiscard]] bool addRelative(Types::Value &current, const Types::Value &delta) noexcept;
 } // namespace GameWIP::Input::Internal

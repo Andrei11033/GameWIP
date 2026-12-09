@@ -393,7 +393,8 @@ namespace
 
         for(const BatteryCase &battery : cases)
         {
-            report[packet.stateOffset + 52] = static_cast<std::byte>((battery.status << 4U) | battery.capacity);
+            report[packet.stateOffset + 52] =
+                static_cast<std::byte>((static_cast<std::uint32_t>(battery.status) << 4U) | static_cast<std::uint32_t>(battery.capacity));
             writeBluetoothChecksum(report);
 
             Protocol::StatePacketView checkedPacket{};

@@ -4,7 +4,7 @@
 
 #include "input/system.h"
 #include "input/internal/decoder_state.h"
-#include "input/platform/backend.h"
+#include "input/internal/provider_registry.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -22,36 +22,105 @@ namespace GameWIP::Input::Internal
         std::size_t count = 0;
     };
 
+    struct PendingControlObservation
+    {
+        std::uint64_t sequence = 0;
+        Types::Timestamp timestamp{};
+        Types::ElementId element{};
+        Types::DeviceId device{};
+        Types::ControlIdentity identity{};
+        Types::EventCause cause = Types::EventCause::Reported;
+        bool previousKnown = false;
+        bool previousActive = false;
+        bool currentKnown = false;
+        bool currentActive = false;
+    };
+
+    struct LogicalControlGroup
+    {
+        Types::DeviceId device{};
+        Types::ControlIdentity identity{};
+        std::size_t activeSources = 0;
+        std::uint32_t pressCount = 0;
+        std::uint32_t releaseCount = 0;
+        bool currentlyPresent = false;
+    };
+
+    struct LogicalValueCandidate
+    {
+        std::size_t groupIndex = 0;
+        Types::ElementId element{};
+        Types::DeviceId device{};
+        Types::ControlIdentity identity{};
+        Types::ValueKind kind = Types::ValueKind::None;
+        Types::ReportingMode reporting = Types::ReportingMode::Absolute;
+        std::int32_t priority = 0;
+        std::uint64_t backendOrder = 0;
+    };
+
+    struct LogicalValueGroup
+    {
+        Types::DeviceId device{};
+        Types::ControlIdentity identity{};
+        Types::ValueKind kind = Types::ValueKind::None;
+        Types::ReportingMode reporting = Types::ReportingMode::Absolute;
+        Types::ElementId selectedElement{};
+        Types::ElementId currentSelectedElement{};
+        Types::Value value{};
+        bool valueKnown = false;
+        Types::Value currentValue{};
+        Types::ValueValidity currentValidity = Types::ValueValidity::Unknown;
+        Types::ValueKind currentKind = Types::ValueKind::None;
+        Types::ReportingMode currentReporting = Types::ReportingMode::Absolute;
+        std::uint64_t latestEventSequence = 0;
+        Types::Timestamp latestEventTimestamp{};
+        Types::EventCause latestEventCause = Types::EventCause::Reported;
+        bool observedThisInterval = false;
+        bool invalidatedThisInterval = false;
+    };
+
     /// @brief Private storage for one owner-thread-affine System instance.
+    // NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding): One state per System; keep lifecycle groups together.
     struct SystemState
     {
         // Session ownership and configuration
         /// @brief Thread that opened the system and owns its mutable operations.
         std::thread::id ownerThread{};
-        /// @brief Whether the system currently has an open capture session.
-        bool open = false;
         /// @brief Configuration copied at the last successful open operation.
         Types::Configuration configuration{};
         /// @brief Session token allowing producers to detect System destruction safely.
         std::shared_ptr<void> sessionLifetime{};
+        /// @brief Whether the system currently has an open capture session.
+        bool open = false;
+        /// @brief Whether provider cleanup is pending after a failed close attempt.
+        bool closing = false;
 
         // Session identity and event sequencing
         /// @brief Runtime identity shared by all IDs from this open session.
         std::uint64_t instance = 0;
-        /// @brief Next runtime device slot to allocate.
-        std::uint32_t nextDeviceSlot = 1;
-        /// @brief Next runtime element slot to allocate.
-        std::uint32_t nextElementSlot = 1;
         /// @brief Sequence assigned to the next published frame or event.
         std::uint64_t nextSequence = 1;
         /// @brief Monotonic revision for descriptor changes.
         std::uint64_t deviceRevision = 0;
+        /// @brief Next runtime device slot to allocate.
+        std::uint32_t nextDeviceSlot = 1;
+        /// @brief Next runtime element slot to allocate.
+        std::uint32_t nextElementSlot = 1;
         /// @brief Whether text events are accepted for the current session.
         bool textEnabled = true;
 
-        // Platform attachment hooks
-        /// @brief Optional callbacks installed by the attached platform source.
-        Platform::BackendHooks backendHooks{};
+        // System-owned providers
+        /// @brief Next provider registration token for this System lifetime.
+        std::uint64_t nextProviderToken = 1;
+        /// @brief Providers polled by this System before each frame is published.
+        std::vector<ProviderRegistration> providers{};
+        /// @brief Field-specific backend priorities and stable registration order.
+        std::vector<BackendPriorityRegistration> backendPriorities{};
+        std::uint64_t nextBackendRegistrationOrder = 1;
+        /// @brief Availability status for supported platform backends.
+        std::vector<Types::BackendInfo> backendStatuses{};
+        /// @brief Whether provider callbacks are currently being dispatched.
+        bool providerDispatchActive = false;
 
         // Published device and element state
         /// @brief Current device descriptors owned by this system.
@@ -60,13 +129,14 @@ namespace GameWIP::Input::Internal
         std::vector<Types::ElementState> states{};
         /// @brief Decoder suppression reference counts indexed by element slot.
         std::vector<std::uint32_t> elementSuppressionCounts{};
-        /// @brief Number of currently hidden element states.
-        std::size_t suppressedElementCount = 0;
         /// @brief Cached public descriptors when native elements are suppressed.
         std::vector<Types::DeviceInfo> exposedDevices{};
+        /// @brief Descriptor revision used to build the exposed-device cache.
+        std::uint64_t exposedDevicesRevision = 0;
+        /// @brief Number of currently hidden element states.
+        std::size_t suppressedElementCount = 0;
         /// @brief Whether exposedDevices matches the current descriptor revision.
         bool exposedDevicesValid = false;
-        std::uint64_t exposedDevicesRevision = 0;
 
         // Decoder-owned native control visibility
         /// @brief Returns whether a control is hidden from public Input views.
@@ -114,32 +184,68 @@ namespace GameWIP::Input::Internal
         // Pending frame data
         /// @brief Events accumulated since the previous successful capture.
         std::vector<Types::Event> pendingEvents{};
+        /// @brief Hidden native observations retained only for decoders that own their suppression.
+        std::vector<Types::Event> pendingDecoderEvents{};
+        /// @brief Identified Boolean source transitions used to build logical control events.
+        std::vector<PendingControlObservation> pendingControlObservations{};
+        /// @brief Logical control transitions prepared for the next frame.
+        std::vector<Types::Event> pendingControlEvents{};
+        /// @brief Identified numeric transitions prepared from the selected backend source.
+        std::vector<Types::Event> pendingValueEvents{};
+        /// @brief Source invalidations retained beside their aggregate control edge.
+        std::size_t pendingControlInvalidationEvents = 0;
+        /// @brief Reusable aggregation groups for controls observed in the pending interval.
+        std::vector<LogicalControlGroup> logicalControlGroups{};
+        /// @brief Canonical numeric control groups retained across captures.
+        std::vector<LogicalValueGroup> logicalValueGroups{};
+        /// @brief Backend elements sorted by logical control and declared priority.
+        std::vector<LogicalValueCandidate> logicalValueCandidates{};
+        /// @brief Direct element-slot to logical numeric group lookup for frame-event coalescing.
+        std::vector<std::size_t> logicalValueGroupByElementSlot{};
+        /// @brief Descriptor revision represented by the cached logical-control groups.
+        std::uint64_t logicalControlGroupsRevision = 0;
+        /// @brief Whether descriptor or event loss requires rebuilding aggregate state.
+        bool logicalControlGroupsDirty = true;
+        /// @brief Descriptor revision represented by the cached numeric control groups.
+        std::uint64_t logicalValueGroupsRevision = 0;
+        /// @brief Whether cached numeric control membership needs rebuilding.
+        bool logicalValueGroupsDirty = true;
+        /// @brief Whether a dropped aggregate-control event makes interval edges unreliable.
+        bool pendingControlAggregationIncomplete = false;
         /// @brief Raw reports accumulated since the previous successful capture.
         std::vector<Types::RawReport> pendingRawReports{};
         /// @brief Parsed HID fields stored by the adjacent report ranges.
         std::vector<Types::HidFieldValue> pendingHidFields{};
         /// @brief Field range corresponding to each pending raw report.
         std::vector<RawReportFieldRange> pendingRawReportFieldRanges{};
+        /// @brief Text accumulated since the previous successful capture.
+        std::string pendingTextUtf8{};
         /// @brief Last event sequence already processed by the decoder pipeline.
         std::uint64_t decoderProcessedSequence = 0;
         /// @brief First pending raw report not yet processed by decoders.
         std::size_t decoderRawReportCursor = 0;
+        /// @brief Number of events discarded since the previous successful capture.
+        std::uint64_t pendingDroppedEvents = 0;
+        /// @brief Number of reported backend observations discarded since the previous successful capture.
+        std::uint64_t pendingDroppedObservations = 0;
+        /// @brief Health counters for the current open session.
+        Types::Health health{};
+        /// @brief Maximum distinct invalid-report reasons retained in one session.
+        static constexpr std::size_t kMaximumInvalidReportDetails = 256;
+        /// @brief Aggregated invalid-report reasons; empty until the first invalid report.
+        std::vector<Types::InvalidReportFailureInfo> invalidReportFailures{};
+        /// @brief Maximum distinct backend failure reasons retained in one session.
+        static constexpr std::size_t kMaximumBackendFailureDetails = 256;
+        /// @brief Aggregated backend failure reasons; empty until the first backend failure.
+        std::vector<Types::BackendFailureInfo> backendFailureDetails{};
+        /// @brief Pipeline failure waiting to be returned by capture.
+        GameWIP::Status::Types::Status pendingDecoderFailure{};
         /// @brief Whether the caller requested raw reports in captured frames.
         bool captureRawReportsRequested = false;
         /// @brief Whether an enabled decoder needs parsed fields beside raw reports.
         bool captureParsedHidFields = false;
-        /// @brief Text accumulated since the previous successful capture.
-        std::string pendingTextUtf8{};
-        /// @brief Number of events discarded since the previous successful capture.
-        std::uint64_t pendingDroppedEvents = 0;
         /// @brief Whether this interval contains an observable discontinuity.
         bool pendingDiscontinuity = false;
-        /// @brief Health counters for the current open session.
-        Types::Health health{};
-        /// @brief Aggregated invalid-report reasons; empty until the first invalid report.
-        std::vector<Types::InvalidReportFailureInfo> invalidReportFailures{};
-        /// @brief Pipeline failure waiting to be returned by capture.
-        GameWIP::Status::Types::Status pendingDecoderFailure{};
 
         // Optional decoder pipeline
         /// @brief Registered device decoders; absent when unused.
@@ -149,6 +255,25 @@ namespace GameWIP::Input::Internal
         /// @brief Appends an event or records a bounded-queue drop.
         /// @param event Event to append.
         void appendEvent(Types::Event event) noexcept;
+
+        /// @brief Retains a suppressed native observation for its decoder owners only.
+        /// @param event Suppressed native control observation.
+        void appendDecoderEvent(Types::Event event) noexcept;
+
+        /// @brief Reduces compatible source observations to logical control transitions.
+        [[nodiscard]] GameWIP::Status::Types::Status prepareLogicalControlEvents() noexcept;
+
+        /// @brief Rebuilds cached logical controls after descriptor changes or lost observations.
+        [[nodiscard]] GameWIP::Status::Types::Status rebuildLogicalControlGroups() noexcept;
+
+        /// @brief Rebuilds the canonical numeric controls and ordered source candidates.
+        [[nodiscard]] GameWIP::Status::Types::Status rebuildLogicalValueGroups() noexcept;
+
+        /// @brief Selects each group's source and prepares one logical numeric event per control interval.
+        [[nodiscard]] GameWIP::Status::Types::Status prepareLogicalValueEvents() noexcept;
+
+        /// @brief Commits selected numeric state after its frame has been published successfully.
+        void commitLogicalValueState() noexcept;
 
         /// @brief Counts an invalid report and retains its reason when storage permits.
         /// @param code Portable rejection category.
@@ -162,6 +287,24 @@ namespace GameWIP::Input::Internal
             std::optional<Types::BackendKind> backend = std::nullopt,
             std::optional<Types::DeviceId> device = std::nullopt,
             std::optional<GameWIP::Status::Types::NativeCode> nativeCode = std::nullopt) noexcept;
+
+        /// @brief Retains one rejected observation's status and optional diagnostic detail.
+        void recordInvalidReport(
+            const GameWIP::Status::Types::Status &status,
+            std::string_view context,
+            std::optional<Types::BackendKind> backend = std::nullopt,
+            std::optional<Types::DeviceId> device = std::nullopt) noexcept;
+
+        /// @brief Counts a backend failure and retains its reason when storage permits.
+        /// @param backend Backend responsible, when known.
+        /// @param device Device associated with the failure, when known.
+        /// @param context Static explanation of the failed operation.
+        /// @param status Portable failure status and optional native diagnostic.
+        void recordBackendFailure(
+            std::optional<Types::BackendKind> backend,
+            std::optional<Types::DeviceId> device,
+            std::string_view context,
+            const GameWIP::Status::Types::Status &status) noexcept;
 
         // Device and element lookup
         /// @brief Finds a device descriptor by runtime ID.

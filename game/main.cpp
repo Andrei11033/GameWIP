@@ -96,7 +96,7 @@ namespace
         std::puts("  GameWIP --inputDebug");
         std::puts("  GameWIP --sensorDebug");
         std::puts("  GameWIP --inputBackends=<list>");
-        std::puts("    Backends: rawInput, hid, xinput, gameInput, directInput, windowMessages, or none.");
+        std::puts("    Backends: rawInput, hid, xinput, gameInput, directInput, windowMessages, precisionTouchpad, or none.");
         std::puts("  GameWIP --windowEvents");
 #if GAMEWIP_STARTUP_TESTS_ENABLED
         std::puts("  GameWIP --startup-tests [GameWIPTests options]");

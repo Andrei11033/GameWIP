@@ -52,6 +52,7 @@ namespace GameWIP::Input::Platform::Win32
                 if(Types::ElementState *elementState = findState(state, element.id);
                    elementState != nullptr && elementState->validity == Types::ValueValidity::Valid)
                 {
+                    const bool previousKnown = elementState->validity == Types::ValueValidity::Valid;
                     elementState->validity = Types::ValueValidity::Unavailable;
                     state.appendEvent({
                         .timestamp = now(),
@@ -62,18 +63,18 @@ namespace GameWIP::Input::Platform::Win32
                                 .id = element.id,
                                 .value = elementState->value,
                                 .previousValue = elementState->value,
-                                .previousKnown = false,
+                                .previousKnown = previousKnown,
                             },
                     });
                 }
             }
         }
 
-        attachment.pendingHighSurrogate = 0;
-        attachment.windowKeyboardTransitionHead = 0;
-        attachment.windowKeyboardTransitionCount = 0;
-        attachment.rawKeyboardTransitions.fill({});
-        attachment.rawKeyboardTransitionNext = 0;
+        attachment.windowMessages.pendingHighSurrogate = 0;
+        attachment.keyboardTransitions.windowTransitionHead = 0;
+        attachment.keyboardTransitions.windowTransitionCount = 0;
+        attachment.keyboardTransitions.rawTransitions.fill({});
+        attachment.keyboardTransitions.nextRawTransition = 0;
     }
 
     void publish(
@@ -141,7 +142,7 @@ namespace GameWIP::Input::Platform::Win32
             return;
         }
 
-        auto &transition = attachment.rawKeyboardTransitions[attachment.rawKeyboardTransitionNext];
+        auto &transition = attachment.keyboardTransitions.rawTransitions[attachment.keyboardTransitions.nextRawTransition];
         transition = {
             .usage = usage,
             .messageTime = messageTime,
@@ -149,7 +150,8 @@ namespace GameWIP::Input::Platform::Win32
             .pressed = pressed,
             .valid = true,
         };
-        attachment.rawKeyboardTransitionNext = (attachment.rawKeyboardTransitionNext + 1) % attachment.rawKeyboardTransitions.size();
+        attachment.keyboardTransitions.nextRawTransition =
+            (attachment.keyboardTransitions.nextRawTransition + 1) % attachment.keyboardTransitions.rawTransitions.size();
     }
 
     void queueWindowKeyboardTransition(
@@ -165,18 +167,17 @@ namespace GameWIP::Input::Platform::Win32
             return;
         }
 
-        if(attachment.windowKeyboardTransitionCount == attachment.windowKeyboardTransitions.size())
+        if(attachment.keyboardTransitions.windowTransitionCount == attachment.keyboardTransitions.windowTransitions.size())
         {
             ++state.health.totalDroppedEvents;
             ++state.pendingDroppedEvents;
             state.pendingDiscontinuity = true;
-            attachment.windowKeyboardTransitionOverflow = true;
             return;
         }
 
-        const std::size_t index =
-            (attachment.windowKeyboardTransitionHead + attachment.windowKeyboardTransitionCount) % attachment.windowKeyboardTransitions.size();
-        attachment.windowKeyboardTransitions[index] = {
+        const std::size_t index = (attachment.keyboardTransitions.windowTransitionHead + attachment.keyboardTransitions.windowTransitionCount) %
+                                  attachment.keyboardTransitions.windowTransitions.size();
+        attachment.keyboardTransitions.windowTransitions[index] = {
             .usage = usage,
             .messageTime = messageTime,
             .captureDelay = 1,
@@ -184,7 +185,7 @@ namespace GameWIP::Input::Platform::Win32
             .pressed = pressed,
             .valid = true,
         };
-        ++attachment.windowKeyboardTransitionCount;
+        ++attachment.keyboardTransitions.windowTransitionCount;
     }
 
     [[nodiscard]] static bool closeMessageTime(std::uint32_t left, std::uint32_t right) noexcept
@@ -193,11 +194,9 @@ namespace GameWIP::Input::Platform::Win32
         return std::min(left - right, right - left) <= kDeduplicationWindowMilliseconds;
     }
 
-    [[nodiscard]] static bool matchesRawKeyboardTransition(
-        AttachmentState &attachment,
-        const AttachmentState::KeyboardTransition &windowTransition) noexcept
+    [[nodiscard]] static bool matchesRawKeyboardTransition(AttachmentState &attachment, const KeyboardTransition &windowTransition) noexcept
     {
-        for(AttachmentState::KeyboardTransition &rawTransition : attachment.rawKeyboardTransitions)
+        for(KeyboardTransition &rawTransition : attachment.keyboardTransitions.rawTransitions)
         {
             if(!rawTransition.valid || rawTransition.matched || rawTransition.usage != windowTransition.usage ||
                rawTransition.extended != windowTransition.extended || rawTransition.pressed != windowTransition.pressed ||
@@ -212,7 +211,7 @@ namespace GameWIP::Input::Platform::Win32
         return false;
     }
 
-    [[nodiscard]] static bool hasKeyboardTransition(const SystemState &state, const AttachmentState::KeyboardTransition &transition) noexcept
+    [[nodiscard]] static bool hasKeyboardTransition(const SystemState &state, const KeyboardTransition &transition) noexcept
     {
         for(const Types::Event &event : state.pendingEvents)
         {
@@ -233,14 +232,16 @@ namespace GameWIP::Input::Platform::Win32
         return false;
     }
 
-    void processWindowKeyboardTransitions(SystemState &state, AttachmentState &attachment)
+    GameWIP::Status::Types::Status processWindowKeyboardTransitions(SystemState &state, AttachmentState &attachment)
     {
-        const std::size_t queuedCount = attachment.windowKeyboardTransitionCount;
+        GameWIP::Status::Types::Status firstFailure{};
+        const std::size_t queuedCount = attachment.keyboardTransitions.windowTransitionCount;
         for(std::size_t index = 0; index < queuedCount; ++index)
         {
-            AttachmentState::KeyboardTransition transition = attachment.windowKeyboardTransitions[attachment.windowKeyboardTransitionHead];
-            attachment.windowKeyboardTransitionHead = (attachment.windowKeyboardTransitionHead + 1) % attachment.windowKeyboardTransitions.size();
-            --attachment.windowKeyboardTransitionCount;
+            KeyboardTransition transition = attachment.keyboardTransitions.windowTransitions[attachment.keyboardTransitions.windowTransitionHead];
+            attachment.keyboardTransitions.windowTransitionHead =
+                (attachment.keyboardTransitions.windowTransitionHead + 1) % attachment.keyboardTransitions.windowTransitions.size();
+            --attachment.keyboardTransitions.windowTransitionCount;
 
             if(matchesRawKeyboardTransition(attachment, transition) || hasKeyboardTransition(state, transition))
             {
@@ -250,20 +251,21 @@ namespace GameWIP::Input::Platform::Win32
             if(transition.captureDelay != 0)
             {
                 --transition.captureDelay;
-                const std::size_t tail = (attachment.windowKeyboardTransitionHead + attachment.windowKeyboardTransitionCount) %
-                                         attachment.windowKeyboardTransitions.size();
-                attachment.windowKeyboardTransitions[tail] = transition;
-                ++attachment.windowKeyboardTransitionCount;
+                const std::size_t tail =
+                    (attachment.keyboardTransitions.windowTransitionHead + attachment.keyboardTransitions.windowTransitionCount) %
+                    attachment.keyboardTransitions.windowTransitions.size();
+                attachment.keyboardTransitions.windowTransitions[tail] = transition;
+                ++attachment.keyboardTransitions.windowTransitionCount;
                 continue;
             }
 
-            DeviceBinding *keyboard = findDevice(attachment, DeviceRole::MessageKeyboard, 0);
+            DeviceBinding *keyboard = findDevice(attachment, Types::BackendKind::Win32WindowMessage, Types::DeviceCategory::Keyboard, 0);
             if(keyboard == nullptr)
             {
                 addDevice(
                     state,
                     attachment,
-                    DeviceRole::MessageKeyboard,
+                    Types::DeviceCategory::Keyboard,
                     0,
                     "Window Message Keyboard",
                     {},
@@ -272,8 +274,14 @@ namespace GameWIP::Input::Platform::Win32
                         .backend = Types::BackendKind::Win32WindowMessage,
                         .backendName = "Win32 Window Messages",
                         .active = true,
-                    });
-                keyboard = findDevice(attachment, DeviceRole::MessageKeyboard, 0);
+                        .categories = Types::DeviceCategory::Keyboard,
+                    },
+                    {},
+                    Types::IdentityConfidence::None,
+                    Types::DeviceOrigin::OperatingSystemService,
+                    Types::DeviceCategory::Keyboard,
+                    Types::ValueProvenance::NativeDecoded);
+                keyboard = findDevice(attachment, Types::BackendKind::Win32WindowMessage, Types::DeviceCategory::Keyboard, 0);
             }
 
             if(keyboard == nullptr)
@@ -285,20 +293,28 @@ namespace GameWIP::Input::Platform::Win32
                 continue;
             }
 
-            const Types::StandardId standard{Types::StandardDomain::Keyboard, transition.usage};
-            ElementBinding *element = standardElement(*keyboard, standard);
-            if(element == nullptr)
+            ElementBinding *element = nullptr;
+            const GameWIP::Status::Types::Status elementStatus = findOrAddKeyboardElement(state, *keyboard, transition.usage, element);
+            if(!elementStatus.ok())
             {
-                state.recordInvalidReport(
-                    GameWIP::Status::Types::Code::NotFound,
-                    "A queued keyboard transition has no matching key element.",
-                    Types::BackendKind::Win32WindowMessage,
-                    keyboard->id);
+                if(elementStatus.code() == GameWIP::Status::Types::Code::NotFound)
+                {
+                    state.recordInvalidReport(
+                        GameWIP::Status::Types::Code::NotFound,
+                        "The Window keyboard descriptor is no longer registered.",
+                        Types::BackendKind::Win32WindowMessage,
+                        keyboard->id);
+                }
+                else if(firstFailure.ok())
+                {
+                    firstFailure = elementStatus;
+                }
                 continue;
             }
 
             publish(state, element->id, transition.pressed, false);
         }
+        return firstFailure;
     }
 
     /// ------------------------------------------------------------
@@ -307,66 +323,13 @@ namespace GameWIP::Input::Platform::Win32
 
     void appendRawReport(
         SystemState &state,
-        const Types::Configuration &configuration,
         Types::DeviceId device,
         Types::BackendKind backend,
         std::string_view sourcePersistentKey,
         std::span<const std::byte> bytes,
         std::span<const Types::HidFieldValue> fields) noexcept
     {
-        if(!configuration.captureRawReports)
-        {
-            return;
-        }
-
-        if(state.pendingRawReports.size() >= configuration.rawReportCapacity)
-        {
-            state.pendingDiscontinuity = true;
-            return;
-        }
-
-        const std::size_t byteCount = std::min(bytes.size(), configuration.maximumRawReportBytes);
-        const std::size_t fieldOffset = state.pendingHidFields.size();
-        const std::size_t remainingFieldCapacity = state.captureParsedHidFields && configuration.maximumRawReportFields > fieldOffset
-                                                       ? configuration.maximumRawReportFields - fieldOffset
-                                                       : 0;
-        const std::size_t fieldCount = std::min(fields.size(), remainingFieldCapacity);
-        const std::size_t initialFieldCount = state.pendingHidFields.size();
-        bool reportAdded = false;
-        try
-        {
-            Types::RawReport report{
-                .device = device,
-                .backend = backend,
-                .sourcePersistentKey = std::string{sourcePersistentKey},
-                .timestamp = now(),
-            };
-            report.bytes.assign(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(byteCount));
-            state.pendingRawReports.push_back(std::move(report));
-            reportAdded = true;
-            state.pendingHidFields.insert(state.pendingHidFields.end(), fields.begin(), fields.begin() + static_cast<std::ptrdiff_t>(fieldCount));
-            state.pendingRawReportFieldRanges.push_back({fieldOffset, fieldCount});
-
-            const bool bytesTruncated = byteCount != bytes.size();
-            const bool fieldsTruncated = state.captureParsedHidFields && fieldCount != fields.size();
-            if(bytesTruncated || fieldsTruncated)
-            {
-                const std::string_view reason = bytesTruncated && fieldsTruncated
-                                                    ? "Raw report bytes and parsed HID fields exceeded their capture limits."
-                                                : bytesTruncated ? "Raw report bytes exceeded the configured capture limit."
-                                                                 : "Parsed HID fields exceeded their configured capture limit.";
-                state.recordInvalidReport(GameWIP::Status::Types::Code::SizeLimitExceeded, reason, backend, device);
-            }
-        }
-        catch(const std::bad_alloc &)
-        {
-            if(reportAdded)
-            {
-                state.pendingRawReports.pop_back();
-            }
-            state.pendingHidFields.resize(initialFieldCount);
-            state.pendingDiscontinuity = true;
-        }
+        Internal::BackendWriter{state}.appendRawReport(device, backend, sourcePersistentKey, bytes, fields);
     }
 
 } // namespace GameWIP::Input::Platform::Win32

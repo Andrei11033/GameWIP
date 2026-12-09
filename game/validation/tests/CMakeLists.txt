@@ -44,8 +44,8 @@ if(GAMEWIP_BUILD_TESTS)
             "-DMULTI_CONFIG=$<BOOL:${CMAKE_CONFIGURATION_TYPES}>" "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}" "-DCXX_FLAGS=${CMAKE_CXX_FLAGS}"
             "-DCOVERAGE_ENABLED=${GAMEWIP_ENABLE_COVERAGE}" "-DADDRESS_SANITIZER_ENABLED=${GAMEWIP_ENABLE_ADDRESS_SANITIZER}"
             "-DUNDEFINED_BEHAVIOR_SANITIZER_ENABLED=${GAMEWIP_ENABLE_UNDEFINED_BEHAVIOR_SANITIZER}" "-DINSTALL_LIBDIR=${CMAKE_INSTALL_LIBDIR}"
-            "-DINPUT_DUALSENSE_ENABLED=$<BOOL:${GAMEWIP_BUILD_INPUT_EXTENSIONS}>" "-DEXECUTABLE_SUFFIX=${CMAKE_EXECUTABLE_SUFFIX}"
-            "-DRUN_RUNTIME_PROBE=$<BOOL:${GAMEWIP_VALIDATION_RUN_RUNTIME_PROBE}>" -P
+            "-DINPUT_EXTENSIONS_ENABLED=$<BOOL:${GAMEWIP_BUILD_INPUT_EXTENSIONS}>" "-DINPUT_DESKTOP_ENABLED=$<TARGET_EXISTS:GameWIP::InputDesktop>"
+            "-DEXECUTABLE_SUFFIX=${CMAKE_EXECUTABLE_SUFFIX}" "-DRUN_RUNTIME_PROBE=$<BOOL:${GAMEWIP_VALIDATION_RUN_RUNTIME_PROBE}>" -P
             "${PROJECT_SOURCE_DIR}/cmake/RunInstalledConsumerValidation.cmake"
     )
     set_tests_properties(
@@ -87,6 +87,9 @@ if(GAMEWIP_BUILD_TESTS)
     gamewip_add_export_validation(Terminal terminal.txt "${TERMINAL_ENABLE_TEST_HOOKS}")
     gamewip_add_export_validation(Desktop desktop.txt "${DESKTOP_ENABLE_TEST_HOOKS}")
     gamewip_add_export_validation(Input input.txt FALSE)
+    if(TARGET InputDesktop)
+        gamewip_add_export_validation(InputDesktop input_desktop.txt FALSE)
+    endif()
     gamewip_add_export_validation(Logger logger.txt "${LOGGER_ENABLE_TEST_HOOKS}")
     get_target_property(assert_target_type Assert TYPE)
     if(NOT assert_target_type STREQUAL "INTERFACE_LIBRARY")

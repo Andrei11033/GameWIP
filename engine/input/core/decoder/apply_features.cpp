@@ -19,7 +19,7 @@ namespace GameWIP::Input
     namespace
     {
         using OperationResult = GameWIP::Status::Types::Result<void>;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
         [[nodiscard]] OperationResult failure(StatusCode code) noexcept

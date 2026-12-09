@@ -36,13 +36,13 @@ set(INPUT_PUBLIC_HEADERS
     "${CMAKE_CURRENT_SOURCE_DIR}/synthetic.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/system.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/types.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/win32.h"
 )
 
 add_subdirectory(core)
+add_subdirectory(backends)
 add_subdirectory(internal)
-add_subdirectory(native)
 add_subdirectory(platform)
+add_subdirectory(desktop)
 add_subdirectory(extensions)
 
 target_sources(
@@ -64,6 +64,10 @@ target_include_directories(
 
 target_compile_features(Input PUBLIC cxx_std_23)
 target_link_libraries(Input PUBLIC Status PRIVATE Unicode GameWIP::HIDDevice)
+if(GAMEWIP_ENABLE_TRACY)
+    target_link_libraries(Input PRIVATE Tracy::TracyClient)
+    target_compile_definitions(Input PRIVATE GAMEWIP_INPUT_TRACY_ENABLED=1)
+endif()
 
 set_target_properties(
     Input

@@ -2,6 +2,7 @@
 /// @brief Deterministic portable Input behavior tests.
 
 #include "validation/tests/input/input_test.h"
+#include "validation/tests/input/input_configuration.h"
 #include "validation/tests/input/decoder_group_test.h"
 #include "validation/tests/input/decoder_feature_test.h"
 #include "validation/tests/input/decoder_failure_test.h"
@@ -23,6 +24,7 @@
 namespace
 {
     namespace Input = GameWIP::Input;
+    namespace InputTest = GameWIP::Test::InputTests;
     namespace Status = GameWIP::Status::Types;
     namespace TestSupport = GameWIP::TestSupport;
 
@@ -39,17 +41,23 @@ namespace
         static_cast<void>(context.expectFalse("new Input system is closed", input.isOpen()));
         static_cast<void>(context.expectEq("capture on closed system reports NotOpen", Status::Code::NotOpen, input.capture(frame).status().code()));
 
-        static_cast<void>(context.expectTrue("Input system opens", input.open().ok()));
+        static_cast<void>(context.expectTrue("Input system opens", input.open(InputTest::configurationWithoutNativeBackends()).ok()));
         static_cast<void>(context.expectTrue("opened Input system reports open", input.isOpen()));
+        const auto backendFailures = input.backendFailures();
+        static_cast<void>(context.expectTrue("backend failures are queryable", backendFailures.ok()));
+        static_cast<void>(
+            context.expectTrue("a clean Input session has no backend failures", backendFailures.ok() && backendFailures.value().empty()));
         static_cast<void>(context.expectEq("second open reports AlreadyOpen", Status::Code::AlreadyOpen, input.open().status().code()));
         static_cast<void>(context.expectTrue("Input system closes", input.close().ok()));
+        static_cast<void>(context.expectFalse("closed Input system reports closed", input.isOpen()));
+        static_cast<void>(context.expectTrue("closing an already closed system succeeds", input.close().ok()));
     }
 
     /// @brief Verifies synthetic discovery, values, transitions, text, and removal.
     void testSyntheticSource(TestSupport::Context &context)
     {
         Input::System input;
-        if(!context.expectTrue("synthetic system opens", input.open().ok()))
+        if(!context.expectTrue("synthetic system opens", input.open(InputTest::configurationWithoutNativeBackends()).ok()))
         {
             return;
         }
@@ -225,7 +233,7 @@ namespace
         static_cast<void>(context.expectEq("repeat does not create a release transition", std::uint32_t{0}, frame.releaseCount(buttonElement)));
 
         bool repeatedEvent = false;
-        for(const Input::Types::Event &event : frame.events())
+        for(const Input::Types::Event &event : frame.sourceEvents())
         {
             if(event.kind != Input::Types::EventKind::ElementRepeated)
             {
@@ -236,7 +244,7 @@ namespace
             repeatedEvent = element != nullptr && element->id == buttonElement;
         }
 
-        static_cast<void>(context.expectTrue("element repeat event is published", repeatedEvent));
+        static_cast<void>(context.expectTrue("source element repeat event is retained", repeatedEvent));
         static_cast<void>(context.expectFalse("element repeat is not a value change", frame.wasChanged(buttonElement)));
         static_cast<void>(context.expectEq("element repeat does not increment change count", std::uint32_t{0}, frame.changeCount(buttonElement)));
 
@@ -255,7 +263,7 @@ namespace
             invalidated != nullptr && invalidated->validity == Input::Types::ValueValidity::Unavailable));
 
         bool invalidatedEvent = false;
-        for(const Input::Types::Event &event : frame.events())
+        for(const Input::Types::Event &event : frame.sourceEvents())
         {
             if(event.kind != Input::Types::EventKind::ElementInvalidated)
             {
@@ -266,7 +274,7 @@ namespace
             invalidatedEvent = element != nullptr && element->id == buttonElement;
         }
 
-        static_cast<void>(context.expectTrue("element invalidation event is published", invalidatedEvent));
+        static_cast<void>(context.expectTrue("source element invalidation event is retained", invalidatedEvent));
 
         static_cast<void>(context.expectTrue("synthetic device removal succeeds", source.removeDevice(device).ok()));
 
@@ -297,7 +305,7 @@ namespace
     void testFrameChangeSummaries(TestSupport::Context &context)
     {
         Input::System input;
-        if(!context.expectTrue("summary system opens", input.open().ok()))
+        if(!context.expectTrue("summary system opens", input.open(InputTest::configurationWithoutNativeBackends()).ok()))
         {
             return;
         }
@@ -497,7 +505,8 @@ namespace
     void testDiscontinuousFrameChangeSummaries(TestSupport::Context &context)
     {
         Input::System input;
-        const Input::Types::Configuration configuration{.eventCapacity = 1};
+        Input::Types::Configuration configuration = InputTest::configurationWithoutNativeBackends();
+        configuration.eventCapacity = 1;
         if(!context.expectTrue("discontinuous summary system opens", input.open(configuration).ok()))
         {
             return;
@@ -550,12 +559,18 @@ namespace
 
         static_cast<void>(context.expectTrue("first observed change publishes", source.setAbsoluteValue(axis->id, 0.2F).ok()));
         static_cast<void>(context.expectTrue("dropped change updates state", source.setAbsoluteValue(axis->id, 0.3F).ok()));
-        if(!context.expectTrue("discontinuous summary captures", input.capture(frame).ok()))
+        const auto captureResult = input.capture(frame);
+        if(!context.expectTrue("discontinuous summary captures", captureResult.ok()))
         {
             return;
         }
 
         static_cast<void>(context.expectTrue("event loss marks the frame discontinuous", frame.discontinuity()));
+        static_cast<void>(context.expectEq("one queued event was dropped", std::uint64_t{1}, frame.droppedEvents()));
+        static_cast<void>(context.expectEq("no backend observations were dropped", std::uint64_t{0}, frame.droppedObservations()));
+        static_cast<void>(context.expectEq("capture metadata reports event loss", frame.droppedEvents(), captureResult.value().droppedEvents));
+        static_cast<void>(
+            context.expectEq("capture metadata reports observation loss", frame.droppedObservations(), captureResult.value().droppedObservations));
         static_cast<void>(context.expectEq("only the observed change is counted", std::uint32_t{1}, frame.changeCount({axis->id, 0})));
         const auto delta = frame.componentDelta({axis->id, 0});
         const float *deltaValue = delta.has_value() ? std::get_if<float>(&*delta) : nullptr;
@@ -564,6 +579,465 @@ namespace
 
         static_cast<void>(context.expectTrue("discontinuous source detaches", source.detach().ok()));
         static_cast<void>(context.expectTrue("discontinuous system closes", input.close().ok()));
+    }
+
+    /// @brief Verifies compact aggregate frame queries work without source-detail capture.
+    void testCompactFrameQueries(TestSupport::Context &context)
+    {
+        Input::System input;
+        if(!context.expectTrue("compact query system opens", input.open(InputTest::configurationWithoutNativeBackends(false)).ok()))
+        {
+            return;
+        }
+
+        Input::Synthetic::Source source;
+        if(!context.expectTrue("compact query source attaches", source.attach(input).ok()))
+        {
+            return;
+        }
+
+        const Input::Types::SyntheticDeviceDescription description{
+            .name = "Compact Query Device",
+            .persistentKey = "test:compact-query-device",
+            .elements =
+                {
+                    {
+                        .name = "Action Button",
+                        .persistentKey = "action-button",
+                        .identity = {.standard = Input::Standard::Key::A},
+                        .kind = Input::Types::ValueKind::Boolean,
+                    },
+                    {
+                        .name = "Action Axis",
+                        .persistentKey = "action-axis",
+                        .identity = {.standard = Input::Standard::Gamepad::LeftTrigger},
+                        .kind = Input::Types::ValueKind::Float32,
+                    },
+                },
+        };
+        const auto deviceResult = source.addDevice(description);
+        if(!context.expectTrue("compact query device adds", deviceResult.ok()))
+        {
+            return;
+        }
+
+        const auto devicesResult = input.devices();
+        if(!context.expectTrue("compact query descriptors resolve", devicesResult.ok()))
+        {
+            return;
+        }
+        const Input::Types::ElementInfo *button =
+            Input::Query::findElementByPersistentKey(devicesResult.value(), "action-button", deviceResult.value());
+        const Input::Types::ElementInfo *axis = Input::Query::findElementByPersistentKey(devicesResult.value(), "action-axis", deviceResult.value());
+        if(!context.expectTrue("compact query controls resolve", button != nullptr && axis != nullptr))
+        {
+            return;
+        }
+
+        Input::Types::Frame frame;
+        if(!context.expectTrue("compact baseline capture succeeds", input.capture(frame).ok()))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("compact frame omits source states", frame.states().empty()));
+        static_cast<void>(context.expectTrue("compact frame omits source observations", frame.sourceEvents().empty()));
+        static_cast<void>(context.expectTrue("compact device snapshot contains the device", frame.findDeviceState(deviceResult.value()) != nullptr));
+        static_cast<void>(context.expectEq("compact frame contains two logical states", std::size_t{2}, frame.controlStates().size()));
+
+        std::size_t deviceControlCount = 0;
+        for(const Input::Types::ControlState &state : frame.controlStates(deviceResult.value()))
+        {
+            static_cast<void>(state);
+            ++deviceControlCount;
+        }
+        static_cast<void>(context.expectEq("device-filtered view contains both controls", std::size_t{2}, deviceControlCount));
+        static_cast<void>(context.expectTrue(
+            "device control lookup finds the button",
+            frame.findControlState(deviceResult.value(), {.standard = Input::Standard::Key::A}) != nullptr));
+
+        static_cast<void>(context.expectTrue("compact button report succeeds", source.setAbsoluteValue(button->id, true).ok()));
+        static_cast<void>(context.expectTrue("compact axis report succeeds", source.setAbsoluteValue(axis->id, 0.75F).ok()));
+        if(!context.expectTrue("compact update capture succeeds", input.capture(frame).ok()))
+        {
+            return;
+        }
+
+        static_cast<void>(context.expectTrue("compact frame still omits source states", frame.states().empty()));
+        static_cast<void>(context.expectTrue("compact button is down", frame.isDown(deviceResult.value(), Input::Standard::Key::A)));
+        static_cast<void>(context.expectTrue("compact button press is visible", frame.wasPressed(deviceResult.value(), Input::Standard::Key::A)));
+        static_cast<void>(context.expectTrue("compact global press is visible", frame.wasPressed(Input::Standard::Key::A)));
+        const Input::Types::ControlState *axisState =
+            frame.findControlState(deviceResult.value(), {.standard = Input::Standard::Gamepad::LeftTrigger});
+        static_cast<void>(
+            context.expectTrue("compact axis state is available", axisState != nullptr && axisState->value == Input::Types::Value{0.75F}));
+
+        static_cast<void>(context.expectTrue("compact source detaches", source.detach().ok()));
+        static_cast<void>(context.expectTrue("compact system closes", input.close().ok()));
+    }
+
+    /// @brief Verifies logical numeric events preserve report sequence across identity-sorted controls.
+    void testLogicalNumericEventSequence(TestSupport::Context &context)
+    {
+        Input::System input;
+        if(!context.expectTrue("numeric sequence system opens", input.open(InputTest::configurationWithoutNativeBackends()).ok()))
+        {
+            return;
+        }
+
+        Input::Synthetic::Source source;
+        if(!context.expectTrue("numeric sequence source attaches", source.attach(input).ok()))
+        {
+            return;
+        }
+
+        const Input::Types::SyntheticDeviceDescription description{
+            .name = "Numeric Sequence Device",
+            .persistentKey = "test:numeric-sequence-device",
+            .elements =
+                {
+                    {
+                        .name = "Right Trigger",
+                        .persistentKey = "right-trigger",
+                        .identity = {.standard = Input::Standard::Gamepad::RightTrigger},
+                        .kind = Input::Types::ValueKind::Float32,
+                    },
+                    {
+                        .name = "Left Trigger",
+                        .persistentKey = "left-trigger",
+                        .identity = {.standard = Input::Standard::Gamepad::LeftTrigger},
+                        .kind = Input::Types::ValueKind::Float32,
+                    },
+                },
+        };
+        const auto deviceResult = source.addDevice(description);
+        if(!context.expectTrue("numeric sequence device adds", deviceResult.ok()))
+        {
+            return;
+        }
+
+        const auto devicesResult = input.devices();
+        if(!context.expectTrue("numeric sequence descriptors resolve", devicesResult.ok()))
+        {
+            return;
+        }
+        const Input::Types::ElementInfo *rightTrigger =
+            Input::Query::findElementByPersistentKey(devicesResult.value(), "right-trigger", deviceResult.value());
+        const Input::Types::ElementInfo *leftTrigger =
+            Input::Query::findElementByPersistentKey(devicesResult.value(), "left-trigger", deviceResult.value());
+        if(!context.expectTrue("numeric sequence controls resolve", rightTrigger != nullptr && leftTrigger != nullptr))
+        {
+            return;
+        }
+
+        Input::Types::Frame frame;
+        static_cast<void>(context.expectTrue("right trigger baseline publishes", source.setAbsoluteValue(rightTrigger->id, 0.25F).ok()));
+        static_cast<void>(context.expectTrue("left trigger baseline publishes", source.setAbsoluteValue(leftTrigger->id, 0.25F).ok()));
+        if(!context.expectTrue("numeric sequence baseline captures", input.capture(frame).ok()))
+        {
+            return;
+        }
+
+        // Report the higher-sorting identity first so output order must follow event sequence, not group order.
+        static_cast<void>(context.expectTrue("right trigger update publishes", source.setAbsoluteValue(rightTrigger->id, 0.5F).ok()));
+        static_cast<void>(context.expectTrue("left trigger update publishes", source.setAbsoluteValue(leftTrigger->id, 0.75F).ok()));
+        if(!context.expectTrue("numeric sequence update captures", input.capture(frame).ok()))
+        {
+            return;
+        }
+
+        std::uint64_t previousSequence = 0;
+        std::size_t numericEventCount = 0;
+        bool firstEventIsRightTrigger = false;
+        bool sequencesAreOrdered = true;
+        for(const Input::Types::Event &event : frame.events())
+        {
+            const auto *valueEvent = std::get_if<Input::Types::ControlValueEvent>(&event.data);
+            if(valueEvent == nullptr)
+            {
+                continue;
+            }
+
+            if(numericEventCount == 0)
+            {
+                firstEventIsRightTrigger = valueEvent->identity.standard == Input::Standard::Gamepad::RightTrigger;
+            }
+            sequencesAreOrdered &= event.sequence >= previousSequence;
+            previousSequence = event.sequence;
+            ++numericEventCount;
+        }
+
+        static_cast<void>(context.expectEq("both identified numeric controls publish once", std::size_t{2}, numericEventCount));
+        static_cast<void>(context.expectTrue("numeric events retain backend report order", firstEventIsRightTrigger && sequencesAreOrdered));
+        static_cast<void>(context.expectTrue("numeric sequence source detaches", source.detach().ok()));
+        static_cast<void>(context.expectTrue("numeric sequence system closes", input.close().ok()));
+    }
+
+    /// @brief Verifies logical frames publish normalized values and opt-in details preserve exact source values.
+    void testLogicalFrameNormalization(TestSupport::Context &context)
+    {
+        Input::System input;
+        if(!context.expectTrue("normalization system opens", input.open(InputTest::configurationWithoutNativeBackends()).ok()))
+        {
+            return;
+        }
+
+        Input::Synthetic::Source source;
+        if(!context.expectTrue("normalization source attaches", source.attach(input).ok()))
+        {
+            return;
+        }
+
+        const Input::Types::SyntheticDeviceDescription
+            description{
+                .name = "Normalization Test Device",
+                .persistentKey = "test:normalization-device",
+                .elements =
+                    {
+                        {
+                            .name = "Unipolar",
+                            .persistentKey = "unipolar",
+                            .identity = {.standard = Input::Standard::Gamepad::LeftTrigger},
+                            .kind = Input::Types::ValueKind::Float32,
+                            .components = {{
+                                .index = 0,
+                                .name = "Value",
+                                .numeric =
+                                    {
+                                        .nativeStorage = Input::Types::NumericStorage::Float32,
+                                        .normalization = Input::Types::NormalizationMode::Unipolar,
+                                        .minimum = Input::Types::Scalar{0.0F},
+                                        .maximum = Input::Types::Scalar{255.0F},
+                                        .unit = Input::Types::Unit::Count,
+                                    },
+                            }},
+                        },
+                        {
+                            .name = "Bipolar",
+                            .persistentKey = "bipolar",
+                            .identity = {.standard = Input::Standard::Gamepad::RightTrigger},
+                            .kind = Input::Types::ValueKind::SignedInteger,
+                            .components = {{
+                                .index = 0,
+                                .name = "Value",
+                                .numeric =
+                                    {
+                                        .nativeStorage = Input::Types::NumericStorage::Signed32,
+                                        .normalization = Input::Types::NormalizationMode::Bipolar,
+                                        .minimum = Input::Types::Scalar{std::int64_t{-100}},
+                                        .maximum = Input::Types::Scalar{std::int64_t{300}},
+                                        .neutral = Input::Types::Scalar{std::int64_t{50}},
+                                        .unit = Input::Types::Unit::Count,
+                                    },
+                            }},
+                        },
+                        {
+                            .name = "Physical Sensor",
+                            .persistentKey = "physical-sensor",
+                            .kind = Input::Types::ValueKind::Float32,
+                            .components =
+                                {
+                                    {
+                                        .index = 0,
+                                        .name = "Value",
+                                        .numeric =
+                                            {
+                                                .nativeStorage = Input::Types::NumericStorage::Float32,
+                                                .normalization = Input::Types::NormalizationMode::Unipolar,
+                                                .minimum = Input::Types::Scalar{0.0F},
+                                                .maximum = Input::Types::Scalar{10.0F},
+                                                .unit = Input::Types::Unit::Metre,
+                                            },
+                                    }},
+                        },
+                        {
+                            .name = "Relative Count",
+                            .persistentKey = "relative-count",
+                            .kind = Input::Types::ValueKind::Float32,
+                            .reporting = Input::Types::ReportingMode::Relative,
+                            .components =
+                                {
+                                    {
+                                        .index = 0,
+                                        .name = "Value",
+                                        .numeric =
+                                            {
+                                                .nativeStorage = Input::Types::NumericStorage::Float32,
+                                                .normalization = Input::Types::NormalizationMode::Unipolar,
+                                                .minimum = Input::Types::Scalar{0.0F},
+                                                .maximum = Input::Types::Scalar{10.0F},
+                                                .unit = Input::Types::Unit::Count,
+                                            },
+                                    }},
+                        },
+                        {
+                            .name = "Vector Stick",
+                            .persistentKey = "vector-stick",
+                            .identity = {.standard = Input::Standard::Gamepad::RightStick},
+                            .kind = Input::Types::ValueKind::Vector2F32,
+                            .components =
+                                {
+                                    {
+                                        .index = 0,
+                                        .name = "X",
+                                        .numeric =
+                                            {
+                                                .nativeStorage = Input::Types::NumericStorage::Float32,
+                                                .normalization = Input::Types::NormalizationMode::Bipolar,
+                                                .minimum = Input::Types::Scalar{-10.0F},
+                                                .maximum = Input::Types::Scalar{10.0F},
+                                                .neutral = Input::Types::Scalar{0.0F},
+                                            },
+                                    },
+                                    {
+                                        .index = 1,
+                                        .name = "Y",
+                                        .numeric =
+                                            {
+                                                .nativeStorage = Input::Types::NumericStorage::Float32,
+                                                .normalization = Input::Types::NormalizationMode::Bipolar,
+                                                .minimum = Input::Types::Scalar{-10.0F},
+                                                .maximum = Input::Types::Scalar{10.0F},
+                                                .neutral = Input::Types::Scalar{0.0F},
+                                            },
+                                    },
+                                },
+                        },
+                    },
+        };
+        const auto deviceResult = source.addDevice(description);
+        if(!context.expectTrue("normalization device adds", deviceResult.ok()))
+        {
+            return;
+        }
+
+        const auto devicesResult = input.devices();
+        if(!context.expectTrue("normalization descriptors resolve", devicesResult.ok()))
+        {
+            return;
+        }
+        const auto findElement = [&](std::string_view key)
+        {
+            return Input::Query::findElementByPersistentKey(devicesResult.value(), key, deviceResult.value());
+        };
+        const Input::Types::ElementInfo *unipolar = findElement("unipolar");
+        const Input::Types::ElementInfo *bipolar = findElement("bipolar");
+        const Input::Types::ElementInfo *vectorStick = findElement("vector-stick");
+        const Input::Types::ElementInfo *physical = findElement("physical-sensor");
+        const Input::Types::ElementInfo *relative = findElement("relative-count");
+        if(!context.expectTrue(
+               "normalization controls resolve",
+               unipolar != nullptr && bipolar != nullptr && vectorStick != nullptr && physical != nullptr && relative != nullptr))
+        {
+            return;
+        }
+
+        Input::Types::Frame frame;
+        static_cast<void>(context.expectTrue("initial unipolar value publishes", source.setAbsoluteValue(unipolar->id, 127.5F).ok()));
+        static_cast<void>(context.expectTrue("initial bipolar value publishes", source.setAbsoluteValue(bipolar->id, std::int64_t{225}).ok()));
+        static_cast<void>(context.expectTrue(
+            "initial vector value publishes",
+            source.setAbsoluteValue(vectorStick->id, Input::Types::Vector2F32{0.0F, 0.0F}).ok()));
+        static_cast<void>(context.expectTrue("initial physical value publishes", source.setAbsoluteValue(physical->id, 5.0F).ok()));
+        static_cast<void>(context.expectTrue("initial relative value publishes", source.addRelativeDelta(relative->id, 1.0F).ok()));
+        static_cast<void>(context.expectTrue("normalization baseline captures", input.capture(frame).ok()));
+
+        static_cast<void>(context.expectTrue("updated unipolar value publishes", source.setAbsoluteValue(unipolar->id, 255.0F).ok()));
+        static_cast<void>(context.expectTrue("updated bipolar value publishes", source.setAbsoluteValue(bipolar->id, std::int64_t{250}).ok()));
+        static_cast<void>(context.expectTrue(
+            "updated vector value publishes",
+            source.setAbsoluteValue(vectorStick->id, Input::Types::Vector2F32{-5.0F, 7.5F}).ok()));
+        static_cast<void>(context.expectTrue("updated physical value publishes", source.setAbsoluteValue(physical->id, 6.0F).ok()));
+        static_cast<void>(context.expectTrue("relative source delta publishes", source.addRelativeDelta(relative->id, 5.0F).ok()));
+        if(!context.expectTrue("normalization update captures", input.capture(frame).ok()))
+        {
+            return;
+        }
+
+        const Input::Types::ControlState *unipolarState =
+            frame.findControlState(deviceResult.value(), {.standard = Input::Standard::Gamepad::LeftTrigger});
+        const double *unipolarValue = unipolarState == nullptr ? nullptr : std::get_if<double>(&unipolarState->value);
+        static_cast<void>(context.expectTrue(
+            "unipolar logical value maps the declared range",
+            unipolarState != nullptr && unipolarState->kind == Input::Types::ValueKind::Float64 && unipolarValue != nullptr &&
+                std::fabs(*unipolarValue - 1.0) < 0.000001));
+
+        const Input::Types::ControlState *bipolarState =
+            frame.findControlState(deviceResult.value(), {.standard = Input::Standard::Gamepad::RightTrigger});
+        const double *bipolarValue = bipolarState == nullptr ? nullptr : std::get_if<double>(&bipolarState->value);
+        static_cast<void>(context.expectTrue(
+            "bipolar logical value maps around its declared neutral",
+            bipolarValue != nullptr && std::fabs(*bipolarValue - 0.8) < 0.000001));
+
+        const Input::Types::ControlState *vectorState =
+            frame.findControlState(deviceResult.value(), {.standard = Input::Standard::Gamepad::RightStick});
+        const auto *vectorValue = vectorState == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&vectorState->value);
+        static_cast<void>(context.expectTrue(
+            "vector logical value normalizes each component",
+            vectorValue != nullptr && std::fabs(vectorValue->x + 0.5) < 0.000001 && std::fabs(vectorValue->y - 0.75) < 0.000001));
+
+        const Input::Types::ElementEvent *rawUnipolarEvent = nullptr;
+        for(const Input::Types::Event &event : frame.sourceEvents())
+        {
+            const auto *elementEvent = std::get_if<Input::Types::ElementEvent>(&event.data);
+            if(elementEvent != nullptr && elementEvent->id == unipolar->id)
+            {
+                rawUnipolarEvent = elementEvent;
+            }
+        }
+        const float *rawUnipolar = rawUnipolarEvent == nullptr ? nullptr : std::get_if<float>(&rawUnipolarEvent->value);
+        static_cast<void>(context.expectTrue("source details preserve the exact raw value", rawUnipolar != nullptr && *rawUnipolar == 255.0F));
+
+        const Input::Types::ElementInfo *publicDescriptor = findElement("unipolar");
+        const float *sourceMinimum =
+            publicDescriptor == nullptr || publicDescriptor->components.empty() || !publicDescriptor->components.front().numeric.minimum.has_value()
+                ? nullptr
+                : std::get_if<float>(&*publicDescriptor->components.front().numeric.minimum);
+        static_cast<void>(context.expectTrue("descriptor retains the backend range", sourceMinimum != nullptr && *sourceMinimum == 0.0F));
+
+        const Input::Types::Event *logicalValueEvent = nullptr;
+        for(const Input::Types::Event &event : frame.events())
+        {
+            const auto *valueEvent = std::get_if<Input::Types::ControlValueEvent>(&event.data);
+            if(valueEvent != nullptr && valueEvent->identity.standard == Input::Standard::Gamepad::LeftTrigger)
+            {
+                logicalValueEvent = &event;
+                break;
+            }
+        }
+        const auto *leftTriggerEvent =
+            logicalValueEvent == nullptr ? nullptr : std::get_if<Input::Types::ControlValueEvent>(&logicalValueEvent->data);
+        const double *eventValue = leftTriggerEvent == nullptr ? nullptr : std::get_if<double>(&leftTriggerEvent->value);
+        static_cast<void>(context.expectTrue(
+            "logical value event carries normalized value and prior logical value",
+            leftTriggerEvent != nullptr && leftTriggerEvent->previousKnown && eventValue != nullptr && std::fabs(*eventValue - 1.0) < 0.000001 &&
+                std::get_if<double>(&leftTriggerEvent->previousValue) != nullptr &&
+                std::fabs(*std::get_if<double>(&leftTriggerEvent->previousValue) - 0.5) < 0.000001));
+
+        const Input::Types::ElementState *rawPhysical = frame.state(physical->id);
+        const float *physicalValue = rawPhysical == nullptr ? nullptr : std::get_if<float>(&rawPhysical->value);
+        static_cast<void>(context.expectTrue("physical sensor values keep their units", physicalValue != nullptr && *physicalValue == 6.0F));
+
+        const Input::Types::ElementEvent *rawRelativeEvent = nullptr;
+        for(const Input::Types::Event &event : frame.sourceEvents())
+        {
+            const auto *elementEvent = std::get_if<Input::Types::ElementEvent>(&event.data);
+            if(elementEvent != nullptr && elementEvent->id == relative->id)
+            {
+                rawRelativeEvent = elementEvent;
+            }
+        }
+        const float *relativeValue = rawRelativeEvent == nullptr ? nullptr : std::get_if<float>(&rawRelativeEvent->value);
+        static_cast<void>(context.expectTrue("relative values retain their reported deltas", relativeValue != nullptr && *relativeValue == 5.0F));
+
+        const Input::Types::ControlState *aggregate =
+            frame.findControlState(deviceResult.value(), {.standard = Input::Standard::Gamepad::LeftTrigger});
+        static_cast<void>(context.expectTrue(
+            "aggregate state is the logical value",
+            aggregate != nullptr && std::get_if<double>(&aggregate->value) != nullptr &&
+                std::fabs(*std::get_if<double>(&aggregate->value) - 1.0) < 0.000001));
+
+        static_cast<void>(context.expectTrue("normalization source detaches", source.detach().ok()));
+        static_cast<void>(context.expectTrue("normalization system closes", input.close().ok()));
     }
 
 } // namespace
@@ -584,6 +1058,9 @@ namespace GameWIP::Test
         runner.runSuite("Input decoder device metadata", InputMetadataTests::testDeviceMetadata);
         runner.runSuite("Input decoder control visibility", InputVisibilityTests::testControlVisibility);
         runner.runSuite("Input frame change summaries", testFrameChangeSummaries);
+        runner.runSuite("Input compact frame queries", testCompactFrameQueries);
+        runner.runSuite("Input logical numeric event sequence", testLogicalNumericEventSequence);
+        runner.runSuite("Input logical frame normalization", testLogicalFrameNormalization);
         runner.runSuite("Discontinuous frame change summaries", testDiscontinuousFrameChangeSummaries);
         InputPlatform::registerSuites(runner);
 

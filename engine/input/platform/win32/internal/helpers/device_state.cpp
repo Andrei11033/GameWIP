@@ -42,16 +42,13 @@ namespace GameWIP::Input::Platform::Win32
             });
     }
 
-    [[nodiscard]] static bool hasActiveSourceBinding(
-        const SystemState &state,
-        const AttachmentState &attachment,
-        const DeviceBinding &device) noexcept
+    [[nodiscard]] static bool hasActiveSourceBinding(const SystemState &state, const DeviceRegistry &registry, const DeviceBinding &device) noexcept
     {
         if(device.sourcePersistentKey.empty())
         {
             return std::any_of(
-                attachment.devices.begin(),
-                attachment.devices.end(),
+                registry.devices.begin(),
+                registry.devices.end(),
                 [&device](const DeviceBinding &candidate)
                 {
                     return &candidate == &device && candidate.connected;
@@ -59,8 +56,8 @@ namespace GameWIP::Input::Platform::Win32
         }
 
         return std::any_of(
-            attachment.devices.begin(),
-            attachment.devices.end(),
+            registry.devices.begin(),
+            registry.devices.end(),
             [&state, &device](const DeviceBinding &candidate)
             {
                 return candidate.connected && candidate.sourceBackend == device.sourceBackend &&
@@ -71,13 +68,13 @@ namespace GameWIP::Input::Platform::Win32
 
     [[nodiscard]] static bool hasActiveElementSource(
         const SystemState &state,
-        const AttachmentState &attachment,
+        const DeviceRegistry &registry,
         Types::DeviceId device,
         Types::ElementId element) noexcept
     {
         return std::any_of(
-            attachment.devices.begin(),
-            attachment.devices.end(),
+            registry.devices.begin(),
+            registry.devices.end(),
             [&state, device, element](const DeviceBinding &candidate)
             {
                 if(!candidate.connected || state.resolveDeviceId(candidate.id) != state.resolveDeviceId(device))
@@ -95,7 +92,7 @@ namespace GameWIP::Input::Platform::Win32
             });
     }
 
-    void invalidateDevice(SystemState &state, AttachmentState &attachment, DeviceBinding &device, Types::EventCause cause) noexcept
+    void invalidateDevice(SystemState &state, DeviceRegistry &registry, DeviceBinding &device, Types::EventCause cause) noexcept
     {
         if(!device.connected)
         {
@@ -116,7 +113,7 @@ namespace GameWIP::Input::Platform::Win32
         if(Types::SourceInfo *source = sourceInfo(state, device); source != nullptr)
         {
             const bool sourceWasActive = source->active;
-            source->active = hasActiveSourceBinding(state, attachment, device);
+            source->active = hasActiveSourceBinding(state, registry, device);
             sourceChanged = sourceWasActive != source->active;
         }
 
@@ -131,7 +128,7 @@ namespace GameWIP::Input::Platform::Win32
 
         for(const Types::ElementInfo &element : descriptor.elements)
         {
-            if(hasActiveElementSource(state, attachment, descriptor.id, element.id))
+            if(hasActiveElementSource(state, registry, descriptor.id, element.id))
             {
                 continue;
             }
@@ -145,6 +142,7 @@ namespace GameWIP::Input::Platform::Win32
                 continue;
             }
 
+            const bool previousKnown = elementState->validity == Types::ValueValidity::Valid;
             elementState->validity = Types::ValueValidity::Unavailable;
             invalidatedElements = true;
             state.appendEvent({
@@ -156,7 +154,7 @@ namespace GameWIP::Input::Platform::Win32
                         .id = element.id,
                         .value = elementState->value,
                         .previousValue = elementState->value,
-                        .previousKnown = false,
+                        .previousKnown = previousKnown,
                     },
             });
         }
@@ -188,7 +186,7 @@ namespace GameWIP::Input::Platform::Win32
         }
     }
 
-    void reconnectDevice(SystemState &state, AttachmentState &attachment, DeviceBinding &device) noexcept
+    void reconnectDevice(SystemState &state, DeviceRegistry &registry, DeviceBinding &device) noexcept
     {
         if(device.connected)
         {
@@ -207,7 +205,7 @@ namespace GameWIP::Input::Platform::Win32
         device.connected = true;
         if(source != nullptr)
         {
-            source->active = hasActiveSourceBinding(state, attachment, device);
+            source->active = hasActiveSourceBinding(state, registry, device);
         }
 
         descriptor.connected = hasActiveSource(descriptor);

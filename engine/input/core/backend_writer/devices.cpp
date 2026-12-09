@@ -9,19 +9,37 @@
 
 #include <algorithm>
 #include <new>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace GameWIP::Input::Internal
 {
     namespace
     {
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
         using DeviceResult = GameWIP::Status::Types::Result<Types::DeviceId>;
 
         [[nodiscard]] DeviceResult failure(StatusCode code) noexcept
         {
             return DeviceResult::failure(Status(code));
+        }
+
+        [[nodiscard]] DeviceResult invalidElementDescriptorFailure(std::size_t index, std::string_view issue) noexcept
+        {
+            try
+            {
+                std::string message{"Invalid element descriptor (index="};
+                message += std::to_string(index);
+                message += "): ";
+                message.append(issue);
+                return DeviceResult::failure(Status::withDiagnostic(StatusCode::InvalidArgument, message));
+            }
+            catch(...)
+            {
+                return failure(StatusCode::InvalidArgument);
+            }
         }
 
     } // namespace
@@ -33,16 +51,19 @@ namespace GameWIP::Input::Internal
             return failure(StatusCode::NotOpen);
         }
 
-        if(descriptor.name.empty() || descriptor.sources.empty())
+        if(descriptor.sources.empty())
         {
-            return failure(StatusCode::InvalidArgument);
+            return DeviceResult::failure(Status::withDiagnostic(StatusCode::InvalidArgument, "The device has no source descriptors."));
         }
 
-        for(const Types::ElementInfo &element : descriptor.elements)
+        for(std::size_t index = 0; index < descriptor.elements.size(); ++index)
         {
-            if(!Helpers::validElementDescriptor(element.name, element.identity, element.kind, element.reporting, element.components))
+            const Types::ElementInfo &element = descriptor.elements[index];
+            const std::string_view issue =
+                Helpers::elementDescriptorIssue(element.name, element.identity, element.kind, element.reporting, element.components);
+            if(!issue.empty())
             {
-                return failure(StatusCode::InvalidArgument);
+                return invalidElementDescriptorFailure(index, issue);
             }
         }
 
@@ -110,7 +131,12 @@ namespace GameWIP::Input::Internal
                 }
 
                 addedSourceIndexes.push_back(updated.sources.size());
-                updated.sources.push_back(source);
+                Types::SourceInfo registeredSource = source;
+                if(registeredSource.deviceName.empty())
+                {
+                    registeredSource.deviceName = descriptor.name;
+                }
+                updated.sources.push_back(std::move(registeredSource));
             }
 
             for(const Types::ElementInfo &sourceElement : descriptor.elements)
@@ -125,9 +151,20 @@ namespace GameWIP::Input::Internal
                             return candidate.persistentKey == sourceElement.persistentKey;
                         });
                     if(existing->kind != sourceElement.kind || existing->reporting != sourceElement.reporting ||
-                       existing->identity != sourceElement.identity || !Helpers::sameComponents(existing->components, sourceElement.components))
+                       existing->identity != sourceElement.identity || existing->provenance != sourceElement.provenance ||
+                       existing->decoder != sourceElement.decoder || !Helpers::sameComponents(existing->components, sourceElement.components))
                     {
-                        return failure(StatusCode::InvalidArgument);
+                        return DeviceResult::failure(
+                            Status::withDiagnostic(
+                                StatusCode::InvalidArgument,
+                                "A control with this persistent key conflicts with the existing control metadata."));
+                    }
+
+                    const Types::BackendKind candidateNameBackend = Helpers::controlNameBackend(sourceElement);
+                    if(Helpers::controlNameBackendWins(*state_, candidateNameBackend, Helpers::controlNameBackend(*existing)))
+                    {
+                        existing->name = sourceElement.name;
+                        existing->nameBackend = candidateNameBackend;
                     }
 
                     assignedElementIds.push_back(existing->id);
@@ -141,6 +178,10 @@ namespace GameWIP::Input::Internal
 
                 Types::ElementInfo element = sourceElement;
                 element.id = {id, nextElementSlot++, 1};
+                if(element.nameBackend == Types::BackendKind::Synthetic)
+                {
+                    element.nameBackend = element.authoritativeBackend;
+                }
                 assignedElementIds.push_back(element.id);
                 newStates.push_back({
                     .id = element.id,
@@ -185,10 +226,7 @@ namespace GameWIP::Input::Internal
             }
 
             updated.connected = Helpers::hasActiveSource(updated);
-            if(updated.name.empty())
-            {
-                updated.name = descriptor.name;
-            }
+            updated.name = std::string(Helpers::preferredDeviceName(*state_, updated.sources, descriptor.name));
             if(updated.manufacturer.empty())
             {
                 updated.manufacturer = descriptor.manufacturer;
@@ -228,7 +266,7 @@ namespace GameWIP::Input::Internal
 
             for(Types::ElementState &elementState : newStates)
             {
-                state_->appendElementState(std::move(elementState));
+                state_->appendElementState(elementState);
             }
             for(const SystemState::ElementSourceBinding &binding : newSourceBindings)
             {
@@ -286,5 +324,44 @@ namespace GameWIP::Input::Internal
         {
             return failure(StatusCode::OutOfMemory);
         }
+    }
+
+    GameWIP::Status::Types::Result<std::size_t> BackendWriter::findSource(
+        Types::DeviceId device,
+        Types::BackendKind backend,
+        std::string_view persistentKey) const noexcept
+    {
+        using SourceIndexResult = GameWIP::Status::Types::Result<std::size_t>;
+
+        if(state_ == nullptr || !state_->open)
+        {
+            return SourceIndexResult::failure(Status(StatusCode::NotOpen));
+        }
+
+        device = state_->resolveDeviceId(device);
+        const std::size_t deviceIndex = state_->findDeviceIndex(device);
+        if(deviceIndex == state_->devices.size())
+        {
+            return SourceIndexResult::failure(Status(StatusCode::NotFound));
+        }
+
+        const std::vector<Types::SourceInfo> &sources = state_->devices[deviceIndex].sources;
+        std::size_t match = sources.size();
+        for(std::size_t index = 0; index < sources.size(); ++index)
+        {
+            const Types::SourceInfo &source = sources[index];
+            if(source.backend != backend || source.persistentKey != persistentKey)
+            {
+                continue;
+            }
+
+            if(match != sources.size())
+            {
+                return SourceIndexResult::failure(Status(StatusCode::AlreadyExists));
+            }
+            match = index;
+        }
+
+        return match == sources.size() ? SourceIndexResult::failure(Status(StatusCode::NotFound)) : SourceIndexResult::success(match);
     }
 } // namespace GameWIP::Input::Internal

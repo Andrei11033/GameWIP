@@ -29,6 +29,49 @@ namespace GameWIP::Input::Internal::Helpers
         return categories;
     }
 
+    std::string_view preferredDeviceName(const SystemState &state, std::span<const Types::SourceInfo> sources, std::string_view fallback) noexcept
+    {
+        const Types::SourceInfo *selected = nullptr;
+        BackendPriorityRegistration selectedPriority{};
+        for(const Types::SourceInfo &source : sources)
+        {
+            if(source.deviceName.empty())
+            {
+                continue;
+            }
+
+            const BackendPriorityRegistration priority = backendPriority(state, source.backend);
+            if(selected == nullptr || priority.priorities.deviceName > selectedPriority.priorities.deviceName ||
+               (priority.priorities.deviceName == selectedPriority.priorities.deviceName &&
+                priority.registrationOrder < selectedPriority.registrationOrder))
+            {
+                selected = &source;
+                selectedPriority = priority;
+            }
+        }
+
+        return selected == nullptr ? fallback : std::string_view{selected->deviceName};
+    }
+
+    Types::BackendKind controlNameBackend(const Types::ElementInfo &element) noexcept
+    {
+        return element.nameBackend == Types::BackendKind::Synthetic ? element.authoritativeBackend : element.nameBackend;
+    }
+
+    bool controlNameBackendWins(const SystemState &state, Types::BackendKind candidate, Types::BackendKind current) noexcept
+    {
+        if(candidate == current)
+        {
+            return true;
+        }
+
+        const BackendPriorityRegistration candidatePriority = backendPriority(state, candidate);
+        const BackendPriorityRegistration currentPriority = backendPriority(state, current);
+        return candidatePriority.priorities.controlName > currentPriority.priorities.controlName ||
+               (candidatePriority.priorities.controlName == currentPriority.priorities.controlName &&
+                candidatePriority.registrationOrder < currentPriority.registrationOrder);
+    }
+
     std::size_t findMergeTarget(const SystemState &state, const Types::DeviceInfo &device) noexcept
     {
         if(device.persistentKey.empty() ||
@@ -111,8 +154,8 @@ namespace GameWIP::Input::Internal::Helpers
             const Types::NumericInfo &a = left[index].numeric;
             const Types::NumericInfo &b = right[index].numeric;
             if(left[index].index != right[index].index || left[index].name != right[index].name || a.nativeStorage != b.nativeStorage ||
-               a.minimum != b.minimum || a.maximum != b.maximum || a.neutral != b.neutral || a.unit != b.unit || a.unitExponent != b.unitExponent ||
-               a.nullStateSupported != b.nullStateSupported)
+               a.normalization != b.normalization || a.minimum != b.minimum || a.maximum != b.maximum || a.neutral != b.neutral || a.unit != b.unit ||
+               a.unitExponent != b.unitExponent || a.nullStateSupported != b.nullStateSupported)
             {
                 return false;
             }
@@ -180,12 +223,7 @@ namespace GameWIP::Input::Internal::Helpers
             {
                 return candidate.backend == source.backend;
             }));
-        if(backendSourceCount == 1)
-        {
-            return true;
-        }
-
-        return false;
+        return backendSourceCount == 1;
     }
 
     bool hasActiveElementSource(

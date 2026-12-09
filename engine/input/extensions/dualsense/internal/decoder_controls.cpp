@@ -97,9 +97,9 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
             std::optional<Types::Scalar> neutral = {})
         {
             Types::ComponentInfo value = component(index, name, storage, unit);
-            value.numeric.minimum = std::move(minimum);
-            value.numeric.maximum = std::move(maximum);
-            value.numeric.neutral = std::move(neutral);
+            value.numeric.minimum = minimum;
+            value.numeric.maximum = maximum;
+            value.numeric.neutral = neutral;
             return value;
         }
 
@@ -113,7 +113,7 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
             return static_cast<std::size_t>(button);
         }
 
-        [[nodiscard]] ElementDescriptorView descriptor(
+        [[nodiscard]] DecodedElementDescriptor descriptor(
             std::string_view name,
             Types::ControlIdentity controlIdentity,
             Types::ValueKind kind,
@@ -125,7 +125,6 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
                 .kind = kind,
                 .reporting = Types::ReportingMode::Absolute,
                 .components = components,
-                .provenance = Types::ValueProvenance::NativeDecoded,
             };
         }
 
@@ -218,9 +217,9 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
             Types::Scalar{std::uint64_t{127}},
             Types::Unit::Count)};
 
-        const auto add = [&state, &writer](std::string_view key, const ElementDescriptorView &element) -> OperationResult
+        const auto add = [&state, &writer](std::string_view key, const DecodedElementDescriptor &element) -> OperationResult
         {
-            ElementDescriptorView sharedElement = element;
+            DecodedElementDescriptor sharedElement = element;
             sharedElement.persistentKey = key;
             return writer.addElement(state.source, key, sharedElement);
         };

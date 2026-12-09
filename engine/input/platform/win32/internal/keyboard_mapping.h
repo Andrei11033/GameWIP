@@ -7,6 +7,12 @@
 
 namespace GameWIP::Input::Platform::Win32
 {
+    /// @brief Reports whether a HID keyboard usage belongs to the standard named vocabulary.
+    [[nodiscard]] constexpr bool isStandardKeyboardUsage(std::uint32_t usage) noexcept
+    {
+        return (usage >= 0x04U && usage <= 0x31U) || (usage >= 0x33U && usage <= 0x63U) || usage == 0x65U || (usage >= 0xE0U && usage <= 0xE7U);
+    }
+
     /// @brief Maps a raw Win32 scan code and prefix to a USB HID keyboard usage.
     [[nodiscard]] constexpr std::uint32_t keyboardUsageForScanCode(unsigned int scanCode, bool extended, bool extendedPause) noexcept
     {

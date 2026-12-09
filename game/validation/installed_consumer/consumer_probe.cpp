@@ -48,6 +48,9 @@
 #elif defined(GAMEWIP_CONSUMER_InputDualSense)
 #include "input/extensions/dualsense/decoder.h"
 #include "input/system.h"
+#elif defined(GAMEWIP_CONSUMER_InputDigitizer)
+#include "input/extensions/digitizer/decoder.h"
+#include "input/system.h"
 #elif defined(GAMEWIP_CONSUMER_Logger)
 #include "logger/logger.h"
 #elif defined(GAMEWIP_CONSUMER_Assert)
@@ -55,8 +58,9 @@
 #elif defined(GAMEWIP_CONSUMER_TestSupport)
 #include "test_support/test_support.h"
 #elif defined(GAMEWIP_CONSUMER_COMBINED) || defined(__INTELLISENSE__)
-#if defined(GAMEWIP_DUALSENSE_ENABLED)
+#if defined(GAMEWIP_INPUT_EXTENSIONS_ENABLED)
 #include "input/extensions/dualsense/decoder.h"
+#include "input/extensions/digitizer/decoder.h"
 #include "input/system.h"
 #endif
 #include "hid/device.h"
@@ -136,6 +140,9 @@ namespace GameWIP::Validation
 #elif defined(GAMEWIP_CONSUMER_InputDualSense)
         GameWIP::Input::System input;
         return GameWIP::Input::Extensions::DualSense::addTo(input).ok() ? 0 : 1;
+#elif defined(GAMEWIP_CONSUMER_InputDigitizer)
+        GameWIP::Input::System input;
+        return GameWIP::Input::Extensions::Digitizer::addTo(input).ok() ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_Logger)
         static_cast<void>(GameWIP::Logger::defaultConfig());
         return 0;
@@ -209,14 +216,15 @@ namespace GameWIP::Validation
 #elif defined(GAMEWIP_CONSUMER_COMBINED) || defined(__INTELLISENSE__)
         GameWIP::Desktop::Window window;
         GameWIP::HID::DeviceConnection connection;
-#if defined(GAMEWIP_DUALSENSE_ENABLED)
+#if defined(GAMEWIP_INPUT_EXTENSIONS_ENABLED)
         GameWIP::Input::System input;
         const auto decoder = GameWIP::Input::Extensions::DualSense::addTo(input);
+        const auto digitizer = GameWIP::Input::Extensions::Digitizer::addTo(input);
 #endif
         const auto feedback = GameWIP::Desktop::Renderer::attachOcclusionProvider(window);
         return GameWIP::HID::getStandardsVersion().classDefinition.major == 1 && !connection.isOpen() &&
-#if defined(GAMEWIP_DUALSENSE_ENABLED)
-                       decoder.ok() &&
+#if defined(GAMEWIP_INPUT_EXTENSIONS_ENABLED)
+                       decoder.ok() && digitizer.ok() &&
 #endif
                        feedback.status().code() == GameWIP::Status::Types::Code::NotOpen &&
                        GameWIP::Desktop::Display::getColorInfo(window).status().code() == GameWIP::Status::Types::Code::NotOpen

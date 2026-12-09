@@ -116,8 +116,13 @@ gamewip_add_public_header_check(InputQuery input_query_header.cpp GameWIP::Input
 gamewip_add_public_header_check(InputSystem input_system_header.cpp GameWIP::Input)
 gamewip_add_public_header_check(InputSynthetic input_synthetic_header.cpp GameWIP::Input)
 
+if(TARGET GameWIP::InputDesktop)
+    gamewip_add_public_header_check(InputDesktopAttachment input_desktop_attachment_header.cpp GameWIP::InputDesktop)
+endif()
+
 if(GAMEWIP_BUILD_INPUT_EXTENSIONS)
     gamewip_add_public_header_check(InputDualSense dualsense_decoder_header.cpp GameWIP::InputDualSense)
+    gamewip_add_public_header_check(InputDigitizer digitizer_decoder_header.cpp GameWIP::InputDigitizer)
 endif()
 
 # ------------------------------------------------------------

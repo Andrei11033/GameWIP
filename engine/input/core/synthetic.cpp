@@ -136,6 +136,17 @@ namespace GameWIP::Input::Synthetic
         return GameWIP::Status::Types::Result<Types::DeviceId>::success(device);
     }
 
+    GameWIP::Status::Types::Result<Types::ElementId> Source::findElement(Types::DeviceId device, std::string_view persistentKey) const noexcept
+    {
+        Types::ElementId element{};
+        GameWIP::Status::Types::Status operationStatus = findElementStatus(device, persistentKey, element);
+        if(!operationStatus.ok())
+        {
+            return Internal::failedResult<Types::ElementId>(std::move(operationStatus));
+        }
+        return GameWIP::Status::Types::Result<Types::ElementId>::success(element);
+    }
+
     GameWIP::Status::Types::Result<void> Source::removeDevice(Types::DeviceId device) noexcept
     {
         return Internal::result(removeDeviceStatus(device));
@@ -314,7 +325,6 @@ namespace GameWIP::Input::Synthetic
             if(descriptionElement.name.empty() || descriptionElement.persistentKey.empty() || descriptionElement.kind == Types::ValueKind::None ||
                (descriptionElement.identity.standard.has_value() && !descriptionElement.identity.standard->isValid()) ||
                (descriptionElement.identity.hid.has_value() && !descriptionElement.identity.hid->isValid()) ||
-               (descriptionElement.reporting == Types::ReportingMode::Relative && descriptionElement.kind == Types::ValueKind::Boolean) ||
                (descriptionElement.reporting == Types::ReportingMode::Relative &&
                 (descriptionElement.kind == Types::ValueKind::QuaternionF32 || descriptionElement.kind == Types::ValueKind::QuaternionF64 ||
                  descriptionElement.kind == Types::ValueKind::Spatial)) ||
@@ -490,6 +500,58 @@ namespace GameWIP::Input::Synthetic
         return {};
     }
 
+    GameWIP::Status::Types::Status Source::findElementStatus(
+        Types::DeviceId device,
+        std::string_view persistentKey,
+        Types::ElementId &outElement) const noexcept
+    {
+        outElement = {};
+        if(impl_ == nullptr)
+        {
+            return status(Code::OutOfMemory);
+        }
+
+        const GameWIP::Status::Types::Status attachedStatus = checkAttached();
+        if(!attachedStatus.ok())
+        {
+            return attachedStatus;
+        }
+        if(persistentKey.empty())
+        {
+            return status(Code::InvalidArgument);
+        }
+
+        const Internal::SystemState &state = *impl_->system->impl_;
+        const Types::DeviceId resolvedDevice = state.resolveDeviceId(device);
+        const auto owned = std::find_if(
+            impl_->devices.begin(),
+            impl_->devices.end(),
+            [&state, resolvedDevice](const Impl::OwnedDevice &candidate)
+            {
+                return state.resolveDeviceId(candidate.id) == resolvedDevice;
+            });
+        if(owned == impl_->devices.end())
+        {
+            return status(Code::NotFound);
+        }
+
+        const auto element = std::find_if(
+            owned->elements.begin(),
+            owned->elements.end(),
+            [&state, persistentKey](Types::ElementId candidate)
+            {
+                const Types::ElementInfo *info = state.findElement(candidate);
+                return info != nullptr && info->persistentKey == persistentKey;
+            });
+        if(element == owned->elements.end())
+        {
+            return status(Code::NotFound);
+        }
+
+        outElement = *element;
+        return {};
+    }
+
     /// ------------------------------------------------------------
     /// Synthetic state and event publication
     /// ------------------------------------------------------------
@@ -624,6 +686,7 @@ namespace GameWIP::Input::Synthetic
         }
 
         Types::ElementState &elementState = state.states[stateIndex];
+        const bool previousKnown = elementState.validity == Types::ValueValidity::Valid;
         elementState.validity = Types::ValueValidity::Unavailable;
         elementState.lastObservation = timestampOrNow(when);
         state.appendEvent({
@@ -635,7 +698,7 @@ namespace GameWIP::Input::Synthetic
                     .id = element,
                     .value = elementState.value,
                     .previousValue = elementState.value,
-                    .previousKnown = false,
+                    .previousKnown = previousKnown,
                 },
         });
         return GameWIP::Status::Types::Status{};

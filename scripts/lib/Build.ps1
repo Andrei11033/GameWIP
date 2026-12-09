@@ -629,7 +629,7 @@ function New-GameWipRuntimeArguments
         $selectedBackends = @($InputBackends.Split(',') | ForEach-Object { $_.Trim() })
         $validBackends = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 
-        foreach ($backend in @('rawInput', 'hid', 'xinput', 'gameInput', 'directInput', 'windowMessages'))
+        foreach ($backend in @('rawInput', 'hid', 'xinput', 'gameInput', 'directInput', 'windowMessages', 'precisionTouchpad'))
         {
             $validBackends.Add($backend) | Out-Null
         }
@@ -641,7 +641,7 @@ function New-GameWipRuntimeArguments
 
         if ($selectedBackends.Count -eq 0 -or $hasUnsupportedBackend)
         {
-            throw "Invalid -InputBackends list '$InputBackends'. Use rawInput, hid, xinput, gameInput, directInput, windowMessages, or none."
+            throw "Invalid -InputBackends list '$InputBackends'. Use rawInput, hid, xinput, gameInput, directInput, windowMessages, precisionTouchpad, or none."
         }
 
         if (($selectedBackends -contains 'none' -and $selectedBackends.Count -ne 1) -or

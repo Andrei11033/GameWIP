@@ -15,7 +15,7 @@ namespace GameWIP::Input
     namespace
     {
         using OperationResult = GameWIP::Status::Types::Result<void>;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
         [[nodiscard]] OperationResult failure(StatusCode code) noexcept
@@ -33,6 +33,7 @@ namespace GameWIP::Input
         sourceChanges_.clear();
         elementChanges_.clear();
         observations_.clear();
+        suppressedObservations_.clear();
         rawReports_.clear();
         rawReportsWithoutFields_.clear();
 
@@ -64,7 +65,9 @@ namespace GameWIP::Input
 
             if(!descriptorsChanged)
             {
-                const bool hasPendingEvents = !state.pendingEvents.empty() && state.pendingEvents.back().sequence > state.decoderProcessedSequence;
+                const bool hasPendingEvents = (!state.pendingEvents.empty() && state.pendingEvents.back().sequence > state.decoderProcessedSequence) ||
+                                              (!state.pendingDecoderEvents.empty() &&
+                                               state.pendingDecoderEvents.back().sequence > state.decoderProcessedSequence);
                 const bool hasPendingRawReports = wantsRawReports() && state.decoderRawReportCursor < state.pendingRawReports.size();
                 const bool hasFeatureCompletions = std::any_of(
                     entries_.begin(),
@@ -116,6 +119,56 @@ namespace GameWIP::Input
                     const DecoderElementRecord &element = elements_[recordIndex - 1];
 
                     observations_.push_back({
+                        .sequence = event.sequence,
+                        .element = element.id,
+                        .kind = event.kind == Types::EventKind::ElementRepeated      ? ObservationKind::Repeat
+                                : event.kind == Types::EventKind::ElementInvalidated ? ObservationKind::Invalidated
+                                                                                     : ObservationKind::Value,
+                        .value = elementEvent->value,
+                        .previousValue = elementEvent->previousValue,
+                        .timestamp = event.timestamp,
+                        .cause = event.cause,
+                        .previousKnown = elementEvent->previousKnown,
+                    });
+                }
+
+                suppressedObservations_.reserve(state.pendingDecoderEvents.size());
+                for(const Types::Event &event : state.pendingDecoderEvents)
+                {
+                    if(event.sequence <= state.decoderProcessedSequence)
+                    {
+                        continue;
+                    }
+                    if(event.kind != Types::EventKind::ElementChanged && event.kind != Types::EventKind::ElementRepeated &&
+                       event.kind != Types::EventKind::ElementInvalidated)
+                    {
+                        continue;
+                    }
+
+                    const Types::ElementEvent *elementEvent = std::get_if<Types::ElementEvent>(&event.data);
+                    if(elementEvent == nullptr)
+                    {
+                        continue;
+                    }
+
+                    const Types::ElementId id = state.resolveElementId(elementEvent->id);
+                    if(id.slot == 0 || id.slot > elementRecordsBySlot_.size())
+                    {
+                        continue;
+                    }
+
+                    const std::uint32_t recordIndex = elementRecordsBySlot_[id.slot - 1];
+                    if(recordIndex == 0 || recordIndex > elements_.size())
+                    {
+                        continue;
+                    }
+                    const DecoderElementRecord &element = elements_[recordIndex - 1];
+                    if(!element.reported || state.findElement(id) == nullptr)
+                    {
+                        continue;
+                    }
+
+                    suppressedObservations_.push_back({
                         .sequence = event.sequence,
                         .element = element.id,
                         .kind = event.kind == Types::EventKind::ElementRepeated      ? ObservationKind::Repeat

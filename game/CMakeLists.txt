@@ -37,9 +37,16 @@ if(GAMEWIP_BUILD_GAME)
         PRIVATE GameWIP::Logger GameWIP::Desktop GameWIP::Input GameWIP::InputExtensions GameWIP::Terminal
     )
 
+    if(TARGET GameWIP::InputDesktop)
+        target_link_libraries(GameWIP PRIVATE GameWIP::InputDesktop)
+    endif()
+
     set_target_properties(GameWIP PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
     # Package the shared-library runtime beside the executable for local runs and tests.
+    if(GAMEWIP_ENABLE_TRACY)
+        list(APPEND GAMEWIP_TARGET_RUNTIME_DIRECTORIES "$<TARGET_FILE_DIR:Tracy::TracyClient>")
+    endif()
     gamewip_copy_runtime_dependencies(GameWIP)
 
     if(GAMEWIP_BUILD_TESTS)

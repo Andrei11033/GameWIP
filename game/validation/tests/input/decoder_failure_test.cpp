@@ -2,6 +2,7 @@
 /// @brief Tests structured Input decoder failure records.
 
 #include "validation/tests/input/decoder_failure_test.h"
+#include "validation/tests/input/input_configuration.h"
 
 #include "input/decoder.h"
 #include "input/input.h"
@@ -11,12 +12,15 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace GameWIP::Test::InputFailureTests
 {
     namespace Input = GameWIP::Input;
+    namespace InputTest = GameWIP::Test::InputTests;
     namespace Status = GameWIP::Status::Types;
     namespace TestSupport = GameWIP::TestSupport;
 
@@ -75,18 +79,23 @@ namespace GameWIP::Test::InputFailureTests
         class InvalidValueDecoder final : public Input::Decoder
         {
         public:
+            explicit InvalidValueDecoder(std::string persistentKey)
+                : persistentKey_(std::move(persistentKey))
+            {
+            }
+
             [[nodiscard]] Status::Result<void> processBatch(const Input::DecoderBatchView &batch, Input::DecoderWriter &writer) noexcept override
             {
                 if(!elementAdded_)
                 {
                     for(const Input::SourceChangeView &change : batch.sources)
                     {
-                        if(change.change == Input::DescriptorChange::Removed)
+                        if(change.change == Input::DescriptorChange::Removed || change.descriptor.persistentKey != persistentKey_)
                         {
                             continue;
                         }
 
-                        const Input::ElementDescriptorView descriptor{
+                        const Input::DecodedElementDescriptor descriptor{
                             .name = "Decoder Probe",
                             .persistentKey = "decoder-probe",
                             .kind = Input::Types::ValueKind::Boolean,
@@ -103,7 +112,14 @@ namespace GameWIP::Test::InputFailureTests
                     }
                 }
 
-                if(elementAdded_ && !batch.observations.empty())
+                const bool sourceObserved = std::any_of(
+                    batch.observations.begin(),
+                    batch.observations.end(),
+                    [this](const Input::ObservationView &observation)
+                    {
+                        return observation.element.source == source_;
+                    });
+                if(elementAdded_ && sourceObserved)
                 {
                     const Input::Types::Value invalidValue{std::int64_t{1}};
                     const auto report = writer.report(source_, "probe", invalidValue);
@@ -117,6 +133,7 @@ namespace GameWIP::Test::InputFailureTests
             }
 
         private:
+            std::string persistentKey_{};
             Input::BackendSourceRef source_{};
             bool elementAdded_ = false;
         };
@@ -157,7 +174,7 @@ namespace GameWIP::Test::InputFailureTests
         {
             return;
         }
-        if(!context.expectTrue("decoder failure session opens", input.open().ok()))
+        if(!context.expectTrue("decoder failure session opens", input.open(InputTest::configurationWithoutNativeBackends()).ok()))
         {
             return;
         }
@@ -255,7 +272,7 @@ namespace GameWIP::Test::InputFailureTests
         static_cast<void>(context.expectEq("closed failure query reports NotOpen", Status::Code::NotOpen, input.decoderFailures().status().code()));
 
         // A new open session starts with an empty failure list.
-        if(!context.expectTrue("second decoder failure session opens", input.open().ok()))
+        if(!context.expectTrue("second decoder failure session opens", input.open(InputTest::configurationWithoutNativeBackends()).ok()))
         {
             return;
         }
@@ -270,12 +287,26 @@ namespace GameWIP::Test::InputFailureTests
 
     void testInvalidReportDetails(TestSupport::Context &context)
     {
+        // Register one invalid-value probe per device; two target the first device to verify aggregation.
+        constexpr std::size_t maximumDetails = 256;
+        constexpr std::size_t deviceCount = maximumDetails + 1;
         Input::System input;
-        if(!context.expectTrue("invalid report decoder registers", input.addDecoder("invalid-value", std::make_unique<InvalidValueDecoder>()).ok()))
+        for(std::size_t index = 0; index < deviceCount; ++index)
         {
-            return;
+            const std::string persistentKey = "synthetic:test:invalid-report-device:" + std::to_string(index);
+            const std::size_t decoderCopies = index == 0 ? 2 : 1;
+            for(std::size_t copy = 0; copy < decoderCopies; ++copy)
+            {
+                const std::string decoderId = "invalid-value-" + std::to_string(index) + "-" + std::to_string(copy);
+                if(!context.expectTrue(
+                       "invalid report decoder registers",
+                       input.addDecoder(decoderId, std::make_unique<InvalidValueDecoder>(persistentKey)).ok()))
+                {
+                    return;
+                }
+            }
         }
-        if(!context.expectTrue("invalid report session opens", input.open().ok()))
+        if(!context.expectTrue("invalid report session opens", input.open(InputTest::configurationWithoutNativeBackends()).ok()))
         {
             return;
         }
@@ -285,30 +316,34 @@ namespace GameWIP::Test::InputFailureTests
         {
             return;
         }
-        const Input::Types::SyntheticDeviceDescription description{
-            .name = "Invalid Report Test Device",
-            .persistentKey = "test:invalid-report-device",
-            .elements = {{
-                .name = "Trigger",
-                .persistentKey = "trigger",
-                .kind = Input::Types::ValueKind::Boolean,
-            }},
-        };
-        const auto device = source.addDevice(description);
-        if(!context.expectTrue("invalid report device adds", device.ok()))
-        {
-            return;
-        }
 
-        const auto devices = input.devices();
-        if(!context.expectTrue("invalid report descriptor query succeeds", devices.ok()))
+        // Create enough independent sources to exercise the session detail limit.
+        std::vector<Input::Types::ElementId> triggerIds;
+        triggerIds.reserve(deviceCount);
+        for(std::size_t index = 0; index < deviceCount; ++index)
         {
-            return;
-        }
-        const Input::Types::ElementInfo *trigger = Input::Query::findElementByPersistentKey(devices.value(), "trigger", device.value());
-        if(!context.expectTrue("invalid report trigger resolves", trigger != nullptr))
-        {
-            return;
+            const std::string persistentKey = "test:invalid-report-device:" + std::to_string(index);
+            const Input::Types::SyntheticDeviceDescription description{
+                .name = "Invalid Report Test Device",
+                .persistentKey = persistentKey,
+                .elements = {{
+                    .name = "Trigger",
+                    .persistentKey = "trigger",
+                    .kind = Input::Types::ValueKind::Boolean,
+                }},
+            };
+            const auto device = source.addDevice(description);
+            if(!context.expectTrue("invalid report device adds", device.ok()))
+            {
+                return;
+            }
+
+            const auto deviceInfo = input.findDevice(device.value());
+            if(!context.expectTrue("invalid report descriptor resolves", deviceInfo.ok() && !deviceInfo.value()->elements.empty()))
+            {
+                return;
+            }
+            triggerIds.push_back(deviceInfo.value()->elements.front().id);
         }
 
         Input::Types::Frame frame;
@@ -316,31 +351,34 @@ namespace GameWIP::Test::InputFailureTests
         {
             return;
         }
-        static_cast<void>(context.expectTrue("invalid report trigger publishes", source.setAbsoluteValue(trigger->id, true).ok()));
+        static_cast<void>(context.expectTrue("invalid report trigger publishes", source.setAbsoluteValue(triggerIds.front(), true).ok()));
         static_cast<void>(context.expectTrue("invalid decoded report does not stop capture", input.capture(frame).ok()));
-        const Input::Types::Value *capturedTrigger = frame.value(trigger->id);
+        const Input::Types::Value *capturedTrigger = frame.value(triggerIds.front());
         static_cast<void>(context.expectTrue(
             "backend value remains available after decoder failure",
             capturedTrigger != nullptr && *capturedTrigger == Input::Types::Value{true}));
 
-        const auto failures = input.invalidReportFailures();
-        if(!context.expectTrue("invalid report details query succeeds", failures.ok()))
+        const auto firstFailures = input.invalidReportFailures();
+        if(!context.expectTrue("invalid report details query succeeds", firstFailures.ok()))
         {
             return;
         }
-        static_cast<void>(context.expectEq("invalid report reason is retained once", std::size_t{1}, failures.value().size()));
-        if(!failures.value().empty())
+        static_cast<void>(context.expectEq("repeated invalid reasons share one detail", std::size_t{1}, firstFailures.value().size()));
+        if(!firstFailures.value().empty())
         {
-            const Input::Types::InvalidReportFailureInfo &failure = failures.value().front();
+            const Input::Types::InvalidReportFailureInfo &failure = firstFailures.value().front();
             static_cast<void>(context.expectEq("invalid report code is retained", Status::Code::InvalidArgument, failure.status.code()));
             static_cast<void>(context.expectEq(
                 "invalid report context explains the rejection",
                 std::string_view{"Value kind does not match the element descriptor."},
                 failure.context));
-            static_cast<void>(context.expectTrue(
-                "invalid report is associated with its backend",
-                failure.backend.has_value() && *failure.backend == Input::Types::BackendKind::Synthetic));
-            static_cast<void>(context.expectEq("one invalid report occurrence is counted", std::uint64_t{1}, failure.occurrences));
+            static_cast<void>(context.expectTrue("invalid report backend is known", failure.backend.has_value()));
+            if(failure.backend.has_value())
+            {
+                static_cast<void>(
+                    context.expectEq("invalid report is associated with its backend", Input::Types::BackendKind::Synthetic, *failure.backend));
+            }
+            static_cast<void>(context.expectEq("repeated invalid reports are counted", std::uint64_t{2}, failure.occurrences));
         }
 
         const auto health = input.health();
@@ -348,27 +386,65 @@ namespace GameWIP::Test::InputFailureTests
         if(health.ok())
         {
             static_cast<void>(
-                context.expectEq("health retains the complete invalid report count", std::uint64_t{1}, health.value().totalInvalidReports));
+                context.expectEq("health retains the complete invalid report count", std::uint64_t{2}, health.value().totalInvalidReports));
             static_cast<void>(
                 context.expectEq("invalid report details were not omitted", std::uint64_t{0}, health.value().totalInvalidReportDetailsOmitted));
         }
 
-        const auto decoderFailures = input.decoderFailures();
-        static_cast<void>(context.expectTrue("decoder failure query succeeds", decoderFailures.ok()));
-        if(decoderFailures.ok())
+        const auto firstDecoderFailures = input.decoderFailures();
+        static_cast<void>(context.expectTrue("decoder failure query succeeds", firstDecoderFailures.ok()));
+        if(firstDecoderFailures.ok())
         {
-            static_cast<void>(context.expectEq("invalid decoder output is recorded", std::size_t{1}, decoderFailures.value().size()));
-            if(!decoderFailures.value().empty())
+            static_cast<void>(context.expectEq("each invalid decoder output is recorded", std::size_t{2}, firstDecoderFailures.value().size()));
+            if(!firstDecoderFailures.value().empty())
             {
                 static_cast<void>(context.expectEq(
                     "invalid decoder output is a writer failure",
                     Input::Types::DecoderFailureStage::Writer,
-                    decoderFailures.value().front().stage));
+                    firstDecoderFailures.value().front().stage));
                 static_cast<void>(context.expectEq(
                     "decoder failure retains the rejected value status",
                     Status::Code::InvalidArgument,
-                    decoderFailures.value().front().status.code()));
+                    firstDecoderFailures.value().front().status.code()));
             }
+        }
+
+        // Add distinct invalid reasons past the limit while preserving the original borrowed span.
+        for(std::size_t index = 1; index < deviceCount; ++index)
+        {
+            static_cast<void>(context.expectTrue("bounded invalid report trigger publishes", source.setAbsoluteValue(triggerIds[index], true).ok()));
+        }
+        static_cast<void>(context.expectTrue("bounded invalid report capture remains successful", input.capture(frame).ok()));
+
+        const auto boundedFailures = input.invalidReportFailures();
+        if(!context.expectTrue("bounded invalid report details query succeeds", boundedFailures.ok()))
+        {
+            return;
+        }
+        static_cast<void>(context.expectEq("invalid report details stay within the limit", maximumDetails, boundedFailures.value().size()));
+        static_cast<void>(context.expectEq("borrowed invalid report view remains valid", std::size_t{1}, firstFailures.value().size()));
+        if(!firstFailures.value().empty())
+        {
+            static_cast<void>(
+                context.expectEq("borrowed invalid report reason remains stable", std::uint64_t{2}, firstFailures.value().front().occurrences));
+        }
+
+        const auto boundedHealth = input.health();
+        static_cast<void>(context.expectTrue("bounded invalid report health query succeeds", boundedHealth.ok()));
+        if(boundedHealth.ok())
+        {
+            static_cast<void>(context.expectEq("all invalid reports are counted", std::uint64_t{258}, boundedHealth.value().totalInvalidReports));
+            static_cast<void>(context.expectEq(
+                "distinct records beyond the limit are counted as omitted",
+                std::uint64_t{1},
+                boundedHealth.value().totalInvalidReportDetailsOmitted));
+        }
+
+        const auto boundedDecoderFailures = input.decoderFailures();
+        static_cast<void>(context.expectTrue("bounded decoder failure query succeeds", boundedDecoderFailures.ok()));
+        if(boundedDecoderFailures.ok())
+        {
+            static_cast<void>(context.expectEq("all invalid decoders are recorded", std::size_t{258}, boundedDecoderFailures.value().size()));
         }
 
         static_cast<void>(context.expectTrue("invalid report source detaches", source.detach().ok()));

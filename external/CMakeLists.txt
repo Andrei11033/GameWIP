@@ -4,6 +4,8 @@
 if(GAMEWIP_ENABLE_TRACY)
     set(TRACY_ENABLE ON CACHE BOOL "" FORCE)
     set(TRACY_ON_DEMAND OFF CACHE BOOL "" FORCE)
+    # GameWIP and Input are separate modules; share one Tracy client between them.
+    set(TRACY_STATIC OFF CACHE BOOL "" FORCE)
 
     gamewip_make_dependency_available(tracy)
 

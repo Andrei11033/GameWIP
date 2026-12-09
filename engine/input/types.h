@@ -2,6 +2,7 @@
 /// @brief Portable, generic device-element vocabulary for GameWIP Input.
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -52,6 +53,21 @@ namespace GameWIP::Input::Types
         }
 
         friend constexpr bool operator==(ElementId, ElementId) noexcept = default;
+    };
+
+    /// @brief Compact identity for one decoder registered with a System.
+    /// @details IDs are assigned in registration order and remain stable for that System's lifetime. They are not persistent identifiers.
+    struct DecoderId
+    {
+        std::uint16_t value = 0; ///< Nonzero registration identity; zero is invalid.
+
+        /// @brief Reports whether this ID identifies a registered decoder.
+        [[nodiscard]] constexpr bool isValid() const noexcept
+        {
+            return value != 0;
+        }
+
+        friend constexpr bool operator==(DecoderId, DecoderId) noexcept = default;
     };
 
     /// @brief Runtime identity for one numeric component of an element.
@@ -197,7 +213,7 @@ namespace GameWIP::Input::Types
     enum class ValueKind : std::uint8_t
     {
         None,            ///< No typed value.
-        Boolean,         ///< Boolean state.
+        Boolean,         ///< Boolean state or per-report signal sample.
         SignedInteger,   ///< Signed 64-bit integer.
         UnsignedInteger, ///< Unsigned 64-bit integer.
         Float32,         ///< 32-bit floating-point scalar.
@@ -222,11 +238,11 @@ namespace GameWIP::Input::Types
 #pragma GCC diagnostic pop
 #endif
 
-    /// @brief Describes whether a value replaces or accumulates the previous value.
+    /// @brief Describes whether a value replaces state or reports relative input.
     enum class ReportingMode : std::uint8_t
     {
         Absolute, ///< Value is the current state.
-        Relative  ///< Value is a delta since the previous observation.
+        Relative  ///< Numeric values are per-frame deltas; Boolean report samples are retained across frames.
     };
 
     /// ------------------------------------------------------------
@@ -271,16 +287,18 @@ namespace GameWIP::Input::Types
     };
 
     /// @brief Known capabilities of an input device or source.
-    /// @details Categories are optional, may be combined, and describe broad capabilities rather than device models.
+    /// @details Categories are optional and may be combined.
+    /// Mouse describes mouse-style controls; Pointer describes absolute pointer input.
     enum class DeviceCategory : std::uint8_t
     {
         None = 0,
         Keyboard = 1U << 0U,
-        Pointer = 1U << 1U,
+        Pointer = 1U << 1U, ///< Absolute pointer position, such as a window cursor.
         GameController = 1U << 2U,
         TouchSurface = 1U << 3U,
         Sensor = 1U << 4U,
-        Pen = 1U << 5U
+        Pen = 1U << 5U,
+        Mouse = 1U << 6U ///< Mouse-style movement, wheel, and button controls.
     };
 
     [[nodiscard]] constexpr DeviceCategory operator|(DeviceCategory left, DeviceCategory right) noexcept
@@ -317,37 +335,39 @@ namespace GameWIP::Input::Types
     /// @brief Backend that authored or owns an input observation.
     enum class BackendKind : std::uint8_t
     {
-        GameInput,          ///< Microsoft GameInput.
-        Win32RawInput,      ///< Windows Raw Input.
-        Win32WindowMessage, ///< Windows window-message input.
-        Win32Hid,           ///< Windows HID access.
-        XInput,             ///< Microsoft XInput.
-        LinuxEvdev,         ///< Linux evdev.
-        LinuxHidraw,        ///< Linux hidraw.
-        Synthetic,          ///< Explicit software producer.
-        OpenXr,             ///< OpenXR runtime.
-        DirectInput         ///< Microsoft DirectInput.
+        GameInput,             ///< Microsoft GameInput.
+        Win32RawInput,         ///< Windows Raw Input.
+        Win32WindowMessage,    ///< Windows window-message input.
+        Win32Hid,              ///< Windows HID access.
+        XInput,                ///< Microsoft XInput.
+        Evdev,                 ///< Linux evdev.
+        Hidraw,                ///< Linux hidraw.
+        Synthetic,             ///< Explicit software producer.
+        OpenXr,                ///< OpenXR runtime.
+        DirectInput,           ///< Microsoft DirectInput.
+        Win32PrecisionTouchpad ///< Windows Precision Touchpad pointer input.
     };
 
     /// ------------------------------------------------------------
     /// Backend status
     /// ------------------------------------------------------------
 
-    /// @brief Startup state of one native input backend.
+    /// @brief Availability state of one platform input backend in the current session.
     enum class BackendStatus : std::uint8_t
     {
-        Enabled,     ///< Initialized and capturing.
+        Enabled,     ///< Initialized and enabled for capture.
         Disabled,    ///< Excluded by configuration; not initialized or polled.
         Unavailable, ///< Selected, but its runtime or dependency is unavailable.
+        NotAttached, ///< Selected, but requires a window attachment that is not active.
         Unsupported, ///< Not implemented or not supported on this platform.
         Failed       ///< Selected, but initialization failed.
     };
 
-    /// @brief Startup status and optional failure detail for one backend.
+    /// @brief Availability status and optional initialization detail for one backend.
     struct BackendInfo
     {
         BackendKind backend = BackendKind::Synthetic;      ///< Backend category.
-        BackendStatus status = BackendStatus::Unsupported; ///< Startup outcome.
+        BackendStatus status = BackendStatus::Unsupported; ///< Current session availability.
         std::string detail{};                              ///< Concise reason when unavailable or failed.
     };
 
@@ -382,12 +402,23 @@ namespace GameWIP::Input::Types
         Float64     ///< 64-bit floating-point value.
     };
 
+    /// @brief Optional linear presentation transform for an absolute numeric control.
+    /// @details Absolute, unitless controls with supported range metadata use the selected logical-frame scale. Relative values and physical
+    /// measurements remain in their reported scale.
+    enum class NormalizationMode : std::uint8_t
+    {
+        None,     ///< No normalized representation is declared.
+        Unipolar, ///< Map the declared minimum and maximum to [0, 1].
+        Bipolar   ///< Map the declared minimum, neutral, and maximum to [-1, 0, 1].
+    };
+
     /// @brief Provenance category for an authored value.
     enum class ValueProvenance : std::uint8_t
     {
         NativeDecoded,      ///< Decoded directly from native source data.
         NativeApiProcessed, ///< Produced by a native API after its own processing.
-        Synthetic           ///< Produced by an explicit software source.
+        Synthetic,          ///< Produced by an explicit software source.
+        DecoderAuthored     ///< Produced and published by a registered device decoder.
     };
 
     /// ------------------------------------------------------------
@@ -497,13 +528,14 @@ namespace GameWIP::Input::Types
     /// @brief Numeric range, unit, and native-storage metadata.
     struct NumericInfo
     {
-        NumericStorage nativeStorage = NumericStorage::Unknown; ///< Native storage representation.
-        std::optional<Scalar> minimum{};                        ///< Optional minimum representable value.
-        std::optional<Scalar> maximum{};                        ///< Optional maximum representable value.
-        std::optional<Scalar> neutral{};                        ///< Optional neutral or center value.
-        Unit unit = Unit::Unspecified;                          ///< Physical or backend-defined unit.
-        std::int32_t unitExponent = 0;                          ///< Decimal exponent applied to unit values.
-        bool nullStateSupported = false;                        ///< Whether the source has a distinct null state.
+        NumericStorage nativeStorage = NumericStorage::Unknown;    ///< Native storage representation.
+        NormalizationMode normalization = NormalizationMode::None; ///< Logical-frame transform, when supported.
+        std::optional<Scalar> minimum{};                           ///< Optional minimum representable value.
+        std::optional<Scalar> maximum{};                           ///< Optional maximum representable value.
+        std::optional<Scalar> neutral{};                           ///< Optional neutral or center value.
+        Unit unit = Unit::Unspecified;                             ///< Physical or backend-defined unit.
+        std::int32_t unitExponent = 0;                             ///< Decimal exponent applied to unit values.
+        bool nullStateSupported = false;                           ///< Whether the source has a distinct null state.
     };
 
     /// @brief Metadata for one numeric component of an element.
@@ -525,12 +557,14 @@ namespace GameWIP::Input::Types
 
         // Value description
         ValueKind kind = ValueKind::None;                  ///< Typed value kind.
-        ReportingMode reporting = ReportingMode::Absolute; ///< Absolute or relative reporting.
+        ReportingMode reporting = ReportingMode::Absolute; ///< Absolute state or relative numeric delta/Boolean sample.
         std::vector<ComponentInfo> components{};           ///< Component metadata in index order.
 
         // Source ownership
         BackendKind authoritativeBackend = BackendKind::Synthetic;   ///< Backend that owns the value.
         ValueProvenance provenance = ValueProvenance::NativeDecoded; ///< Value provenance category.
+        DecoderId decoder{};                                         ///< Decoder that authored this element, or invalid for native elements.
+        BackendKind nameBackend = BackendKind::Synthetic;            ///< Backend whose label won when sources exposed the same control.
     };
 
     /// @brief One backend source contributing to a logical device.
@@ -554,6 +588,7 @@ namespace GameWIP::Input::Types
 
         // Known capabilities
         DeviceCategory categories = DeviceCategory::None; ///< Capabilities identified by this backend source.
+        std::string deviceName{};                         ///< Human-readable device name reported by this backend, when available.
     };
 
     /// @brief Stable descriptor for one logical runtime device.
@@ -565,7 +600,7 @@ namespace GameWIP::Input::Types
         // Device identity
         DeviceId id{};                                                    ///< Runtime device identity.
         DeviceOrigin origin = DeviceOrigin::Physical;                     ///< Physical, virtual, or service origin.
-        std::string name{};                                               ///< Human-readable UTF-8 device name.
+        std::string name{};                                               ///< Backend-reported UTF-8 device name; empty when unknown.
         std::string manufacturer{};                                       ///< Human-readable UTF-8 manufacturer name.
         std::string persistentKey{};                                      ///< Backend-neutral persistent identity.
         IdentityConfidence identityConfidence = IdentityConfidence::None; ///< Confidence in persistentKey.
@@ -583,6 +618,15 @@ namespace GameWIP::Input::Types
         // Contributing sources and controls
         std::vector<SourceInfo> sources{};   ///< Backend sources contributing to the device.
         std::vector<ElementInfo> elements{}; ///< Elements exposed by the device.
+    };
+
+    /// @brief Compact device metadata captured with a frame.
+    /// @details Full names, sources, and descriptors remain available through System::devices().
+    struct DeviceState
+    {
+        DeviceId id{};                                    ///< Logical device identity.
+        DeviceCategory categories = DeviceCategory::None; ///< Known device capabilities.
+        bool connected = false;                           ///< Whether at least one source is connected.
     };
 
     /// ------------------------------------------------------------
@@ -604,13 +648,13 @@ namespace GameWIP::Input::Types
         std::uint64_t nativeClockDomain = 0; ///< Optional native clock-domain identity.
     };
 
-    /// @brief Latest value and interval transition counters for one element.
+    /// @brief Latest exact source value and interval transition counters for one element.
     struct ElementState
     {
         // Current state
         ElementId id{};                                    ///< Runtime element identity.
-        ReportingMode reporting = ReportingMode::Absolute; ///< Whether values replace state or report deltas.
-        Value value{};                                     ///< Latest typed value, retained when validity is not Valid.
+        ReportingMode reporting = ReportingMode::Absolute; ///< Whether values replace state or report relative input.
+        Value value{};                                     ///< Latest source-scale value.
         ValueValidity validity = ValueValidity::Unknown;   ///< Quality of value.
         Timestamp lastObservation{};                       ///< Timestamp of the latest source observation.
 
@@ -623,25 +667,66 @@ namespace GameWIP::Input::Types
     /// @brief Kind of event published in a frame.
     enum class EventKind : std::uint8_t
     {
-        ElementChanged,     ///< Element value changed.
-        ElementRepeated,    ///< Element repeated its current value.
-        ElementInvalidated, ///< Element value became unavailable or stale.
-        DeviceConnected,    ///< Device became available.
-        DeviceDisconnected, ///< Device became unavailable.
-        DeviceChanged,      ///< Device descriptor changed.
-        TextCommitted,      ///< Text was committed to a surface.
-        CompositionStarted, ///< Text composition began.
-        CompositionUpdated, ///< Text composition changed.
-        CompositionFinished ///< Text composition ended.
+        ElementChanged,      ///< Element value changed.
+        ElementRepeated,     ///< Element repeated its current value.
+        ElementInvalidated,  ///< Element value became unavailable or stale.
+        ControlChanged,      ///< Aggregate standard control state changed on a logical device.
+        ControlValueChanged, ///< Aggregate identified numeric control changed on a logical device.
+        ControlInvalidated,  ///< An identified control has no remaining valid source.
+        DeviceConnected,     ///< Device became available.
+        DeviceDisconnected,  ///< Device became unavailable.
+        DeviceChanged,       ///< Device descriptor changed.
+        TextCommitted,       ///< Text was committed to a surface.
+        CompositionStarted,  ///< Text composition began.
+        CompositionUpdated,  ///< Text composition changed.
+        CompositionFinished  ///< Text composition ended.
     };
 
     /// @brief Element value transition payload.
     struct ElementEvent
     {
         ElementId id{};             ///< Element whose value changed.
-        Value value{};              ///< New or retained value.
+        Value value{};              ///< Logical-frame value; source values are available through Frame::sourceEvents().
         Value previousValue{};      ///< Previous value when previousKnown is true.
         bool previousKnown = false; ///< Whether previousValue was a valid prior observation.
+    };
+
+    /// @brief Aggregate transition for one identified Boolean control on a logical device.
+    /// @details Compatible source elements sharing this device and canonical identity combine as active when any source is active. A valid
+    /// standard identity takes precedence; otherwise, a valid HID identity is used.
+    struct ControlEvent
+    {
+        DeviceId device{};           ///< Logical device whose aggregate control state changed.
+        ControlIdentity identity{};  ///< Canonical identity shared by the contributing sources.
+        bool previousActive = false; ///< Aggregate state before the transition.
+        bool active = false;         ///< Aggregate state after the transition.
+    };
+
+    /// @brief Logical value transition for one identified non-Boolean control on a logical device.
+    struct ControlValueEvent
+    {
+        DeviceId device{};                                 ///< Logical device owning the control.
+        ControlIdentity identity{};                        ///< Canonical standard or HID identity.
+        ValueKind kind = ValueKind::None;                  ///< Kind of value, matching the Value alternative.
+        ReportingMode reporting = ReportingMode::Absolute; ///< Absolute state or frame-relative delta.
+        Value value{};                                     ///< Logical current value or accumulated relative delta.
+        Value previousValue{};                             ///< Previous logical value when previousKnown is true.
+        bool previousKnown = false;                        ///< Whether a prior absolute value is known.
+        ValueValidity validity = ValueValidity::Valid;     ///< Current logical value quality.
+    };
+
+    /// @brief Current aggregate state and interval edges for one device-control identity pair.
+    struct ControlState
+    {
+        DeviceId device{};                                 ///< Logical device owning the aggregate control.
+        ControlIdentity identity{};                        ///< Canonical standard or HID identity.
+        std::uint32_t pressCount = 0;                      ///< Aggregate false-to-true transitions in the interval.
+        std::uint32_t releaseCount = 0;                    ///< Aggregate true-to-false transitions in the interval.
+        bool active = false;                               ///< Whether any valid source currently reports the control active.
+        ValueKind kind = ValueKind::Boolean;               ///< Value kind of the selected logical value.
+        ReportingMode reporting = ReportingMode::Absolute; ///< Value reporting mode.
+        Value value{};                                     ///< Selected logical absolute state or accumulated relative delta.
+        ValueValidity validity = ValueValidity::Unknown;   ///< Whether a selected value is available.
     };
 
     /// @brief Device descriptor transition payload.
@@ -662,7 +747,7 @@ namespace GameWIP::Input::Types
     };
 
     /// @brief Payload alternatives carried by an Event.
-    using EventPayload = std::variant<ElementEvent, DeviceEvent, TextEvent>;
+    using EventPayload = std::variant<ElementEvent, ControlEvent, ControlValueEvent, DeviceEvent, TextEvent>;
 
     /// @brief One ordered event in a captured frame.
     struct Event
@@ -685,11 +770,13 @@ namespace GameWIP::Input::Types
     struct Health
     {
         // Cumulative losses and failures
-        std::uint64_t totalDroppedEvents = 0;               ///< Events discarded after the bounded queue filled.
-        std::uint64_t totalInvalidReports = 0;              ///< Reports rejected by a backend or producer.
-        std::uint64_t totalInvalidReportDetailsOmitted = 0; ///< Failure details not retained after an allocation failure.
-        std::uint64_t totalBackendFailures = 0;             ///< Backend failures observed by the system.
-        std::uint64_t totalDecoderFailures = 0;             ///< Decoder startup or runtime failures.
+        std::uint64_t totalDroppedEvents = 0;                ///< Input events discarded after the bounded queue filled.
+        std::uint64_t totalDroppedObservations = 0;          ///< Reported backend observations discarded before Input events were published.
+        std::uint64_t totalInvalidReports = 0;               ///< Reports rejected by a backend or producer.
+        std::uint64_t totalInvalidReportDetailsOmitted = 0;  ///< Invalid-report details not retained.
+        std::uint64_t totalBackendFailures = 0;              ///< Backend failures observed by the system.
+        std::uint64_t totalBackendFailureDetailsOmitted = 0; ///< Backend failure details not retained.
+        std::uint64_t totalDecoderFailures = 0;              ///< Decoder startup or runtime failures.
 
         // Current availability
         std::size_t activeDeviceCount = 0; ///< Currently connected device count.
@@ -699,8 +786,9 @@ namespace GameWIP::Input::Types
     struct Configuration
     {
         // Event and text capture
-        std::size_t eventCapacity = 4096;                                          ///< Maximum queued events between captures.
-        bool enableText = true;                                                    ///< Whether text events are accepted.
+        std::size_t eventCapacity = 4096;  ///< Maximum queued source events; frame output may add aggregate transitions.
+        bool enableText = true;            ///< Whether text events are accepted.
+        bool captureSourceDetails = false; ///< Whether frames retain per-source states and observations.
         std::size_t maximumPendingTextBytes = std::size_t{64} * std::size_t{1024}; ///< Maximum UTF-8 text retained between captures.
 
         // Raw report capture

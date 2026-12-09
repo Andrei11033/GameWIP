@@ -1,4 +1,4 @@
-/// @file data_transfer.h
+/// @file engine/desktop/transfer/types.h
 /// @brief Shared portable data-transfer values for Clipboard and native drag and drop.
 
 #pragma once

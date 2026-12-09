@@ -9,14 +9,14 @@ namespace GameWIP::Input::Platform::Win32
     /// Registration snapshot and rollback
     /// ------------------------------------------------------------
 
-    DeviceRegistrationRollback::DeviceRegistrationRollback(SystemState &state, AttachmentState &attachment) noexcept
+    DeviceRegistrationRollback::DeviceRegistrationRollback(SystemState &state, DeviceRegistry &registry) noexcept
         : state_(state)
-        , attachment_(attachment)
+        , registry_(registry)
     {
         // Record collection sizes.
         initialDeviceCount_ = state_.devices.size();
         initialStateCount_ = state_.states.size();
-        initialBindingCount_ = attachment_.devices.size();
+        initialBindingCount_ = registry_.devices.size();
         initialEventCount_ = state_.pendingEvents.size();
 
         // Record counters and session health.
@@ -24,6 +24,7 @@ namespace GameWIP::Input::Platform::Win32
         initialElementSlot_ = state_.nextElementSlot;
         initialDeviceRevision_ = state_.deviceRevision;
         initialDroppedEvents_ = state_.pendingDroppedEvents;
+        initialDroppedObservations_ = state_.pendingDroppedObservations;
         initialDiscontinuity_ = state_.pendingDiscontinuity;
         initialHealth_ = state_.health;
     }
@@ -46,6 +47,7 @@ namespace GameWIP::Input::Platform::Win32
 
         initialMergedVendorId_ = descriptor.vendorId;
         initialMergedProductId_ = descriptor.productId;
+        initialMergedCategories_ = descriptor.categories;
     }
 
     void DeviceRegistrationRollback::restore() noexcept
@@ -67,6 +69,7 @@ namespace GameWIP::Input::Platform::Win32
 
                 descriptor.vendorId = initialMergedVendorId_;
                 descriptor.productId = initialMergedProductId_;
+                descriptor.categories = initialMergedCategories_;
 
                 descriptor.name.swap(initialMergedName_);
                 descriptor.manufacturer.swap(initialMergedManufacturer_);
@@ -76,7 +79,7 @@ namespace GameWIP::Input::Platform::Win32
         // Restore event, binding, and state collections.
         state_.states.resize(initialStateCount_);
         state_.elementSuppressionCounts.resize(initialStateCount_);
-        attachment_.devices.resize(initialBindingCount_);
+        registry_.devices.resize(initialBindingCount_);
         state_.pendingEvents.resize(initialEventCount_);
 
         // Restore counters and health changed during registration.
@@ -84,6 +87,7 @@ namespace GameWIP::Input::Platform::Win32
         state_.nextElementSlot = initialElementSlot_;
         state_.deviceRevision = initialDeviceRevision_;
         state_.pendingDroppedEvents = initialDroppedEvents_;
+        state_.pendingDroppedObservations = initialDroppedObservations_;
         state_.pendingDiscontinuity = initialDiscontinuity_;
         state_.health = initialHealth_;
     }

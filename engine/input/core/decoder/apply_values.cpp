@@ -11,7 +11,7 @@ namespace GameWIP::Input
     namespace
     {
         using OperationResult = GameWIP::Status::Types::Result<void>;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
     } // namespace
 
@@ -34,7 +34,7 @@ namespace GameWIP::Input
 
             for(const DecoderProposal &proposal : batch.proposals)
             {
-                if(proposal.kind != DecoderProposal::Kind::ReportValue)
+                if(proposal.kind != DecoderProposal::Kind::ReportValue && proposal.kind != DecoderProposal::Kind::InvalidateValue)
                 {
                     if(proposal.kind == DecoderProposal::Kind::MarkDiscontinuity)
                     {
@@ -63,13 +63,15 @@ namespace GameWIP::Input
                     break;
                 }
 
-                const Status reportStatus = writer.report(
-                    element->element,
-                    proposal.value,
-                    descriptor->reporting == Types::ReportingMode::Relative,
-                    proposal.timestamp,
-                    Types::EventCause::Reported,
-                    false);
+                const Status reportStatus = proposal.kind == DecoderProposal::Kind::InvalidateValue
+                                                ? writer.invalidate(element->element, proposal.timestamp, Types::EventCause::SourceChanged)
+                                                : writer.report(
+                                                      element->element,
+                                                      proposal.value,
+                                                      descriptor->reporting == Types::ReportingMode::Relative,
+                                                      proposal.timestamp,
+                                                      Types::EventCause::Reported,
+                                                      false);
                 if(!reportStatus.ok())
                 {
                     disableFailedDecoder(*entry, Types::DecoderFailureStage::Writer, reportStatus);

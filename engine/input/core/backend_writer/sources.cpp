@@ -15,10 +15,62 @@ namespace GameWIP::Input::Internal
 {
     namespace
     {
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
     } // namespace
+
+    void BackendWriter::recordDroppedObservations(std::uint64_t count) noexcept
+    {
+        if(state_ == nullptr || !state_->open || count == 0)
+        {
+            return;
+        }
+
+        state_->health.totalDroppedObservations += count;
+        state_->pendingDroppedObservations += count;
+        state_->pendingDiscontinuity = true;
+    }
+
+    void BackendWriter::markDiscontinuity() noexcept
+    {
+        if(state_ != nullptr && state_->open)
+        {
+            state_->pendingDiscontinuity = true;
+        }
+    }
+
+    void BackendWriter::recordInvalidReport(StatusCode code, std::string_view context, Types::BackendKind backend, Types::DeviceId device) noexcept
+    {
+        if(state_ != nullptr && state_->open)
+        {
+            state_->recordInvalidReport(code, context, backend, device.isValid() ? std::optional<Types::DeviceId>{device} : std::nullopt);
+        }
+    }
+
+    void BackendWriter::recordInvalidReport(
+        const Status &status,
+        std::string_view context,
+        Types::BackendKind backend,
+        Types::DeviceId device) noexcept
+    {
+        if(state_ != nullptr && state_->open)
+        {
+            state_->recordInvalidReport(status, context, backend, device.isValid() ? std::optional<Types::DeviceId>{device} : std::nullopt);
+        }
+    }
+
+    void BackendWriter::recordBackendFailure(
+        Types::BackendKind backend,
+        const Status &status,
+        std::string_view context,
+        std::optional<Types::DeviceId> device) noexcept
+    {
+        if(state_ != nullptr && state_->open)
+        {
+            state_->recordBackendFailure(backend, device, context, status);
+        }
+    }
 
     Status BackendWriter::setConnected(Types::DeviceId id, bool connected, Types::EventCause cause) noexcept
     {
@@ -62,6 +114,7 @@ namespace GameWIP::Input::Internal
                 }
 
                 Types::ElementState &elementState = state_->states[stateIndex];
+                const bool previousKnown = elementState.validity == Types::ValueValidity::Valid;
                 elementState.validity = Types::ValueValidity::Unavailable;
                 state_->appendEvent({
                     .kind = Types::EventKind::ElementInvalidated,
@@ -71,7 +124,7 @@ namespace GameWIP::Input::Internal
                             .id = element.id,
                             .value = elementState.value,
                             .previousValue = elementState.value,
-                            .previousKnown = false,
+                            .previousKnown = previousKnown,
                         },
                 });
             }
@@ -103,15 +156,15 @@ namespace GameWIP::Input::Internal
         return {};
     }
 
-    Status BackendWriter::setSourceConnected(Types::DeviceId id, std::size_t sourceIndex, bool connected, Types::EventCause cause) noexcept
+    Status BackendWriter::setSourceConnected(Types::DeviceId deviceId, std::size_t sourceIndex, bool connected, Types::EventCause cause) noexcept
     {
         if(state_ == nullptr || !state_->open)
         {
             return Status(StatusCode::NotOpen);
         }
 
-        id = state_->resolveDeviceId(id);
-        const std::size_t deviceIndex = state_->findDeviceIndex(id);
+        deviceId = state_->resolveDeviceId(deviceId);
+        const std::size_t deviceIndex = state_->findDeviceIndex(deviceId);
         if(deviceIndex == state_->devices.size())
         {
             return Status(StatusCode::NotFound);
@@ -145,6 +198,7 @@ namespace GameWIP::Input::Internal
                     Types::ElementState &elementState = state_->states[stateIndex];
                     if(!connected)
                     {
+                        const bool previousKnown = elementState.validity == Types::ValueValidity::Valid;
                         elementState.validity = Types::ValueValidity::Unavailable;
                         state_->appendEvent({
                             .kind = Types::EventKind::ElementInvalidated,
@@ -154,7 +208,7 @@ namespace GameWIP::Input::Internal
                                     .id = element.id,
                                     .value = elementState.value,
                                     .previousValue = elementState.value,
-                                    .previousKnown = false,
+                                    .previousKnown = previousKnown,
                                 },
                         });
                     }
@@ -188,15 +242,31 @@ namespace GameWIP::Input::Internal
         return {};
     }
 
-    Status BackendWriter::removeSource(Types::DeviceId id, std::size_t sourceIndex, Types::EventCause cause) noexcept
+    Status BackendWriter::setSourceConnected(
+        Types::DeviceId deviceId,
+        Types::BackendKind backend,
+        std::string_view persistentKey,
+        bool connected,
+        Types::EventCause cause) noexcept
+    {
+        const auto source = findSource(deviceId, backend, persistentKey);
+        if(!source.ok())
+        {
+            return source.status();
+        }
+
+        return setSourceConnected(deviceId, source.value(), connected, cause);
+    }
+
+    Status BackendWriter::removeSource(Types::DeviceId device, std::size_t sourceIndex, Types::EventCause cause) noexcept
     {
         if(state_ == nullptr || !state_->open)
         {
             return Status(StatusCode::NotOpen);
         }
 
-        id = state_->resolveDeviceId(id);
-        const std::size_t deviceIndex = state_->findDeviceIndex(id);
+        device = state_->resolveDeviceId(device);
+        const std::size_t deviceIndex = state_->findDeviceIndex(device);
         if(deviceIndex == state_->devices.size())
         {
             return Status(StatusCode::NotFound);
@@ -219,6 +289,7 @@ namespace GameWIP::Input::Internal
             Types::DeviceInfo updated = current;
             updated.sources.erase(updated.sources.begin() + static_cast<std::ptrdiff_t>(sourceIndex));
             updated.categories = Helpers::sourceCategories(updated.sources);
+            updated.name = std::string(Helpers::preferredDeviceName(*state_, updated.sources, updated.name));
 
             for(auto element = updated.elements.begin(); element != updated.elements.end();)
             {
@@ -242,6 +313,7 @@ namespace GameWIP::Input::Internal
                 if(stateIndex != state_->states.size())
                 {
                     Types::ElementState &elementState = state_->states[stateIndex];
+                    const bool previousKnown = elementState.validity == Types::ValueValidity::Valid;
                     elementState.validity = Types::ValueValidity::Unavailable;
                     state_->appendEvent({
                         .kind = Types::EventKind::ElementInvalidated,
@@ -251,7 +323,7 @@ namespace GameWIP::Input::Internal
                                 .id = element->id,
                                 .value = elementState.value,
                                 .previousValue = elementState.value,
-                                .previousKnown = false,
+                                .previousKnown = previousKnown,
                             },
                     });
                 }
@@ -343,6 +415,7 @@ namespace GameWIP::Input::Internal
             }
 
             Types::ElementState &elementState = state_->states[stateIndex];
+            const bool previousKnown = elementState.validity == Types::ValueValidity::Valid;
             elementState.validity = Types::ValueValidity::Unavailable;
             state_->appendEvent({
                 .kind = Types::EventKind::ElementInvalidated,
@@ -352,7 +425,7 @@ namespace GameWIP::Input::Internal
                         .id = element.id,
                         .value = elementState.value,
                         .previousValue = elementState.value,
-                        .previousKnown = false,
+                        .previousKnown = previousKnown,
                     },
             });
             state_->clearElementSuppressions(element.id);

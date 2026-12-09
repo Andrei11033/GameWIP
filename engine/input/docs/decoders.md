@@ -5,10 +5,12 @@ Input library does not enable decoders or interpret vendor-specific reports.
 Without an added decoder, the normal capture path is unchanged.
 
 The GameWIP build enables available extensions by default. Set
-`GAMEWIP_BUILD_INPUT_EXTENSIONS=OFF` to omit them. The GameWIP runtime links and
-registers each built extension before opening Input. Applications using Input
-directly must link `GameWIP::InputDualSense` and register it before opening the
-system:
+`GAMEWIP_BUILD_INPUT_EXTENSIONS=OFF` to omit them. Extensions that call
+`gamewip_register_input_extension` are linked and registered by the GameWIP
+runtime. Other extensions remain separate targets and are enabled only when an
+application links them and calls their `addTo` function. For example, an
+application using Input directly can link `GameWIP::InputDualSense` and register
+it before opening the system:
 
 ```cpp
 #include "input/extensions/dualsense/decoder.h"
@@ -55,6 +57,56 @@ raw-report capture still includes the original report bytes. Its proposal limit
 is higher than the default to accommodate multiple high-rate reports in one
 capture.
 
+## Generic HID Digitizer
+
+`InputDigitizer` is a separate optional extension. The GameWIP runtime links
+and registers it automatically when Input extensions are enabled. Applications
+using Input directly can link `GameWIP::InputDigitizer` and call
+`GameWIP::Input::Extensions::Digitizer::addTo` before `System::open`. The
+decoder inspects parsed HID control identities already supplied by Input and
+does not request raw reports or open a HID transport.
+
+It recognizes Digitizer-page usages for tip switch, in-range state, confidence,
+contact identifier, pressure, width, height, and Scan Time, together with
+Generic Desktop X and Y usages. It groups contact fields by HID collection and
+repeated-component identity, then publishes `Contact N Active`, `In Range`,
+`Confidence`, `Identifier`, `Position`, `Pressure`, `Width`, and `Height`
+controls when the descriptor provides those values. Native fields represented
+by those contact controls are suppressed from ordinary descriptors, state, and
+events. The decoder privately receives observations only for those fields so
+it can continue producing the contact controls. Scan Time is hidden without
+being queued as an observation. Unmapped fields remain available. Scan Time is
+recognized as source-level report timing metadata and is suppressed when the
+source also contains a recognized contact field; it is not exposed as a
+contact control.
+
+Declared absolute ranges flow into Input's normal logical-value
+normalization; relative values and physical units retain their reported scale.
+Opted-in raw report capture still provides the original bytes. Source-event
+capture does not restore controls suppressed by this decoder.
+
+The decoder does not guess whether a Digitizer collection represents a finger,
+pen, or another device category from field usages alone. Existing backend or
+decoder metadata remains authoritative. When a HID source and the Windows
+Precision Touchpad backend report the same persistent device identity, Input's
+generic source grouping places both in one logical device; the decoder adds
+contact controls to the HID source and leaves the OS gesture stream intact. The
+decoder does not suppress unrelated HID controls or the separate Windows
+gesture stream.
+Applications using Input directly opt in explicitly:
+
+```cpp
+#include "input/extensions/digitizer/decoder.h"
+#include "input/system.h"
+
+GameWIP::Input::System input;
+const auto added = GameWIP::Input::Extensions::Digitizer::addTo(input);
+if(!added.ok() || !input.open().ok())
+{
+    return;
+}
+```
+
 `System` owns each decoder and calls it on the owner thread. It copies the
 identifier and rejects duplicates.
 `input/decoder.h` is optional and is not included by `input/input.h`.
@@ -62,8 +114,9 @@ identifier and rejects duplicates.
 ## Adding an extension
 
 Place each extension in a child directory of `engine/input/extensions` with its
-own `CMakeLists.txt`. CMake discovers those directories and adds their targets
-to the runtime catalog. Register the target and entry point once:
+own `CMakeLists.txt`. CMake discovers and builds those targets when Input
+extensions are enabled. To make an extension part of the GameWIP runtime's
+automatic registration, also register its target and entry point once:
 
 ```cmake
 gamewip_register_input_extension(
@@ -95,6 +148,17 @@ callback. `maximumProposals` limits the output from one callback and defaults
 to 256. Check each writer result. Exceeding the proposal limit or running out
 of memory rejects the entire callback batch.
 
+The Win32 HID provider retains opted-in report bytes even when generic HID
+decoding rejects a report. Parsed HID fields are omitted for that report.
+
+Decoders that replace native controls should call `suppressElement` with
+`observeValues = true` for each hidden element whose future values they need.
+Input then routes those observations only to the decoder that owns that
+suppression; they do not enter public events or source-event capture. The
+default `observeValues = false` hides the control without retaining future
+observations. Other decoders and the application continue to see the normal
+frame contract.
+
 Set `DecoderOptions::featureReports` to request Feature reports. Call
 `requestFeatureReport(source, reportId)` from any callback, including an
 immediate descriptor batch; its completion appears in a later
@@ -114,18 +178,37 @@ Use `DecoderWriter` to group sources identified as the same physical device,
 add or remove controls on an existing backend source, and report values for
 those controls. Input publishes decoded values through its normal state and
 event path. Decoders cannot add standalone sources or replace/discard backend
-observations. Set `ElementDescriptorView::persistentKey` when the same decoded
-control is supplied by multiple sources in one logical device; Input then
-publishes one element for those source contributions. Leave it empty for a
+observations. Set `DecodedElementDescriptor::persistentKey` when multiple
+sources in one logical device provide the same decoded control; Input then
+publishes one element for those contributions. Leave it empty for a
 source-specific control.
+`ElementDescriptorView` remains the borrowed backend descriptor type supplied
+to decoder callbacks; it retains the backend's provenance metadata.
+
+Every element added through `DecoderWriter` is marked with
+`ValueProvenance::DecoderAuthored` and carries a compact `Types::DecoderId`.
+Read `ElementInfo::decoder` to identify its author, then call
+`System::decoderName` when the registered name is needed. Native and synthetic
+elements keep an invalid decoder ID. Decoder IDs are assigned in registration
+order for one `System`; they are not persistent identifiers.
+
+Decoders interpret observations from existing sources. An independent source,
+such as OpenXR actions or poses, belongs in an Input backend integration rather
+than a device decoder. It does not use the Desktop window attachment.
 
 Use `setDeviceMetadata` to contribute an optional display label and known
 `DeviceCategory` flags for a source. The backend-reported `DeviceInfo::name`
-remains unchanged. Input unions source and decoder categories after grouping;
-unknown capabilities remain `None`. When grouped sources or decoders provide
-different labels, the first non-empty label in source order and decoder
-registration order is used. Passing empty metadata clears this decoder's
-contribution for that source.
+remains separate; backend names are selected using fixed backend priority and
+registration order, without judging label text. Input unions source and decoder
+categories after grouping; unknown capabilities remain `None`. When decoders
+provide different display labels, the first non-empty label in source and
+decoder registration order is used. Passing empty metadata clears this
+decoder's contribution for that source.
+
+`DeviceCategory::Mouse` identifies mouse-style controls such as relative
+movement, buttons, or wheel input. `DeviceCategory::Pointer` identifies an
+absolute pointer-position source, such as a window pointer. A source may report
+both when it provides both kinds of input.
 
 ```cpp
 const auto result = writer.setDeviceMetadata(
@@ -156,6 +239,11 @@ device ID; later IDs resolve to it for the rest of the session.
 
 A decoder start or callback failure disables it, removes its contributed
 controls, and increments `Health::totalDecoderFailures`. Other Input backends
-and decoders continue operating. `System::decoderFailures()` and
-`System::invalidReportFailures()` expose the session's aggregated failure
-details; `Health` remains the authoritative count if detail allocation fails.
+and decoders continue operating. `System::decoderFailures()`,
+`System::invalidReportFailures()`, and `System::backendFailures()` expose
+session failure details. Health totals remain authoritative when details are
+capped or allocation fails. Invalid-report and backend-failure details are
+allocated lazily and retain up to 256 distinct reasons per open session.
+Repeated retained reasons increase their occurrence count; each report whose
+details are not retained increments the corresponding `Health::*DetailsOmitted`
+counter.

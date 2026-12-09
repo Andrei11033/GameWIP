@@ -13,7 +13,7 @@ namespace GameWIP::Input
     namespace
     {
         using OperationResult = GameWIP::Status::Types::Result<void>;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
         [[nodiscard]] OperationResult failure(StatusCode code) noexcept
@@ -69,7 +69,8 @@ namespace GameWIP::Input
                         .reporting = proposal.reporting,
                         .components = proposal.components,
                         .authoritativeBackend = source->descriptor.backend,
-                        .provenance = proposal.provenance,
+                        .provenance = Types::ValueProvenance::DecoderAuthored,
+                        .decoder = entry->token,
                     };
 
                     const auto registration = writer.registerElement(deviceId, element);

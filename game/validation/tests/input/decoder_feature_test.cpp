@@ -2,6 +2,7 @@
 /// @brief Tests bounded asynchronous Feature requests through Input decoders.
 
 #include "validation/tests/input/decoder_feature_test.h"
+#include "validation/tests/input/input_configuration.h"
 
 #include "input/decoder.h"
 #include "input/synthetic.h"
@@ -15,6 +16,7 @@
 namespace GameWIP::Test::InputFeatureTests
 {
     namespace Input = GameWIP::Input;
+    namespace InputTest = GameWIP::Test::InputTests;
     namespace Status = GameWIP::Status::Types;
     namespace TestSupport = GameWIP::TestSupport;
 
@@ -140,7 +142,7 @@ namespace GameWIP::Test::InputFeatureTests
         {
             return;
         }
-        if(!context.expectTrue("Feature request system opens", input.open().ok()))
+        if(!context.expectTrue("Feature request system opens", input.open(InputTest::configurationWithoutNativeBackends()).ok()))
         {
             return;
         }

@@ -16,7 +16,7 @@ namespace GameWIP::Input::Platform::Win32
     class DeviceRegistrationRollback final
     {
     public:
-        DeviceRegistrationRollback(SystemState &state, AttachmentState &attachment) noexcept;
+        DeviceRegistrationRollback(SystemState &state, DeviceRegistry &registry) noexcept;
 
         void saveMergedDevice(const Types::DeviceInfo &descriptor);
 
@@ -24,7 +24,7 @@ namespace GameWIP::Input::Platform::Win32
 
     private:
         SystemState &state_;
-        AttachmentState &attachment_;
+        DeviceRegistry &registry_;
 
         // Session collection sizes
         std::size_t initialDeviceCount_ = 0;
@@ -37,6 +37,7 @@ namespace GameWIP::Input::Platform::Win32
         std::uint32_t initialElementSlot_ = 0;
         std::uint64_t initialDeviceRevision_ = 0;
         std::uint64_t initialDroppedEvents_ = 0;
+        std::uint64_t initialDroppedObservations_ = 0;
         bool initialDiscontinuity_ = false;
         Types::Health initialHealth_{};
 
@@ -54,5 +55,6 @@ namespace GameWIP::Input::Platform::Win32
         Types::IdentityConfidence initialMergedConfidence_ = Types::IdentityConfidence::None;
         std::optional<std::uint16_t> initialMergedVendorId_{};
         std::optional<std::uint16_t> initialMergedProductId_{};
+        Types::DeviceCategory initialMergedCategories_ = Types::DeviceCategory::None;
     };
 } // namespace GameWIP::Input::Platform::Win32

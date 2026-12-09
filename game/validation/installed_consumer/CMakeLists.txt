@@ -29,8 +29,13 @@ find_package(Logger ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(Assert ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(TestSupport ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 
-if(GAMEWIP_DUALSENSE_ENABLED)
+if(GAMEWIP_INPUT_DESKTOP_ENABLED)
+    find_package(InputDesktop ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
+endif()
+
+if(GAMEWIP_INPUT_EXTENSIONS_ENABLED)
     find_package(InputDualSense ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
+    find_package(InputDigitizer ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 endif()
 
 # ------------------------------------------------------------
@@ -57,9 +62,13 @@ target_link_libraries(
         GameWIP::TestSupport
 )
 
-if(GAMEWIP_DUALSENSE_ENABLED)
-    target_compile_definitions(GameWIPInstalledConsumer PRIVATE GAMEWIP_DUALSENSE_ENABLED=1)
-    target_link_libraries(GameWIPInstalledConsumer PRIVATE GameWIP::InputDualSense)
+if(GAMEWIP_INPUT_DESKTOP_ENABLED)
+    target_link_libraries(GameWIPInstalledConsumer PRIVATE GameWIP::InputDesktop)
+endif()
+
+if(GAMEWIP_INPUT_EXTENSIONS_ENABLED)
+    target_compile_definitions(GameWIPInstalledConsumer PRIVATE GAMEWIP_INPUT_EXTENSIONS_ENABLED=1)
+    target_link_libraries(GameWIPInstalledConsumer PRIVATE GameWIP::InputDualSense GameWIP::InputDigitizer)
 endif()
 
 gamewip_attach_application_manifest(TARGET GameWIPInstalledConsumer COMMON_CONTROLS_V6 PER_MONITOR_V2)

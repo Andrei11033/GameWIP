@@ -1,4 +1,4 @@
-/// @file shell_notifications.h
+/// @file engine/desktop/shell/notifications.h
 /// @brief Portable desktop-notification integration for GameWIP Desktop.
 
 #pragma once

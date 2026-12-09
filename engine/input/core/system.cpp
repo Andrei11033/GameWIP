@@ -2,13 +2,19 @@
 /// @brief Implements the portable owner-thread-affine Input system.
 
 #include "input/internal/system_state.h"
+#include "input/internal/control_identity.h"
 #include "input/internal/results.h"
+#include "input/internal/profiling.h"
+#include "input/internal/provider_registry.h"
 #include "input/internal/value.h"
+#include "input/internal/helpers/backend_writer_helpers.h"
 #include "input/decoder.h"
 
 #include <algorithm>
 #include <atomic>
+#include <limits>
 #include <new>
+#include <stdexcept>
 #include <utility>
 
 namespace GameWIP::Input
@@ -40,7 +46,87 @@ namespace GameWIP::Input
             {
                 return status(StatusCode::NotOpen);
             }
+            if(state.closing)
+            {
+                return status(StatusCode::ResourceBusy);
+            }
             return state.ownerThread == std::this_thread::get_id() ? OperationStatus{} : status(StatusCode::ResourceBusy);
+        }
+
+        struct LogicalControlPublicationGuard
+        {
+            Internal::SystemState &state;
+            bool published = false;
+
+            ~LogicalControlPublicationGuard()
+            {
+                if(!published)
+                {
+                    state.logicalControlGroupsDirty = true;
+                }
+            }
+        };
+
+        [[nodiscard]] bool aggregateElementEvent(const Internal::SystemState &state, const Types::Event &event) noexcept
+        {
+            if(event.kind != Types::EventKind::ElementChanged && event.kind != Types::EventKind::ElementRepeated &&
+               event.kind != Types::EventKind::ElementInvalidated)
+            {
+                return false;
+            }
+
+            const Types::ElementEvent *elementEvent = std::get_if<Types::ElementEvent>(&event.data);
+            if(elementEvent == nullptr)
+            {
+                return false;
+            }
+
+            const Types::ElementId id = state.resolveElementId(elementEvent->id);
+            if(id.slot == 0)
+            {
+                return false;
+            }
+
+            const std::size_t slotIndex = static_cast<std::size_t>(id.slot - 1U);
+            if(slotIndex < state.logicalValueGroupByElementSlot.size() &&
+               state.logicalValueGroupByElementSlot[slotIndex] < state.logicalValueGroups.size())
+            {
+                return true;
+            }
+
+            if(state.pendingControlAggregationIncomplete && event.kind != Types::EventKind::ElementRepeated)
+            {
+                return false;
+            }
+
+            const Types::ElementInfo *element = state.findElement(id);
+            return element != nullptr && element->kind == Types::ValueKind::Boolean && element->reporting == Types::ReportingMode::Absolute &&
+                   Internal::aggregateControlIdentity(*element).has_value();
+        }
+
+        void presentLogicalElementEvent(const Internal::SystemState &state, Types::Event &event) noexcept
+        {
+            if(event.kind != Types::EventKind::ElementChanged && event.kind != Types::EventKind::ElementRepeated &&
+               event.kind != Types::EventKind::ElementInvalidated)
+            {
+                return;
+            }
+
+            Types::ElementEvent *elementEvent = std::get_if<Types::ElementEvent>(&event.data);
+            if(elementEvent == nullptr)
+            {
+                return;
+            }
+
+            const Types::ElementInfo *element = state.findElement(elementEvent->id);
+            if(element != nullptr)
+            {
+                elementEvent->value = Internal::logicalValue(elementEvent->value, *element);
+                if(elementEvent->previousKnown)
+                {
+                    elementEvent->previousValue = Internal::logicalValue(elementEvent->previousValue, *element);
+                }
+            }
         }
 
     } // namespace
@@ -56,11 +142,51 @@ namespace GameWIP::Input
             return;
         }
 
+        PendingControlObservation controlObservation{};
+        bool hasControlObservation = false;
+        if(event.kind == Types::EventKind::ElementChanged || event.kind == Types::EventKind::ElementInvalidated)
+        {
+            if(const Types::ElementEvent *elementEvent = std::get_if<Types::ElementEvent>(&event.data); elementEvent != nullptr)
+            {
+                // Numeric controls (including high-rate sensors) cannot produce
+                // logical Boolean transitions, so skip descriptor lookup for them.
+                if(std::holds_alternative<bool>(elementEvent->value))
+                {
+                    const Types::ElementInfo *element = findElement(elementEvent->id);
+                    const std::optional<Types::ControlIdentity> identity =
+                        element == nullptr ? std::nullopt : Internal::aggregateControlIdentity(*element);
+                    if(element != nullptr && identity.has_value() && element->kind == Types::ValueKind::Boolean &&
+                       element->reporting == Types::ReportingMode::Absolute)
+                    {
+                        const bool *previous = elementEvent->previousKnown ? std::get_if<bool>(&elementEvent->previousValue) : nullptr;
+                        const bool *current = event.kind == Types::EventKind::ElementChanged ? std::get_if<bool>(&elementEvent->value) : nullptr;
+                        controlObservation = {
+                            .timestamp = event.timestamp,
+                            .element = element->id,
+                            .device = resolveDeviceId(element->id.device),
+                            .identity = *identity,
+                            .cause = event.cause,
+                            .previousKnown = previous != nullptr,
+                            .previousActive = previous != nullptr && *previous,
+                            .currentKnown = current != nullptr,
+                            .currentActive = current != nullptr && *current,
+                        };
+                        hasControlObservation = true;
+                    }
+                }
+            }
+        }
+
         if(pendingEvents.size() >= configuration.eventCapacity)
         {
             ++pendingDroppedEvents;
             ++health.totalDroppedEvents;
             pendingDiscontinuity = true;
+            if(hasControlObservation)
+            {
+                logicalControlGroupsDirty = true;
+                pendingControlAggregationIncomplete = true;
+            }
             return;
         }
 
@@ -70,15 +196,72 @@ namespace GameWIP::Input
         }
 
         event.sequence = nextSequence++;
+        controlObservation.sequence = event.sequence;
+        controlObservation.timestamp = event.timestamp;
+        const bool retainInvalidation = hasControlObservation && event.kind == Types::EventKind::ElementInvalidated;
 
         try
         {
             pendingEvents.push_back(std::move(event));
+            if(hasControlObservation)
+            {
+                try
+                {
+                    pendingControlObservations.push_back(controlObservation);
+                    if(retainInvalidation)
+                    {
+                        ++pendingControlInvalidationEvents;
+                    }
+                }
+                catch(const std::bad_alloc &)
+                {
+                    pendingEvents.pop_back();
+                    ++pendingDroppedEvents;
+                    ++health.totalDroppedEvents;
+                    pendingDiscontinuity = true;
+                    logicalControlGroupsDirty = true;
+                    pendingControlAggregationIncomplete = true;
+                }
+            }
         }
         catch(const std::bad_alloc &)
         {
             ++pendingDroppedEvents;
             ++health.totalDroppedEvents;
+            pendingDiscontinuity = true;
+            if(hasControlObservation)
+            {
+                logicalControlGroupsDirty = true;
+                pendingControlAggregationIncomplete = true;
+            }
+        }
+    }
+
+    void Internal::SystemState::appendDecoderEvent(Types::Event event) noexcept
+    {
+        if(pendingDecoderEvents.size() >= configuration.eventCapacity)
+        {
+            ++pendingDroppedObservations;
+            ++health.totalDroppedObservations;
+            pendingDiscontinuity = true;
+            return;
+        }
+
+        if(event.timestamp.receivedAt == Types::Clock::time_point{})
+        {
+            event.timestamp.receivedAt = Types::Clock::now();
+        }
+        event.sequence = nextSequence;
+
+        try
+        {
+            pendingDecoderEvents.push_back(std::move(event));
+            ++nextSequence;
+        }
+        catch(const std::bad_alloc &)
+        {
+            ++pendingDroppedObservations;
+            ++health.totalDroppedObservations;
             pendingDiscontinuity = true;
         }
     }
@@ -201,12 +384,19 @@ namespace GameWIP::Input
     {
         if(impl_ != nullptr)
         {
-            (void)close();
+            const auto closeResult = close();
+            if(!closeResult.ok())
+            {
+                // Keep callback contexts alive if native provider shutdown cannot be confirmed.
+                [[maybe_unused]] auto *const abandoned = impl_.release();
+            }
         }
     }
 
     GameWIP::Status::Types::Result<void> System::open(const Types::Configuration &configuration) noexcept
     {
+        GAMEWIP_INPUT_PROFILE_ZONE("Input System Open");
+
         if(impl_ == nullptr)
         {
             return Internal::result(status(StatusCode::OutOfMemory));
@@ -243,13 +433,19 @@ namespace GameWIP::Input
                 impl_->instance = nextSystemInstance.fetch_add(1, std::memory_order_relaxed);
             }
 
-            // Reset descriptor, event, and hook state.
+            // Reset descriptor, event, and provider state.
             impl_->nextDeviceSlot = 1;
             impl_->nextElementSlot = 1;
             impl_->nextSequence = 1;
             impl_->deviceRevision = 0;
             impl_->textEnabled = configuration.enableText;
-            impl_->backendHooks = {};
+            impl_->providers.clear();
+            impl_->backendPriorities.clear();
+            impl_->nextBackendRegistrationOrder = 1;
+            impl_->providerDispatchActive = false;
+            impl_->closing = false;
+            impl_->nextProviderToken = 1;
+            impl_->backendStatuses.clear();
             impl_->devices.clear();
             impl_->states.clear();
             impl_->elementSuppressionCounts.clear();
@@ -262,7 +458,22 @@ namespace GameWIP::Input
             impl_->elementSourceBindings.clear();
             impl_->deviceIdentityAliases.clear();
             impl_->invalidReportFailures.clear();
+            impl_->backendFailureDetails.clear();
             impl_->pendingEvents.clear();
+            impl_->pendingDecoderEvents.clear();
+            impl_->pendingControlObservations.clear();
+            impl_->pendingControlEvents.clear();
+            impl_->pendingValueEvents.clear();
+            impl_->pendingControlInvalidationEvents = 0;
+            impl_->logicalControlGroups.clear();
+            impl_->logicalControlGroupsRevision = 0;
+            impl_->logicalControlGroupsDirty = true;
+            impl_->logicalValueGroups.clear();
+            impl_->logicalValueCandidates.clear();
+            impl_->logicalValueGroupByElementSlot.clear();
+            impl_->logicalValueGroupsRevision = 0;
+            impl_->logicalValueGroupsDirty = true;
+            impl_->pendingControlAggregationIncomplete = false;
             impl_->pendingRawReports.clear();
             impl_->pendingHidFields.clear();
             impl_->pendingRawReportFieldRanges.clear();
@@ -282,6 +493,7 @@ namespace GameWIP::Input
 
             // Publish the initialized session.
             impl_->pendingDroppedEvents = 0;
+            impl_->pendingDroppedObservations = 0;
             impl_->pendingDiscontinuity = false;
             impl_->health = {};
 
@@ -322,15 +534,49 @@ namespace GameWIP::Input
                     impl_->sessionLifetime.reset();
                     return Internal::result(status(StatusCode::OutOfMemory));
                 }
+                catch(const std::length_error &)
+                {
+                    if(impl_->decoders != nullptr)
+                    {
+                        impl_->decoders->stop();
+                    }
+                    impl_->sessionLifetime.reset();
+                    return Internal::result(status(StatusCode::SizeLimitExceeded));
+                }
             }
 
             impl_->open = true;
+            const OperationStatus providerStatus = Internal::initializeBackends(*impl_);
+            if(!providerStatus.ok())
+            {
+                const auto closeResult = close();
+                if(!closeResult.ok())
+                {
+                    return Internal::result(closeResult.status());
+                }
+                return Internal::result(providerStatus);
+            }
             return GameWIP::Status::Types::Result<void>::success();
         }
         catch(const std::bad_alloc &)
         {
+            if(impl_->decoders != nullptr)
+            {
+                impl_->decoders->stop();
+            }
+            impl_->sessionLifetime.reset();
             impl_->open = false;
             return Internal::result(status(StatusCode::OutOfMemory));
+        }
+        catch(const std::length_error &)
+        {
+            if(impl_->decoders != nullptr)
+            {
+                impl_->decoders->stop();
+            }
+            impl_->sessionLifetime.reset();
+            impl_->open = false;
+            return Internal::result(status(StatusCode::SizeLimitExceeded));
         }
     }
 
@@ -400,9 +646,11 @@ namespace GameWIP::Input
             return Internal::result(ownerStatus);
         }
 
-        if(impl_->backendHooks.close != nullptr)
+        impl_->closing = true;
+        const OperationStatus providerStatus = Internal::stopProviders(*impl_);
+        if(!providerStatus.ok())
         {
-            impl_->backendHooks.close(*impl_, impl_->backendHooks.context);
+            return Internal::result(providerStatus);
         }
 
         if(impl_->decoders != nullptr)
@@ -410,9 +658,9 @@ namespace GameWIP::Input
             impl_->decoders->stop();
         }
 
-        impl_->backendHooks = {};
         impl_->sessionLifetime.reset();
         impl_->open = false;
+        impl_->closing = false;
         impl_->devices.clear();
         impl_->states.clear();
         impl_->elementSuppressionCounts.clear();
@@ -425,6 +673,20 @@ namespace GameWIP::Input
         impl_->elementSourceBindings.clear();
         impl_->deviceIdentityAliases.clear();
         impl_->pendingEvents.clear();
+        impl_->pendingDecoderEvents.clear();
+        impl_->pendingControlObservations.clear();
+        impl_->pendingControlEvents.clear();
+        impl_->pendingValueEvents.clear();
+        impl_->pendingControlInvalidationEvents = 0;
+        impl_->logicalControlGroups.clear();
+        impl_->logicalControlGroupsRevision = 0;
+        impl_->logicalControlGroupsDirty = true;
+        impl_->logicalValueGroups.clear();
+        impl_->logicalValueCandidates.clear();
+        impl_->logicalValueGroupByElementSlot.clear();
+        impl_->logicalValueGroupsRevision = 0;
+        impl_->logicalValueGroupsDirty = true;
+        impl_->pendingControlAggregationIncomplete = false;
         impl_->pendingRawReports.clear();
         impl_->pendingHidFields.clear();
         impl_->pendingRawReportFieldRanges.clear();
@@ -434,6 +696,9 @@ namespace GameWIP::Input
         impl_->pendingTextUtf8.clear();
         impl_->pendingDecoderFailure = {};
         impl_->captureRawReportsRequested = false;
+        impl_->backendStatuses.clear();
+        impl_->backendPriorities.clear();
+        impl_->nextBackendRegistrationOrder = 1;
         impl_->health.activeDeviceCount = 0;
         return GameWIP::Status::Types::Result<void>::success();
     }
@@ -445,11 +710,13 @@ namespace GameWIP::Input
 
     bool System::ownedByCurrentThread() const noexcept
     {
-        return impl_ != nullptr && impl_->open && impl_->ownerThread == std::this_thread::get_id();
+        return impl_ != nullptr && impl_->open && !impl_->closing && impl_->ownerThread == std::this_thread::get_id();
     }
 
     Types::CaptureResult System::capture(Types::Frame &destination) noexcept
     {
+        GAMEWIP_INPUT_PROFILE_ZONE("Input Capture");
+
         if(impl_ == nullptr)
         {
             return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::OutOfMemory));
@@ -469,9 +736,9 @@ namespace GameWIP::Input
         }
 
         // Collect native input before publishing this frame.
-        if(impl_->backendHooks.beforeCapture != nullptr)
         {
-            impl_->backendHooks.beforeCapture(*impl_, impl_->backendHooks.context);
+            GAMEWIP_INPUT_PROFILE_ZONE("Input Providers");
+            (void)Internal::captureProviders(*impl_);
         }
 
         if(!impl_->pendingDecoderFailure.ok())
@@ -483,9 +750,12 @@ namespace GameWIP::Input
 
         try
         {
+            LogicalControlPublicationGuard logicalControlPublication{*impl_};
+
             // Let opted-in decoders inspect and propose changes before frame publication.
             if(impl_->decoders != nullptr)
             {
+                GAMEWIP_INPUT_PROFILE_ZONE("Input Decoders");
                 const OperationStatus decoderStatus = Internal::processDecoders(*impl_);
                 if(!decoderStatus.ok())
                 {
@@ -493,52 +763,344 @@ namespace GameWIP::Input
                 }
             }
 
-            // Reserve frame and queue storage before moving interval data.
-            impl_->pendingEvents.reserve(impl_->configuration.eventCapacity);
-            destination.events_.reserve(impl_->configuration.eventCapacity);
-
-            if(impl_->captureRawReportsRequested)
             {
-                destination.rawReports_.reserve(impl_->configuration.rawReportCapacity);
+                GAMEWIP_INPUT_PROFILE_ZONE("Input Logical Control Aggregation");
+                const OperationStatus controlEventStatus = impl_->prepareLogicalControlEvents();
+                if(!controlEventStatus.ok())
+                {
+                    return Internal::failedResult<Types::CaptureInfo>(controlEventStatus);
+                }
             }
 
-            if(impl_->textEnabled)
             {
-                impl_->pendingTextUtf8.reserve(impl_->configuration.maximumPendingTextBytes);
-                destination.textUtf8_.reserve(impl_->configuration.maximumPendingTextBytes);
+                GAMEWIP_INPUT_PROFILE_ZONE("Input Logical Value Aggregation");
+                const OperationStatus valueEventStatus = impl_->prepareLogicalValueEvents();
+                if(!valueEventStatus.ok())
+                {
+                    return Internal::failedResult<Types::CaptureInfo>(valueEventStatus);
+                }
             }
+            std::sort(
+                impl_->pendingValueEvents.begin(),
+                impl_->pendingValueEvents.end(),
+                [](const Types::Event &left, const Types::Event &right)
+                {
+                    if(left.sequence != right.sequence)
+                    {
+                        return left.sequence < right.sequence;
+                    }
+                    const Types::ControlValueEvent *leftValue = std::get_if<Types::ControlValueEvent>(&left.data);
+                    const Types::ControlValueEvent *rightValue = std::get_if<Types::ControlValueEvent>(&right.data);
+                    if(leftValue == nullptr || rightValue == nullptr)
+                    {
+                        return left.kind < right.kind;
+                    }
+                    return Internal::logicalControlKey(leftValue->device, leftValue->identity) <
+                           Internal::logicalControlKey(rightValue->device, rightValue->identity);
+                });
 
-            // Copy all states unless a decoder hides controls.
-            if(impl_->suppressedElementCount == 0)
+            // Count optional source details before reserving frame storage.
+            const bool captureSourceDetails = impl_->configuration.captureSourceDetails;
+            std::size_t visibleStateCount = 0;
+            std::size_t visibleComponentCount = 0;
+            if(captureSourceDetails)
             {
-                destination.states_ = impl_->states;
-            }
-            else
-            {
-                const std::size_t visibleStateCount = impl_->states.size() - impl_->suppressedElementCount;
-                destination.states_.clear();
-                destination.states_.reserve(visibleStateCount);
+                GAMEWIP_INPUT_PROFILE_ZONE("Input Count Frame States");
                 for(std::size_t index = 0; index < impl_->states.size(); ++index)
                 {
                     if(index < impl_->elementSuppressionCounts.size() && impl_->elementSuppressionCounts[index] != 0)
                     {
                         continue;
                     }
-                    destination.states_.push_back(impl_->states[index]);
+
+                    ++visibleStateCount;
+                    const std::size_t componentCount = Internal::componentCount(Internal::valueKind(impl_->states[index].value));
+                    if(componentCount > std::numeric_limits<std::size_t>::max() - visibleComponentCount)
+                    {
+                        return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::SizeLimitExceeded));
+                    }
+                    visibleComponentCount += componentCount;
                 }
             }
-            destination.reserveChangeSummaryStorage(destination.states_);
+            if(visibleStateCount == std::numeric_limits<std::size_t>::max())
+            {
+                return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::SizeLimitExceeded));
+            }
+            const bool allStatesVisible = visibleStateCount == impl_->states.size();
+            if(impl_->logicalControlGroups.size() > std::numeric_limits<std::size_t>::max() - impl_->logicalValueGroups.size())
+            {
+                return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::SizeLimitExceeded));
+            }
+            const std::size_t logicalControlStateCount = impl_->logicalControlGroups.size() + impl_->logicalValueGroups.size();
+            const std::size_t frameDeviceStateCount = impl_->devices.size();
 
-            // Build frame metadata.
-            destination.buildChangeSummaries(destination.states_, impl_->pendingEvents);
+            // Prepare replacement capacities before changing the caller's frame.
+            Types::Frame replacementStorage{};
+            std::size_t frameEventCapacity = impl_->pendingEvents.size();
+            std::size_t suppressedEventCount = 0;
+            for(const Types::Event &event : impl_->pendingEvents)
+            {
+                suppressedEventCount += static_cast<std::size_t>(aggregateElementEvent(*impl_, event));
+            }
+            if(suppressedEventCount > frameEventCapacity)
+            {
+                return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::SizeLimitExceeded));
+            }
+            frameEventCapacity -= suppressedEventCount;
+            if(impl_->pendingControlEvents.size() > std::numeric_limits<std::size_t>::max() - impl_->pendingValueEvents.size())
+            {
+                return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::SizeLimitExceeded));
+            }
+            const std::size_t generatedEventCount = impl_->pendingControlEvents.size() + impl_->pendingValueEvents.size();
+            if(generatedEventCount > std::numeric_limits<std::size_t>::max() - frameEventCapacity)
+            {
+                return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::SizeLimitExceeded));
+            }
+            frameEventCapacity += generatedEventCount;
+            if(impl_->pendingEvents.capacity() < impl_->configuration.eventCapacity)
+            {
+                impl_->pendingEvents.reserve(impl_->configuration.eventCapacity);
+            }
+            if(impl_->textEnabled && impl_->pendingTextUtf8.capacity() < impl_->configuration.maximumPendingTextBytes)
+            {
+                impl_->pendingTextUtf8.reserve(impl_->configuration.maximumPendingTextBytes);
+            }
+
+            if(destination.events_.capacity() < frameEventCapacity)
+            {
+                replacementStorage.events_.reserve(frameEventCapacity);
+            }
+            if(captureSourceDetails && destination.sourceEvents_.capacity() < impl_->pendingEvents.size())
+            {
+                replacementStorage.sourceEvents_.reserve(impl_->pendingEvents.size());
+            }
+            if(destination.controlStates_.capacity() < logicalControlStateCount)
+            {
+                replacementStorage.controlStates_.reserve(logicalControlStateCount);
+            }
+            if(destination.deviceStates_.capacity() < frameDeviceStateCount)
+            {
+                replacementStorage.deviceStates_.reserve(frameDeviceStateCount);
+            }
+            if(captureSourceDetails && destination.states_.capacity() < visibleStateCount)
+            {
+                replacementStorage.states_.reserve(visibleStateCount);
+            }
+            const bool changeSummaryStorageNeeded = captureSourceDetails && (destination.componentOffsets_.capacity() < visibleStateCount + 1U ||
+                                                                             destination.elementChanges_.capacity() < visibleStateCount ||
+                                                                             destination.componentChanges_.capacity() < visibleComponentCount);
+            if(changeSummaryStorageNeeded)
+            {
+                replacementStorage.reserveChangeSummaryStorage(visibleStateCount, visibleComponentCount);
+            }
+            if(impl_->captureRawReportsRequested && destination.rawReports_.capacity() < impl_->configuration.rawReportCapacity)
+            {
+                replacementStorage.rawReports_.reserve(impl_->configuration.rawReportCapacity);
+            }
+            if(impl_->textEnabled && destination.textUtf8_.capacity() < impl_->configuration.maximumPendingTextBytes)
+            {
+                replacementStorage.textUtf8_.reserve(impl_->configuration.maximumPendingTextBytes);
+            }
+
+            // Commit prepared capacities only after every allocation succeeds.
+            if(destination.events_.capacity() < frameEventCapacity)
+            {
+                destination.events_.swap(replacementStorage.events_);
+            }
+            if(captureSourceDetails && destination.sourceEvents_.capacity() < impl_->pendingEvents.size())
+            {
+                destination.sourceEvents_.swap(replacementStorage.sourceEvents_);
+            }
+            if(destination.controlStates_.capacity() < logicalControlStateCount)
+            {
+                destination.controlStates_.swap(replacementStorage.controlStates_);
+            }
+            if(destination.deviceStates_.capacity() < frameDeviceStateCount)
+            {
+                destination.deviceStates_.swap(replacementStorage.deviceStates_);
+            }
+            if(captureSourceDetails && destination.states_.capacity() < visibleStateCount)
+            {
+                destination.states_.swap(replacementStorage.states_);
+            }
+            if(changeSummaryStorageNeeded)
+            {
+                if(destination.componentOffsets_.capacity() < visibleStateCount + 1U)
+                {
+                    destination.componentOffsets_.swap(replacementStorage.componentOffsets_);
+                }
+                if(destination.elementChanges_.capacity() < visibleStateCount)
+                {
+                    destination.elementChanges_.swap(replacementStorage.elementChanges_);
+                }
+                if(destination.componentChanges_.capacity() < visibleComponentCount)
+                {
+                    destination.componentChanges_.swap(replacementStorage.componentChanges_);
+                }
+            }
+            if(impl_->captureRawReportsRequested && destination.rawReports_.capacity() < impl_->configuration.rawReportCapacity)
+            {
+                destination.rawReports_.swap(replacementStorage.rawReports_);
+            }
+            if(impl_->textEnabled && destination.textUtf8_.capacity() < impl_->configuration.maximumPendingTextBytes)
+            {
+                destination.textUtf8_.swap(replacementStorage.textUtf8_);
+            }
+
+            destination.states_.clear();
+            destination.sourceEvents_.clear();
+            if(captureSourceDetails)
+            {
+                {
+                    GAMEWIP_INPUT_PROFILE_ZONE("Input Copy Source Details");
+                    if(allStatesVisible)
+                    {
+                        destination.states_ = impl_->states;
+                    }
+                    else
+                    {
+                        for(std::size_t index = 0; index < impl_->states.size(); ++index)
+                        {
+                            if(index < impl_->elementSuppressionCounts.size() && impl_->elementSuppressionCounts[index] != 0)
+                            {
+                                continue;
+                            }
+                            destination.states_.push_back(impl_->states[index]);
+                        }
+                    }
+
+                    for(const Types::Event &event : impl_->pendingEvents)
+                    {
+                        destination.sourceEvents_.push_back(event);
+                    }
+                }
+
+                {
+                    GAMEWIP_INPUT_PROFILE_ZONE("Input Build Frame Summaries");
+                    destination.buildChangeSummaries(destination.states_, destination.sourceEvents_);
+                }
+            }
+            else
+            {
+                destination.elementChanges_.clear();
+                destination.componentOffsets_.clear();
+                destination.componentChanges_.clear();
+            }
+
+            destination.controlStates_.clear();
+            destination.deviceStates_.clear();
+            for(const Types::DeviceInfo &device : impl_->devices)
+            {
+                destination.deviceStates_.push_back({
+                    .id = impl_->resolveDeviceId(device.id),
+                    .categories = device.categories,
+                    .connected = device.connected,
+                });
+            }
+            for(const Internal::LogicalControlGroup &group : impl_->logicalControlGroups)
+            {
+                destination.controlStates_.push_back({
+                    .device = group.device,
+                    .identity = group.identity,
+                    .pressCount = group.pressCount,
+                    .releaseCount = group.releaseCount,
+                    .active = group.activeSources != 0,
+                    .kind = Types::ValueKind::Boolean,
+                    .reporting = Types::ReportingMode::Absolute,
+                    .value = group.activeSources != 0,
+                    .validity = group.currentlyPresent ? Types::ValueValidity::Valid : Types::ValueValidity::Unavailable,
+                });
+            }
+            for(const Internal::LogicalValueGroup &group : impl_->logicalValueGroups)
+            {
+                const bool currentValueKnown = group.currentValidity == Types::ValueValidity::Valid;
+                const Types::ElementId valueElement = currentValueKnown ? group.currentSelectedElement : group.selectedElement;
+                const Types::Value &sourceValue = currentValueKnown ? group.currentValue : group.value;
+                const Types::ElementInfo *element = valueElement.isValid() ? impl_->findElement(valueElement) : nullptr;
+                const Types::Value presentedValue = element == nullptr ? sourceValue : Internal::logicalValue(sourceValue, *element);
+                destination.controlStates_.push_back({
+                    .device = group.device,
+                    .identity = group.identity,
+                    .kind = Internal::valueKind(presentedValue),
+                    .reporting = currentValueKnown ? group.currentReporting : group.reporting,
+                    .value = presentedValue,
+                    .validity = group.currentValidity,
+                });
+            }
+            std::sort(
+                destination.controlStates_.begin(),
+                destination.controlStates_.end(),
+                [](const Types::ControlState &left, const Types::ControlState &right)
+                {
+                    const auto leftKey = Internal::logicalControlKey(left.device, left.identity);
+                    const auto rightKey = Internal::logicalControlKey(right.device, right.identity);
+                    if(leftKey != rightKey)
+                    {
+                        return leftKey < rightKey;
+                    }
+                    if(left.kind != right.kind)
+                    {
+                        return left.kind < right.kind;
+                    }
+                    return left.reporting < right.reporting;
+                });
             destination.sequence_ = impl_->nextSequence++;
             destination.deviceRevision_ = impl_->deviceRevision;
             destination.capturedAt_ = Types::Clock::now();
             destination.discontinuity_ = impl_->pendingDiscontinuity;
             destination.droppedEvents_ = impl_->pendingDroppedEvents;
+            destination.droppedObservations_ = impl_->pendingDroppedObservations;
 
-            // Transfer this interval's events and reports.
-            destination.events_.swap(impl_->pendingEvents);
+            // Publish one logical event per identified control and keep source reports only when requested.
+            {
+                GAMEWIP_INPUT_PROFILE_ZONE("Input Publish Frame Events");
+                destination.events_.clear();
+                std::size_t controlEventIndex = 0;
+                std::size_t valueEventIndex = 0;
+                const auto appendNextLogicalEvent = [&]
+                {
+                    const bool haveControlEvent = controlEventIndex < impl_->pendingControlEvents.size();
+                    const bool haveValueEvent = valueEventIndex < impl_->pendingValueEvents.size();
+                    if(haveControlEvent && (!haveValueEvent || impl_->pendingControlEvents[controlEventIndex].sequence <=
+                                                                   impl_->pendingValueEvents[valueEventIndex].sequence))
+                    {
+                        destination.events_.push_back(std::move(impl_->pendingControlEvents[controlEventIndex++]));
+                    }
+                    else if(haveValueEvent)
+                    {
+                        destination.events_.push_back(std::move(impl_->pendingValueEvents[valueEventIndex++]));
+                    }
+                };
+
+                for(Types::Event &event : impl_->pendingEvents)
+                {
+                    while(controlEventIndex < impl_->pendingControlEvents.size() || valueEventIndex < impl_->pendingValueEvents.size())
+                    {
+                        const std::uint64_t nextSequence =
+                            controlEventIndex < impl_->pendingControlEvents.size() && valueEventIndex < impl_->pendingValueEvents.size()
+                                ? std::min(
+                                      impl_->pendingControlEvents[controlEventIndex].sequence,
+                                      impl_->pendingValueEvents[valueEventIndex].sequence)
+                            : controlEventIndex < impl_->pendingControlEvents.size() ? impl_->pendingControlEvents[controlEventIndex].sequence
+                                                                                     : impl_->pendingValueEvents[valueEventIndex].sequence;
+                        if(nextSequence > event.sequence)
+                        {
+                            break;
+                        }
+                        appendNextLogicalEvent();
+                    }
+
+                    if(!aggregateElementEvent(*impl_, event))
+                    {
+                        presentLogicalElementEvent(*impl_, event);
+                        destination.events_.push_back(std::move(event));
+                    }
+                }
+                while(controlEventIndex < impl_->pendingControlEvents.size() || valueEventIndex < impl_->pendingValueEvents.size())
+                {
+                    appendNextLogicalEvent();
+                }
+            }
             if(impl_->captureRawReportsRequested)
             {
                 destination.rawReports_.swap(impl_->pendingRawReports);
@@ -550,7 +1112,26 @@ namespace GameWIP::Input
             }
             destination.textUtf8_.swap(impl_->pendingTextUtf8);
 
+            impl_->commitLogicalValueState();
+
+            // Drop aggregate groups for removed controls after their final frame was published.
+            impl_->logicalControlGroups.erase(
+                std::remove_if(
+                    impl_->logicalControlGroups.begin(),
+                    impl_->logicalControlGroups.end(),
+                    [](const Internal::LogicalControlGroup &group)
+                    {
+                        return !group.currentlyPresent;
+                    }),
+                impl_->logicalControlGroups.end());
+
             impl_->pendingEvents.clear();
+            impl_->pendingDecoderEvents.clear();
+            impl_->pendingControlObservations.clear();
+            impl_->pendingControlEvents.clear();
+            impl_->pendingValueEvents.clear();
+            impl_->pendingControlInvalidationEvents = 0;
+            impl_->pendingControlAggregationIncomplete = false;
             impl_->pendingRawReports.clear();
             impl_->pendingHidFields.clear();
             impl_->pendingRawReportFieldRanges.clear();
@@ -559,10 +1140,10 @@ namespace GameWIP::Input
             impl_->pendingTextUtf8.clear();
             impl_->pendingDecoderFailure = {};
 
-            // Reset transition counters and relative values for the next frame.
+            // Reset transition counters and numeric relative values for the next frame.
             for(Types::ElementState &state : impl_->states)
             {
-                if(state.reporting == Types::ReportingMode::Relative)
+                if(state.reporting == Types::ReportingMode::Relative && Internal::valueKind(state.value) != Types::ValueKind::Boolean)
                 {
                     state.value = Internal::zeroValue(Internal::valueKind(state.value));
                 }
@@ -574,18 +1155,26 @@ namespace GameWIP::Input
 
             // Clear loss state only after the frame has been published.
             impl_->pendingDroppedEvents = 0;
+            impl_->pendingDroppedObservations = 0;
             impl_->pendingDiscontinuity = false;
+
+            logicalControlPublication.published = true;
 
             // Return metadata for the published frame.
             return Types::CaptureResult::success({
                 .captureSequence = destination.sequence(),
                 .droppedEvents = destination.droppedEvents(),
+                .droppedObservations = destination.droppedObservations(),
                 .discontinuity = destination.discontinuity(),
             });
         }
         catch(const std::bad_alloc &)
         {
             return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::OutOfMemory));
+        }
+        catch(const std::length_error &)
+        {
+            return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::SizeLimitExceeded));
         }
     }
 
@@ -716,6 +1305,45 @@ namespace GameWIP::Input
         return GameWIP::Status::Types::Result<Types::Health>::success(impl_->health);
     }
 
+    GameWIP::Status::Types::Result<std::vector<Types::BackendInfo>> System::backends() const noexcept
+    {
+        if(impl_ == nullptr)
+        {
+            return Internal::failedResult<std::vector<Types::BackendInfo>>(status(StatusCode::OutOfMemory));
+        }
+
+        const OperationStatus ownerStatus = requireOpenOwner(*impl_);
+        if(!ownerStatus.ok())
+        {
+            return Internal::failedResult<std::vector<Types::BackendInfo>>(ownerStatus);
+        }
+
+        try
+        {
+            return GameWIP::Status::Types::Result<std::vector<Types::BackendInfo>>::success(impl_->backendStatuses);
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Internal::failedResult<std::vector<Types::BackendInfo>>(status(StatusCode::OutOfMemory));
+        }
+    }
+
+    GameWIP::Status::Types::Result<std::span<const Types::BackendFailureInfo>> System::backendFailures() const noexcept
+    {
+        if(impl_ == nullptr)
+        {
+            return Internal::failedResult<std::span<const Types::BackendFailureInfo>>(status(StatusCode::OutOfMemory));
+        }
+
+        const OperationStatus ownerStatus = requireOpenOwner(*impl_);
+        if(!ownerStatus.ok())
+        {
+            return Internal::failedResult<std::span<const Types::BackendFailureInfo>>(ownerStatus);
+        }
+
+        return GameWIP::Status::Types::Result<std::span<const Types::BackendFailureInfo>>::success(impl_->backendFailureDetails);
+    }
+
     GameWIP::Status::Types::Result<std::span<const Types::DecoderFailureInfo>> System::decoderFailures() const noexcept
     {
         if(impl_ == nullptr)
@@ -735,6 +1363,33 @@ namespace GameWIP::Input
             failures = impl_->decoders->failures();
         }
         return GameWIP::Status::Types::Result<std::span<const Types::DecoderFailureInfo>>::success(failures);
+    }
+
+    GameWIP::Status::Types::Result<std::string_view> System::decoderName(Types::DecoderId id) const noexcept
+    {
+        if(impl_ == nullptr)
+        {
+            return Internal::failedResult<std::string_view>(status(StatusCode::OutOfMemory));
+        }
+
+        const OperationStatus ownerStatus = requireOpenOwner(*impl_);
+        if(!ownerStatus.ok())
+        {
+            return Internal::failedResult<std::string_view>(ownerStatus);
+        }
+
+        if(!id.isValid())
+        {
+            return Internal::failedResult<std::string_view>(status(StatusCode::InvalidArgument));
+        }
+
+        const std::string_view name = impl_->decoders == nullptr ? std::string_view{} : impl_->decoders->decoderName(id);
+        if(name.empty())
+        {
+            return Internal::failedResult<std::string_view>(status(StatusCode::NotFound));
+        }
+
+        return GameWIP::Status::Types::Result<std::string_view>::success(name);
     }
 
     GameWIP::Status::Types::Result<std::span<const Types::InvalidReportFailureInfo>> System::invalidReportFailures() const noexcept

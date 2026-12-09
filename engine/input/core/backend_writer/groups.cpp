@@ -19,7 +19,7 @@ namespace GameWIP::Input::Internal
 {
     namespace
     {
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
         [[nodiscard]] Status validateSuppressionMerges(
@@ -229,21 +229,27 @@ namespace GameWIP::Input::Internal
                         {
                             return Status(StatusCode::InvalidArgument);
                         }
+                        const Types::BackendKind candidateNameBackend = Helpers::controlNameBackend(sourceElement);
+                        if(Helpers::controlNameBackendWins(*state_, candidateNameBackend, Helpers::controlNameBackend(*existing)))
+                        {
+                            existing->name = sourceElement.name;
+                            existing->nameBackend = candidateNameBackend;
+                        }
                         elementRemaps.emplace_back(sourceElement.id, existing->id);
                         continue;
                     }
 
                     Types::ElementInfo element = sourceElement;
                     element.id.device = targetId;
+                    if(element.nameBackend == Types::BackendKind::Synthetic)
+                    {
+                        element.nameBackend = element.authoritativeBackend;
+                    }
                     elementRemaps.emplace_back(sourceElement.id, element.id);
                     merged.elements.push_back(std::move(element));
                 }
 
                 merged.connected = merged.connected || sourceDevice.connected;
-                if(merged.name.empty())
-                {
-                    merged.name = sourceDevice.name;
-                }
                 if(merged.manufacturer.empty())
                 {
                     merged.manufacturer = sourceDevice.manufacturer;
@@ -267,6 +273,7 @@ namespace GameWIP::Input::Internal
 
             merged.persistentKey.assign(persistentKey);
             merged.identityConfidence = confidence;
+            merged.name = std::string(Helpers::preferredDeviceName(*state_, merged.sources, merged.name));
             merged.categories |= Helpers::sourceCategories(merged.sources);
             const std::uint64_t revision = state_->deviceRevision + 1;
             merged.descriptorRevision = revision;

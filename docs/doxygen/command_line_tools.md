@@ -188,7 +188,7 @@ module implementation.
 | `-SensorDebug` | Enable sensor-control reports at Debug and Trace for a game command. |
 | `-InputDevices` | Enable detailed Input device descriptors at Trace. |
 | `-WindowEvents` | Enable per-event Window reports. |
-| `-InputBackends <list>` | Select comma-separated Windows Input backends for a game command; supports `rawInput`, `hid`, `xinput`, `gameInput`, `directInput`, `windowMessages`, or `none`. |
+| `-InputBackends <list>` | Select comma-separated Windows Input backends for a game command; supports `rawInput`, `hid`, `xinput`, `gameInput`, `directInput`, `windowMessages`, `precisionTouchpad`, or `none`. |
 | `-SkipBuild` | Do not build prerequisites automatically; require existing usable build state and fail when it is absent. |
 | `-CleanBuild` | Before `config`, `build`, `test`, or `bundle`, remove each selected preset's complete build tree and recreate it. Cannot be combined with `-SkipBuild`. |
 | `-FailFast` | Stop the quality gate at the first failed check instead of aggregating independent failures. |

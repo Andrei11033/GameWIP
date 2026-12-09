@@ -28,7 +28,8 @@ foreach(
         UNDEFINED_BEHAVIOR_SANITIZER_ENABLED
         EXECUTABLE_SUFFIX
         RUN_RUNTIME_PROBE
-        INPUT_DUALSENSE_ENABLED
+        INPUT_EXTENSIONS_ENABLED
+        INPUT_DESKTOP_ENABLED
 )
     if(NOT DEFINED ${required_variable})
         message(FATAL_ERROR "${required_variable} is required for installed-consumer validation.")
@@ -157,17 +158,20 @@ set(expected_gamewip_headers
     input/decoder.h
     input/input.h
     input/input_export.h
-    input/native/desktop_win32.h
     input/query.h
     input/standard.h
     input/synthetic.h
     input/system.h
     input/types.h
-    input/win32.h
 )
 list(SORT expected_gamewip_headers)
-if(INPUT_DUALSENSE_ENABLED)
+if(INPUT_DESKTOP_ENABLED)
+    list(APPEND expected_gamewip_headers input/desktop/attachment.h input/desktop/input_desktop_export.h)
+    list(SORT expected_gamewip_headers)
+endif()
+if(INPUT_EXTENSIONS_ENABLED)
     list(APPEND expected_gamewip_headers input/extensions/dualsense/decoder.h)
+    list(APPEND expected_gamewip_headers input/extensions/digitizer/decoder.h)
     list(SORT expected_gamewip_headers)
 endif()
 
@@ -236,7 +240,8 @@ function(
         "-DGAMEWIP_CONSUMER_LINK_COVERAGE=${COVERAGE_ENABLED}"
         "-DGAMEWIP_CONSUMER_ENABLE_ADDRESS_SANITIZER=${ADDRESS_SANITIZER_ENABLED}"
         "-DGAMEWIP_CONSUMER_ENABLE_UNDEFINED_BEHAVIOR_SANITIZER=${UNDEFINED_BEHAVIOR_SANITIZER_ENABLED}"
-        "-DGAMEWIP_DUALSENSE_ENABLED=${INPUT_DUALSENSE_ENABLED}"
+        "-DGAMEWIP_INPUT_EXTENSIONS_ENABLED=${INPUT_EXTENSIONS_ENABLED}"
+        "-DGAMEWIP_INPUT_DESKTOP_ENABLED=${INPUT_DESKTOP_ENABLED}"
     )
     if(RC_COMPILER)
         list(APPEND configure_command "-DCMAKE_RC_COMPILER=${RC_COMPILER}")
@@ -297,8 +302,9 @@ set(installed_consumer_packages
     Assert
     TestSupport
 )
-if(INPUT_DUALSENSE_ENABLED)
+if(INPUT_EXTENSIONS_ENABLED)
     list(APPEND installed_consumer_packages InputDualSense)
+    list(APPEND installed_consumer_packages InputDigitizer)
 endif()
 
 foreach(package_name IN LISTS installed_consumer_packages)

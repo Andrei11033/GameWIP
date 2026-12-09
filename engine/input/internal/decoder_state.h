@@ -33,6 +33,7 @@ namespace GameWIP::Input::Internal
             SuppressElement,
             RestoreElement,
             ReportValue,
+            InvalidateValue,
             MarkDiscontinuity,
             RequestFeatureReport
         };
@@ -49,6 +50,7 @@ namespace GameWIP::Input::Internal
         std::vector<BackendSourceRef> sources{};
         BackendSourceRef source{};
         BackendElementRef element{};
+        bool observeValues = false;
 
         // Decoded control description
         Types::IdentityConfidence confidence = Types::IdentityConfidence::None;
@@ -56,7 +58,6 @@ namespace GameWIP::Input::Internal
         Types::ControlIdentity identity{};
         Types::ValueKind valueKind = Types::ValueKind::None;
         Types::ReportingMode reporting = Types::ReportingMode::Absolute;
-        Types::ValueProvenance provenance = Types::ValueProvenance::NativeDecoded;
         std::vector<Types::ComponentInfo> components{};
 
         // Reported value
@@ -147,6 +148,7 @@ namespace GameWIP::Input::Internal
     {
         BackendElementRef element{};
         Types::ElementId inputElement{};
+        bool observeValues = false;
     };
 
     /// ------------------------------------------------------------
@@ -178,8 +180,10 @@ namespace GameWIP::Input::Internal
         [[nodiscard]] bool requestsRawReports() const noexcept;
         [[nodiscard]] bool wantsParsedHidFields() const noexcept;
         [[nodiscard]] bool requestsParsedHidFields() const noexcept;
+        [[nodiscard]] bool observesSuppressedElement(const SystemState &state, Types::ElementId element) const noexcept;
         [[nodiscard]] std::uint64_t failureCount() const noexcept;
         [[nodiscard]] std::span<const Types::DecoderFailureInfo> failures() const noexcept;
+        [[nodiscard]] std::string_view decoderName(Types::DecoderId id) const noexcept;
 
     private:
         // Batch collection and validation
@@ -246,6 +250,7 @@ namespace GameWIP::Input::Internal
             };
 
             // Decoder instance and lifecycle
+            Types::DecoderId token{};
             std::string id{};
             std::unique_ptr<Decoder> decoder{};
             DecoderOptions options{};
@@ -281,6 +286,9 @@ namespace GameWIP::Input::Internal
         std::vector<SourceChangeView> sourceChanges_{};
         std::vector<ElementChangeView> elementChanges_{};
         std::vector<ObservationView> observations_{};
+        std::vector<ObservationView> suppressedObservations_{};
+        std::vector<ObservationView> entrySuppressedObservations_{};
+        std::vector<ObservationView> entryObservations_{};
         std::vector<RawReportView> rawReports_{};
         std::vector<RawReportView> rawReportsWithoutFields_{};
         std::vector<Types::DecoderFailureInfo> failures_{};

@@ -2,9 +2,11 @@
 /// @brief Tests logical device grouping through the public Input decoder API.
 
 #include "validation/tests/input/decoder_group_test.h"
+#include "validation/tests/input/input_configuration.h"
 
 #include "input/decoder.h"
 #include "input/synthetic.h"
+#include "input/standard.h"
 #include "input/system.h"
 #include "test_support/test_support.h"
 
@@ -18,6 +20,7 @@
 namespace GameWIP::Test::InputGroupTests
 {
     namespace Input = GameWIP::Input;
+    namespace InputTest = GameWIP::Test::InputTests;
     namespace Status = GameWIP::Status::Types;
     namespace TestSupport = GameWIP::TestSupport;
 
@@ -50,7 +53,7 @@ namespace GameWIP::Test::InputGroupTests
                     {
                         sources_[sourceCount_++] = change.source;
 
-                        const Input::ElementDescriptorView descriptor{
+                        const Input::DecodedElementDescriptor descriptor{
                             .name = "Shared decoded button",
                             .persistentKey = "shared-button",
                             .kind = Input::Types::ValueKind::Boolean,
@@ -129,8 +132,9 @@ namespace GameWIP::Test::InputGroupTests
         Input::System input;
         auto decoder = std::make_unique<SourceGroupProbe>();
         SourceGroupProbe *probe = decoder.get();
+        const Input::Types::Configuration configuration = InputTest::configurationWithoutNativeBackends();
         if(!context.expectTrue("grouping decoder registers", input.addDecoder("source-group-probe", std::move(decoder)).ok()) ||
-           !context.expectTrue("grouping system opens", input.open().ok()))
+           !context.expectTrue("grouping system opens", input.open(configuration).ok()))
         {
             return;
         }
@@ -148,20 +152,52 @@ namespace GameWIP::Test::InputGroupTests
         const Input::Types::SyntheticDeviceDescription firstDescription{
             .name = "First Source",
             .persistentKey = "test:source:first",
-            .elements = {{
-                .name = "First Button",
-                .persistentKey = "first-button",
-                .kind = Input::Types::ValueKind::Boolean,
-            }},
+            .elements =
+                {
+                    {
+                        .name = "First Button",
+                        .persistentKey = "first-button",
+                        .identity = {.standard = Input::Standard::Key::A},
+                        .kind = Input::Types::ValueKind::Boolean,
+                    },
+                    {
+                        .name = "First F18",
+                        .persistentKey = "first-f18",
+                        .identity = {.hid = Input::Types::HidControlId{.usagePage = 0x07, .usage = 0x6D}},
+                        .kind = Input::Types::ValueKind::Boolean,
+                    },
+                    {
+                        .name = "First Trigger",
+                        .persistentKey = "first-trigger",
+                        .identity = {.standard = Input::Standard::Gamepad::LeftTrigger},
+                        .kind = Input::Types::ValueKind::Float32,
+                    },
+                },
         };
         const Input::Types::SyntheticDeviceDescription secondDescription{
             .name = "Second Source",
             .persistentKey = "test:source:second",
-            .elements = {{
-                .name = "Second Button",
-                .persistentKey = "second-button",
-                .kind = Input::Types::ValueKind::Boolean,
-            }},
+            .elements =
+                {
+                    {
+                        .name = "Second Button",
+                        .persistentKey = "second-button",
+                        .identity = {.standard = Input::Standard::Key::A},
+                        .kind = Input::Types::ValueKind::Boolean,
+                    },
+                    {
+                        .name = "Second F18",
+                        .persistentKey = "second-f18",
+                        .identity = {.hid = Input::Types::HidControlId{.usagePage = 0x07, .usage = 0x6D}},
+                        .kind = Input::Types::ValueKind::Boolean,
+                    },
+                    {
+                        .name = "Second Trigger",
+                        .persistentKey = "second-trigger",
+                        .identity = {.standard = Input::Standard::Gamepad::LeftTrigger},
+                        .kind = Input::Types::ValueKind::Float32,
+                    },
+                },
         };
         const auto firstDevice = firstSource.addDevice(firstDescription);
         const auto secondDevice = secondSource.addDevice(secondDescription);
@@ -172,7 +208,8 @@ namespace GameWIP::Test::InputGroupTests
         }
 
         Input::Types::Frame frame;
-        if(!context.expectTrue("grouped device frame captures", input.capture(frame).ok()))
+        const auto initialCapture = input.capture(frame);
+        if(!context.expectEq("grouped device frame captures", Status::Code::Success, initialCapture.status().code()))
         {
             return;
         }
@@ -202,6 +239,256 @@ namespace GameWIP::Test::InputGroupTests
                     return element.name == "Shared decoded button";
                 }));
             static_cast<void>(context.expectEq("shared decoded control is published once", std::size_t{1}, sharedElementCount));
+
+            const auto decodedElement = std::find_if(
+                devices.front().elements.begin(),
+                devices.front().elements.end(),
+                [](const Input::Types::ElementInfo &element)
+                {
+                    return element.name == "Shared decoded button";
+                });
+            if(context.expectTrue("decoded element descriptor is available", decodedElement != devices.front().elements.end()))
+            {
+                static_cast<void>(context.expectEq(
+                    "decoder-created element has authored provenance",
+                    Input::Types::ValueProvenance::DecoderAuthored,
+                    decodedElement->provenance));
+                static_cast<void>(context.expectTrue("decoder-created element has a decoder identity", decodedElement->decoder.isValid()));
+
+                const auto decoderName = input.decoderName(decodedElement->decoder);
+                if(context.expectTrue("decoder identity resolves to its registered name", decoderName.ok()))
+                {
+                    static_cast<void>(context.expectEq("decoder name remains stable", std::string_view{"source-group-probe"}, decoderName.value()));
+                }
+            }
+
+            const auto nativeElement = std::find_if(
+                devices.front().elements.begin(),
+                devices.front().elements.end(),
+                [](const Input::Types::ElementInfo &element)
+                {
+                    return element.name == "First Button";
+                });
+            if(context.expectTrue("native element descriptor is available", nativeElement != devices.front().elements.end()))
+            {
+                static_cast<void>(context.expectEq(
+                    "synthetic element retains synthetic provenance",
+                    Input::Types::ValueProvenance::Synthetic,
+                    nativeElement->provenance));
+                static_cast<void>(context.expectTrue("native element has no decoder identity", !nativeElement->decoder.isValid()));
+            }
+        }
+
+        // Verify that duplicate standard keys publish logical edges but retain each source state.
+        if(devices.size() == 1)
+        {
+            const auto firstButton = std::find_if(
+                devices.front().elements.begin(),
+                devices.front().elements.end(),
+                [](const Input::Types::ElementInfo &element)
+                {
+                    return element.name == "First Button";
+                });
+            const auto secondButton = std::find_if(
+                devices.front().elements.begin(),
+                devices.front().elements.end(),
+                [](const Input::Types::ElementInfo &element)
+                {
+                    return element.name == "Second Button";
+                });
+            const auto firstF18 = std::find_if(
+                devices.front().elements.begin(),
+                devices.front().elements.end(),
+                [](const Input::Types::ElementInfo &element)
+                {
+                    return element.name == "First F18";
+                });
+            const auto secondF18 = std::find_if(
+                devices.front().elements.begin(),
+                devices.front().elements.end(),
+                [](const Input::Types::ElementInfo &element)
+                {
+                    return element.name == "Second F18";
+                });
+            if(context.expectTrue(
+                   "both source key descriptors remain available",
+                   firstButton != devices.front().elements.end() && secondButton != devices.front().elements.end()))
+            {
+                const Input::Types::ElementId firstButtonId = firstButton->id;
+                const Input::Types::ElementId secondButtonId = secondButton->id;
+                const Input::Types::DeviceId logicalDevice = devices.front().id;
+
+                static_cast<void>(context.expectTrue("first source key press publishes", firstSource.setAbsoluteValue(firstButtonId, true).ok()));
+                if(context.expectTrue("first aggregate key press captures", input.capture(frame).ok()))
+                {
+                    static_cast<void>(context.expectTrue("standard key is active", frame.isDown(Input::Standard::Key::A)));
+                    static_cast<void>(context.expectTrue("logical device key is active", frame.isDown(logicalDevice, Input::Standard::Key::A)));
+                    static_cast<void>(
+                        context.expectTrue("first source press creates an aggregate edge", frame.wasPressed(logicalDevice, Input::Standard::Key::A)));
+                    static_cast<void>(context.expectEq(
+                        "one aggregate press is counted",
+                        std::uint32_t{1},
+                        frame.pressCount(logicalDevice, Input::Standard::Key::A)));
+                    static_cast<void>(context.expectEq("one aggregate event is published", std::size_t{1}, frame.events().size()));
+                    static_cast<void>(context.expectTrue("first source state remains available", frame.state(firstButtonId) != nullptr));
+                }
+
+                static_cast<void>(context.expectTrue("second source key press publishes", secondSource.setAbsoluteValue(secondButtonId, true).ok()));
+                if(context.expectTrue("overlapping aggregate key press captures", input.capture(frame).ok()))
+                {
+                    static_cast<void>(
+                        context.expectTrue("overlapping source keeps key active", frame.isDown(logicalDevice, Input::Standard::Key::A)));
+                    static_cast<void>(context.expectFalse(
+                        "overlapping source does not create another press",
+                        frame.wasPressed(logicalDevice, Input::Standard::Key::A)));
+                    static_cast<void>(context.expectTrue("overlapping source transitions are folded", frame.events().empty()));
+                    static_cast<void>(context.expectTrue("second source state remains available", frame.state(secondButtonId) != nullptr));
+                }
+
+                static_cast<void>(context.expectTrue("first source key release publishes", firstSource.setAbsoluteValue(firstButtonId, false).ok()));
+                if(context.expectTrue("partial aggregate key release captures", input.capture(frame).ok()))
+                {
+                    static_cast<void>(context.expectTrue("second source keeps key active", frame.isDown(logicalDevice, Input::Standard::Key::A)));
+                    static_cast<void>(context.expectFalse(
+                        "partial release does not release aggregate key",
+                        frame.wasReleased(logicalDevice, Input::Standard::Key::A)));
+                    static_cast<void>(context.expectTrue("partial release is folded", frame.events().empty()));
+                }
+
+                static_cast<void>(
+                    context.expectTrue("second source key release publishes", secondSource.setAbsoluteValue(secondButtonId, false).ok()));
+                if(context.expectTrue("final aggregate key release captures", input.capture(frame).ok()))
+                {
+                    static_cast<void>(context.expectFalse("standard key is inactive", frame.isDown(Input::Standard::Key::A)));
+                    static_cast<void>(context.expectTrue(
+                        "last source release creates one aggregate edge",
+                        frame.wasReleased(logicalDevice, Input::Standard::Key::A)));
+                    static_cast<void>(context.expectEq(
+                        "one aggregate release is counted",
+                        std::uint32_t{1},
+                        frame.releaseCount(logicalDevice, Input::Standard::Key::A)));
+                    static_cast<void>(context.expectEq("one aggregate release event is published", std::size_t{1}, frame.events().size()));
+                }
+            }
+
+            if(context.expectTrue(
+                   "both HID-only key descriptors remain available",
+                   firstF18 != devices.front().elements.end() && secondF18 != devices.front().elements.end()))
+            {
+                const Input::Types::ElementId firstF18Id = firstF18->id;
+                const Input::Types::ElementId secondF18Id = secondF18->id;
+                const Input::Types::DeviceId logicalDevice = devices.front().id;
+                const Input::Types::ControlIdentity f18{.hid = Input::Types::HidControlId{.usagePage = 0x07, .usage = 0x6D}};
+
+                static_cast<void>(context.expectTrue("first backend F18 press publishes", firstSource.setAbsoluteValue(firstF18Id, true).ok()));
+                if(context.expectTrue("HID-only F18 aggregate press captures", input.capture(frame).ok()))
+                {
+                    static_cast<void>(context.expectTrue("HID-only identity reports active", frame.isDown(logicalDevice, f18)));
+                    static_cast<void>(context.expectTrue("HID-only identity reports press", frame.wasPressed(logicalDevice, f18)));
+                    static_cast<void>(context.expectEq("HID-only press has one logical event", std::size_t{1}, frame.events().size()));
+                    static_cast<void>(context.expectTrue("first source F18 state remains available", frame.state(firstF18Id) != nullptr));
+                }
+
+                static_cast<void>(context.expectTrue("second backend F18 press publishes", secondSource.setAbsoluteValue(secondF18Id, true).ok()));
+                if(context.expectTrue("overlapping HID-only F18 press captures", input.capture(frame).ok()))
+                {
+                    static_cast<void>(context.expectTrue("second source keeps logical F18 active", frame.isDown(logicalDevice, f18)));
+                    static_cast<void>(context.expectFalse("overlapping F18 source does not press twice", frame.wasPressed(logicalDevice, f18)));
+                    static_cast<void>(context.expectTrue("overlapping HID-only transition is folded", frame.events().empty()));
+                    static_cast<void>(context.expectTrue("second source F18 state remains available", frame.state(secondF18Id) != nullptr));
+                }
+
+                static_cast<void>(context.expectTrue("first backend F18 release publishes", firstSource.setAbsoluteValue(firstF18Id, false).ok()));
+                if(context.expectTrue("partial HID-only F18 release captures", input.capture(frame).ok()))
+                {
+                    static_cast<void>(context.expectTrue("second source keeps logical F18 active", frame.isDown(logicalDevice, f18)));
+                    static_cast<void>(context.expectFalse("partial F18 release does not release logically", frame.wasReleased(logicalDevice, f18)));
+                    static_cast<void>(context.expectTrue("partial HID-only release is folded", frame.events().empty()));
+                }
+
+                static_cast<void>(context.expectTrue("second backend F18 release publishes", secondSource.setAbsoluteValue(secondF18Id, false).ok()));
+                if(context.expectTrue("final HID-only F18 release captures", input.capture(frame).ok()))
+                {
+                    static_cast<void>(context.expectFalse("HID-only identity reports inactive", frame.isDown(logicalDevice, f18)));
+                    static_cast<void>(context.expectTrue("last F18 source creates logical release", frame.wasReleased(logicalDevice, f18)));
+                    static_cast<void>(context.expectEq("HID-only release has one logical event", std::size_t{1}, frame.events().size()));
+                }
+            }
+        }
+
+        if(devices.size() == 1)
+        {
+            const auto firstTrigger = std::find_if(
+                devices.front().elements.begin(),
+                devices.front().elements.end(),
+                [](const Input::Types::ElementInfo &element)
+                {
+                    return element.name == "First Trigger";
+                });
+            const auto secondTrigger = std::find_if(
+                devices.front().elements.begin(),
+                devices.front().elements.end(),
+                [](const Input::Types::ElementInfo &element)
+                {
+                    return element.name == "Second Trigger";
+                });
+            if(context.expectTrue(
+                   "both backend trigger descriptors remain available",
+                   firstTrigger != devices.front().elements.end() && secondTrigger != devices.front().elements.end()))
+            {
+                const Input::Types::ElementId firstTriggerId = firstTrigger->id;
+                const Input::Types::ElementId secondTriggerId = secondTrigger->id;
+                static_cast<void>(
+                    context.expectTrue("first backend trigger baseline publishes", firstSource.setAbsoluteValue(firstTriggerId, 0.25F).ok()));
+                static_cast<void>(
+                    context.expectTrue("second backend trigger baseline publishes", secondSource.setAbsoluteValue(secondTriggerId, 0.75F).ok()));
+                if(context.expectTrue("numeric source baseline captures", input.capture(frame).ok()))
+                {
+                    static_cast<void>(context.expectTrue("first registered backend remains selected", frame.events().empty()));
+
+                    static_cast<void>(
+                        context.expectTrue("selected trigger update publishes", firstSource.setAbsoluteValue(firstTriggerId, 0.5F).ok()));
+                    static_cast<void>(context.expectTrue("unselected trigger invalidation publishes", secondSource.invalidate(secondTriggerId).ok()));
+                    if(context.expectTrue("numeric source update captures", input.capture(frame).ok()))
+                    {
+                        std::uint64_t selectedSequence = 0;
+                        std::uint64_t unselectedSequence = 0;
+                        for(const Input::Types::Event &event : frame.sourceEvents())
+                        {
+                            const auto *elementEvent = std::get_if<Input::Types::ElementEvent>(&event.data);
+                            if(elementEvent == nullptr)
+                            {
+                                continue;
+                            }
+                            if(elementEvent->id == firstTriggerId && event.kind == Input::Types::EventKind::ElementChanged)
+                            {
+                                selectedSequence = event.sequence;
+                            }
+                            else if(elementEvent->id == secondTriggerId && event.kind == Input::Types::EventKind::ElementInvalidated)
+                            {
+                                unselectedSequence = event.sequence;
+                            }
+                        }
+
+                        const Input::Types::Event *logicalTriggerEvent = nullptr;
+                        for(const Input::Types::Event &event : frame.events())
+                        {
+                            const auto *valueEvent = std::get_if<Input::Types::ControlValueEvent>(&event.data);
+                            if(valueEvent != nullptr && valueEvent->identity.standard == Input::Standard::Gamepad::LeftTrigger)
+                            {
+                                logicalTriggerEvent = &event;
+                                break;
+                            }
+                        }
+                        static_cast<void>(context.expectTrue(
+                            "the unselected source reports after the selected source",
+                            selectedSequence != 0 && unselectedSequence > selectedSequence));
+                        static_cast<void>(context.expectTrue(
+                            "logical value keeps the selected source sequence",
+                            logicalTriggerEvent != nullptr && logicalTriggerEvent->sequence == selectedSequence));
+                    }
+                }
+            }
         }
 
         static_cast<void>(context.expectTrue("decoder submits the group", probe->submitted()));

@@ -16,7 +16,7 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
 
         [[nodiscard]] bool supportsFeatureReports(Types::BackendKind backend) noexcept
         {
-            return backend == Types::BackendKind::Win32Hid || backend == Types::BackendKind::LinuxHidraw;
+            return backend == Types::BackendKind::Win32Hid || backend == Types::BackendKind::Hidraw;
         }
 
         [[nodiscard]] std::uint64_t retryDelay(std::uint8_t retries) noexcept
@@ -243,10 +243,10 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
             if(index == states_.size())
             {
                 states_.push_back({
+                    .persistentKey = std::string{change.descriptor.persistentKey},
                     .source = change.source,
                     .backend = change.descriptor.backend,
                     .identityConfidence = change.descriptor.identityConfidence,
-                    .persistentKey = std::string{change.descriptor.persistentKey},
                     .connected = change.descriptor.connected,
                     .edge = edge,
                 });
@@ -463,12 +463,9 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
                 static_cast<void>(updatePairingIdentity(state, pairingAddress));
                 state.pairingInfoReadThisConnection = true;
             }
-            else if(kind == FeatureReportKind::Calibration)
+            else if(kind == FeatureReportKind::Calibration && !Protocol::decodeCalibration(report.bytes, state.calibration))
             {
-                if(!Protocol::decodeCalibration(report.bytes, state.calibration))
-                {
-                    state.calibrationFeatureUnavailable = true;
-                }
+                state.calibrationFeatureUnavailable = true;
             }
         }
     }

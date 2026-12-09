@@ -15,7 +15,7 @@ namespace GameWIP::Input::Internal
 {
     namespace
     {
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
     } // namespace
 
@@ -67,9 +67,20 @@ namespace GameWIP::Input::Internal
                 {
                     Types::ElementInfo updated = element;
                     updated.id = existing->id;
-                    const bool changed = existing->name != updated.name || existing->identity != updated.identity ||
-                                         existing->authoritativeBackend != updated.authoritativeBackend ||
-                                         existing->provenance != updated.provenance ||
+                    const Types::BackendKind candidateNameBackend = Helpers::controlNameBackend(updated);
+                    if(!Helpers::controlNameBackendWins(*state_, candidateNameBackend, Helpers::controlNameBackend(*existing)))
+                    {
+                        updated.name = existing->name;
+                        updated.nameBackend = existing->nameBackend;
+                    }
+                    else
+                    {
+                        updated.nameBackend = candidateNameBackend;
+                    }
+
+                    const bool changed = existing->name != updated.name || existing->nameBackend != updated.nameBackend ||
+                                         existing->identity != updated.identity || existing->authoritativeBackend != updated.authoritativeBackend ||
+                                         existing->provenance != updated.provenance || existing->decoder != updated.decoder ||
                                          !Helpers::sameComponents(existing->components, updated.components);
                     if(changed)
                     {
@@ -101,6 +112,10 @@ namespace GameWIP::Input::Internal
             }
 
             const Types::ElementId id{device.id, state_->nextElementSlot, 1};
+            if(element.nameBackend == Types::BackendKind::Synthetic)
+            {
+                element.nameBackend = element.authoritativeBackend;
+            }
             Types::ElementState initialState{
                 .id = id,
                 .reporting = element.reporting,
@@ -113,7 +128,7 @@ namespace GameWIP::Input::Internal
 
             element.id = id;
             device.elements.push_back(element);
-            state_->appendElementState(std::move(initialState));
+            state_->appendElementState(initialState);
             ++state_->nextElementSlot;
 
             const std::uint64_t revision = ++state_->deviceRevision;
@@ -134,15 +149,15 @@ namespace GameWIP::Input::Internal
         }
     }
 
-    Status BackendWriter::removeElement(Types::ElementId id, Types::EventCause cause) noexcept
+    Status BackendWriter::removeElement(Types::ElementId elementId, Types::EventCause cause) noexcept
     {
         if(state_ == nullptr || !state_->open)
         {
             return Status(StatusCode::NotOpen);
         }
 
-        id = state_->resolveElementId(id);
-        const auto [deviceIndex, elementIndex] = state_->findElementIndex(id);
+        elementId = state_->resolveElementId(elementId);
+        const auto [deviceIndex, elementIndex] = state_->findElementIndex(elementId);
         if(deviceIndex == state_->devices.size())
         {
             return Status(StatusCode::NotFound);
@@ -155,15 +170,16 @@ namespace GameWIP::Input::Internal
             std::remove_if(
                 state_->elementSourceBindings.begin(),
                 state_->elementSourceBindings.end(),
-                [id](const SystemState::ElementSourceBinding &binding)
+                [elementId](const SystemState::ElementSourceBinding &binding)
                 {
-                    return binding.element == id;
+                    return binding.element == elementId;
                 }),
             state_->elementSourceBindings.end());
         const std::size_t stateIndex = state_->findStateIndex(element.id);
         if(stateIndex != state_->states.size())
         {
             Types::ElementState &elementState = state_->states[stateIndex];
+            const bool previousKnown = elementState.validity == Types::ValueValidity::Valid;
             elementState.validity = Types::ValueValidity::Unavailable;
             state_->appendEvent({
                 .kind = Types::EventKind::ElementInvalidated,
@@ -173,7 +189,7 @@ namespace GameWIP::Input::Internal
                         .id = element.id,
                         .value = elementState.value,
                         .previousValue = elementState.value,
-                        .previousKnown = false,
+                        .previousKnown = previousKnown,
                     },
             });
         }

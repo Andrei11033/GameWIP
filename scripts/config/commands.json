@@ -1144,6 +1144,9 @@
       ]
     },
     {
+      "id": "digitizer"
+    },
+    {
       "id": "dualsense"
     },
     {
@@ -1226,7 +1229,7 @@
       "description": "Choose backends; leave all unselected to use every available backend.",
       "kind": "multi-choice",
       "arguments": ["--inputBackends={value}"],
-      "choices": ["rawInput", "hid", "xinput", "gameInput", "directInput", "windowMessages", "none"],
+      "choices": ["rawInput", "hid", "xinput", "gameInput", "directInput", "windowMessages", "precisionTouchpad", "none"],
       "default": [],
       "valueSeparator": ",",
       "exclusiveChoices": ["none"],

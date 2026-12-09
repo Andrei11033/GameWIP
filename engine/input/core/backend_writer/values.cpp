@@ -5,13 +5,14 @@
 #include "input/internal/system_state.h"
 #include "input/internal/value.h"
 
+#include <utility>
 #include <variant>
 
 namespace GameWIP::Input::Internal
 {
     namespace
     {
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
         [[nodiscard]] Types::Value zeroFor(const Types::ElementInfo &element) noexcept
@@ -26,11 +27,12 @@ namespace GameWIP::Input::Internal
             const Types::Value &previous,
             bool previousKnown,
             Types::EventCause cause,
-            Types::Timestamp timestamp) noexcept
+            Types::Timestamp timestamp,
+            Types::EventKind kind = Types::EventKind::ElementChanged) noexcept
         {
-            state.appendEvent({
+            Types::Event event{
                 .timestamp = timestamp,
-                .kind = Types::EventKind::ElementChanged,
+                .kind = kind,
                 .cause = cause,
                 .data =
                     Types::ElementEvent{
@@ -39,7 +41,15 @@ namespace GameWIP::Input::Internal
                         .previousValue = previous,
                         .previousKnown = previousKnown,
                     },
-            });
+            };
+            if(state.isElementSuppressed(id))
+            {
+                state.appendDecoderEvent(std::move(event));
+            }
+            else
+            {
+                state.appendEvent(std::move(event));
+            }
         }
     } // namespace
 
@@ -70,7 +80,10 @@ namespace GameWIP::Input::Internal
             return Status(StatusCode::NotFound);
         }
 
-        if(state_->isElementSuppressed(id))
+        const bool suppressed = state_->isElementSuppressed(id);
+        const bool decoderObservesSuppressed = suppressed && state_->decoders != nullptr &&
+                                               state_->decoders->observesSuppressedElement(*state_, id);
+        if(suppressed && !decoderObservesSuppressed)
         {
             return {};
         }
@@ -97,12 +110,15 @@ namespace GameWIP::Input::Internal
 
         Types::ElementState &elementState = state_->states[stateIndex];
 
-        // Build the next absolute state or accumulated relative value.
+        // Relative Boolean reports are edge samples, not numeric deltas.
+        const bool relativeBoolean = relative && element->kind == Types::ValueKind::Boolean;
+
+        // Build the next absolute state, accumulated relative value, or Boolean edge sample.
         const bool previousKnown = elementState.validity == Types::ValueValidity::Valid;
         const Types::Value previous = elementState.value;
         Types::Value next = value;
 
-        if(relative)
+        if(relative && !relativeBoolean)
         {
             next = previousKnown ? previous : zeroFor(*element);
             if(!addRelative(next, value))
@@ -117,6 +133,18 @@ namespace GameWIP::Input::Internal
             }
         }
 
+        if(relativeBoolean && previousKnown && previous == next)
+        {
+            ++elementState.repeatCount;
+            elementState.lastObservation =
+                timestamp.receivedAt == Types::Clock::time_point{} ? Types::Timestamp{.receivedAt = Types::Clock::now()} : timestamp;
+            if(publishRepeated)
+            {
+                appendElementEvent(*state_, id, next, previous, true, cause, elementState.lastObservation, Types::EventKind::ElementRepeated);
+            }
+            return {};
+        }
+
         if(previousKnown && !relative && previous == next && !publishRepeated)
         {
             ++elementState.repeatCount;
@@ -129,7 +157,7 @@ namespace GameWIP::Input::Internal
         if(const bool *nextBool = std::get_if<bool>(&next); nextBool != nullptr)
         {
             const bool *previousBool = previousKnown ? std::get_if<bool>(&previous) : nullptr;
-            if(*nextBool && (previousBool == nullptr || !*previousBool))
+            if(*nextBool && (previousBool != nullptr ? !*previousBool : !relativeBoolean))
             {
                 ++elementState.becameTrueCount;
             }
@@ -144,6 +172,56 @@ namespace GameWIP::Input::Internal
         elementState.lastObservation =
             timestamp.receivedAt == Types::Clock::time_point{} ? Types::Timestamp{.receivedAt = Types::Clock::now()} : timestamp;
         appendElementEvent(*state_, id, relative ? value : next, previous, previousKnown, cause, elementState.lastObservation);
+        return {};
+    }
+
+    Status BackendWriter::invalidate(Types::ElementId id, Types::Timestamp timestamp, Types::EventCause cause) noexcept
+    {
+        if(state_ == nullptr || !state_->open)
+        {
+            return Status(StatusCode::NotOpen);
+        }
+
+        id = state_->resolveElementId(id);
+        Types::ElementInfo *element = state_->findElement(id);
+        const std::size_t stateIndex = state_->findStateIndex(id);
+        if(element == nullptr || stateIndex == state_->states.size())
+        {
+            state_->recordInvalidReport(
+                StatusCode::NotFound,
+                "Invalidation references an unknown element.",
+                std::nullopt,
+                id.device.isValid() ? std::optional<Types::DeviceId>{id.device} : std::nullopt);
+            return Status(StatusCode::NotFound);
+        }
+
+        const bool suppressed = state_->isElementSuppressed(id);
+        const bool decoderObservesSuppressed = suppressed && state_->decoders != nullptr &&
+                                               state_->decoders->observesSuppressedElement(*state_, id);
+        if(suppressed && !decoderObservesSuppressed)
+        {
+            return {};
+        }
+
+        Types::ElementState &elementState = state_->states[stateIndex];
+        const bool previousKnown = elementState.validity == Types::ValueValidity::Valid;
+        elementState.lastObservation =
+            timestamp.receivedAt == Types::Clock::time_point{} ? Types::Timestamp{.receivedAt = Types::Clock::now()} : timestamp;
+        if(elementState.validity == Types::ValueValidity::Unavailable)
+        {
+            return {};
+        }
+
+        elementState.validity = Types::ValueValidity::Unavailable;
+        appendElementEvent(
+            *state_,
+            id,
+            elementState.value,
+            elementState.value,
+            previousKnown,
+            cause,
+            elementState.lastObservation,
+            Types::EventKind::ElementInvalidated);
         return {};
     }
 } // namespace GameWIP::Input::Internal
