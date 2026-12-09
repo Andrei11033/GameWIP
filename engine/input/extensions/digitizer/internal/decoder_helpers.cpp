@@ -1,57 +1,26 @@
 /// @file decoder_helpers.cpp
-/// @brief Shared HID Digitizer usage and contact helpers.
+/// @brief Resolves HID Digitizer fields and source state.
 #include "input/extensions/digitizer/internal/decoder_impl.h"
 
 #include <algorithm>
-#include <string>
 
 namespace GameWIP::Input::Extensions::Digitizer::Internal
 {
-    std::optional<FieldKind> fieldKind(Types::HidControlId identity) noexcept
+    bool isSourceOutputField(FieldKind kind) noexcept
     {
-        if(identity.usagePage == 0x0D)
-        {
-            switch(identity.usage)
-            {
-            case 0x30:
-                return FieldKind::Pressure;
-            case 0x32:
-                return FieldKind::InRange;
-            case 0x42:
-                return FieldKind::TipSwitch;
-            case 0x47:
-                return FieldKind::Confidence;
-            case 0x48:
-                return FieldKind::Width;
-            case 0x49:
-                return FieldKind::Height;
-            case 0x51:
-                return FieldKind::ContactIdentifier;
-            case 0x56:
-                return FieldKind::ScanTime;
-            default:
-                return std::nullopt;
-            }
-        }
-
-        if(identity.usagePage == 0x01)
-        {
-            if(identity.usage == 0x30)
-            {
-                return FieldKind::X;
-            }
-            if(identity.usage == 0x31)
-            {
-                return FieldKind::Y;
-            }
-        }
-
-        return std::nullopt;
+        return !isContactField(kind) && kind != FieldKind::Count;
     }
 
-    bool isDigitizerMarker(FieldKind kind) noexcept
+    bool hasContactMarker(const SourceState &source, ContactKey key) noexcept
     {
-        return kind != FieldKind::X && kind != FieldKind::Y && kind != FieldKind::ScanTime;
+        return std::any_of(
+            source.fields.begin(),
+            source.fields.end(),
+            [key](const FieldState &field)
+            {
+                return field.identity.collection == key.collection && field.identity.component == key.component &&
+                       isContactField(field.kind) && isDigitizerMarker(field.kind);
+            });
     }
 
     FieldState *selectField(SourceState &source, ContactKey key, FieldKind kind) noexcept
@@ -90,42 +59,197 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         return selected;
     }
 
-    std::string contactKey(ContactKey key, OutputKind output)
+    FieldState *findField(SourceState &source, BackendElementRef element) noexcept
     {
-        return "contact:" + std::to_string(key.collection) + ":" + std::to_string(key.component) + ":" +
-               std::to_string(static_cast<std::uint8_t>(output));
+        const auto found = std::find_if(
+            source.fields.begin(),
+            source.fields.end(),
+            [element](const FieldState &candidate)
+            {
+                return candidate.element == element;
+            });
+        return found == source.fields.end() ? nullptr : &*found;
     }
 
-    std::string_view outputLabel(OutputKind output) noexcept
+    SourceOutputState *findSourceOutput(SourceState &source, BackendElementRef element) noexcept
+    {
+        const auto found = std::find_if(
+            source.outputs.begin(),
+            source.outputs.end(),
+            [element](const SourceOutputState &candidate)
+            {
+                return candidate.element == element;
+            });
+        return found == source.outputs.end() ? nullptr : &*found;
+    }
+
+    const SourceOutputState *findSourceOutput(const SourceState &source, BackendElementRef element) noexcept
+    {
+        const auto found = std::find_if(
+            source.outputs.begin(),
+            source.outputs.end(),
+            [element](const SourceOutputState &candidate)
+            {
+                return candidate.element == element;
+            });
+        return found == source.outputs.end() ? nullptr : &*found;
+    }
+
+    std::optional<SourceOutputKind> sourceOutputKind(FieldKind kind) noexcept
+    {
+        switch(kind)
+        {
+        case FieldKind::ContactCount:
+            return SourceOutputKind::ContactCount;
+        case FieldKind::ContactCountMaximum:
+            return SourceOutputKind::ContactCountMaximum;
+        case FieldKind::ScanTime:
+            return SourceOutputKind::ScanTime;
+        case FieldKind::DeviceMode:
+            return SourceOutputKind::DeviceMode;
+        case FieldKind::DeviceIdentifier:
+            return SourceOutputKind::DeviceIdentifier;
+        case FieldKind::PadType:
+            return SourceOutputKind::PadType;
+        case FieldKind::LatencyMode:
+            return SourceOutputKind::LatencyMode;
+        case FieldKind::MechanicalForce:
+            return SourceOutputKind::MechanicalForce;
+        case FieldKind::SurfaceSwitch:
+            return SourceOutputKind::SurfaceSwitch;
+        case FieldKind::ButtonSwitch:
+            return SourceOutputKind::ButtonSwitch;
+        case FieldKind::DigitizerButton:
+            return SourceOutputKind::DigitizerButton;
+        case FieldKind::GenericDigitizerValue:
+            return SourceOutputKind::DigitizerUsage;
+        case FieldKind::TipSwitch:
+        case FieldKind::SecondaryTipSwitch:
+        case FieldKind::BarrelSwitch:
+        case FieldKind::Eraser:
+        case FieldKind::TabletPick:
+        case FieldKind::InRange:
+        case FieldKind::Touch:
+        case FieldKind::Untouch:
+        case FieldKind::Tap:
+        case FieldKind::TouchValid:
+        case FieldKind::DataValid:
+        case FieldKind::Invert:
+        case FieldKind::ContactIdentifier:
+        case FieldKind::X:
+        case FieldKind::Y:
+        case FieldKind::Pressure:
+        case FieldKind::BarrelPressure:
+        case FieldKind::SecondaryBarrelSwitch:
+        case FieldKind::Quality:
+        case FieldKind::TransducerIndex:
+        case FieldKind::BatteryStrength:
+        case FieldKind::XTilt:
+        case FieldKind::YTilt:
+        case FieldKind::Azimuth:
+        case FieldKind::Altitude:
+        case FieldKind::Twist:
+        case FieldKind::Width:
+        case FieldKind::Height:
+        case FieldKind::Count:
+            return std::nullopt;
+        }
+        return std::nullopt;
+    }
+
+    const FieldState *fieldForOutput(const SourceState &source, const ContactState &contact, OutputKind output) noexcept
     {
         switch(output)
         {
         case OutputKind::Active:
-            return "Active";
+        {
+            const FieldState *tipSwitch = selectField(source, contact.key, FieldKind::TipSwitch);
+            if(tipSwitch != nullptr && tipSwitch->valueKind == Types::ValueKind::Boolean &&
+               tipSwitch->reporting == Types::ReportingMode::Absolute)
+            {
+                return tipSwitch;
+            }
+            const FieldState *inRange = selectField(source, contact.key, FieldKind::InRange);
+            return inRange != nullptr && inRange->valueKind == Types::ValueKind::Boolean && inRange->reporting == Types::ReportingMode::Absolute
+                       ? inRange
+                       : nullptr;
+        }
         case OutputKind::InRange:
-            return "In Range";
-        case OutputKind::Confidence:
-            return "Confidence";
+            return selectField(source, contact.key, FieldKind::InRange);
+        case OutputKind::Quality:
+            return selectField(source, contact.key, FieldKind::Quality);
+        case OutputKind::TouchValid:
+            return selectField(source, contact.key, FieldKind::TouchValid);
         case OutputKind::ContactIdentifier:
-            return "Identifier";
+            return selectField(source, contact.key, FieldKind::ContactIdentifier);
         case OutputKind::Position:
-            return "Position";
+            return nullptr;
         case OutputKind::Pressure:
-            return "Pressure";
+            return selectField(source, contact.key, FieldKind::Pressure);
+        case OutputKind::BarrelPressure:
+            return selectField(source, contact.key, FieldKind::BarrelPressure);
+        case OutputKind::SecondaryBarrelSwitch:
+            return selectField(source, contact.key, FieldKind::SecondaryBarrelSwitch);
+        case OutputKind::Touch:
+            return selectField(source, contact.key, FieldKind::Touch);
+        case OutputKind::Untouch:
+            return selectField(source, contact.key, FieldKind::Untouch);
+        case OutputKind::Tap:
+            return selectField(source, contact.key, FieldKind::Tap);
+        case OutputKind::DataValid:
+            return selectField(source, contact.key, FieldKind::DataValid);
+        case OutputKind::TransducerIndex:
+            return selectField(source, contact.key, FieldKind::TransducerIndex);
+        case OutputKind::BatteryStrength:
+            return selectField(source, contact.key, FieldKind::BatteryStrength);
+        case OutputKind::Invert:
+            return selectField(source, contact.key, FieldKind::Invert);
+        case OutputKind::SecondaryTipSwitch:
+            return selectField(source, contact.key, FieldKind::SecondaryTipSwitch);
+        case OutputKind::BarrelSwitch:
+            return selectField(source, contact.key, FieldKind::BarrelSwitch);
+        case OutputKind::Eraser:
+            return selectField(source, contact.key, FieldKind::Eraser);
+        case OutputKind::TabletPick:
+            return selectField(source, contact.key, FieldKind::TabletPick);
+        case OutputKind::XTilt:
+            return selectField(source, contact.key, FieldKind::XTilt);
+        case OutputKind::YTilt:
+            return selectField(source, contact.key, FieldKind::YTilt);
+        case OutputKind::Azimuth:
+            return selectField(source, contact.key, FieldKind::Azimuth);
+        case OutputKind::Altitude:
+            return selectField(source, contact.key, FieldKind::Altitude);
+        case OutputKind::Twist:
+            return selectField(source, contact.key, FieldKind::Twist);
         case OutputKind::Width:
-            return "Width";
+            return selectField(source, contact.key, FieldKind::Width);
         case OutputKind::Height:
-            return "Height";
+            return selectField(source, contact.key, FieldKind::Height);
         case OutputKind::Count:
             break;
         }
-        return {};
+        return nullptr;
     }
 
-    std::string contactName(std::uint32_t displayIndex, OutputKind output)
+    bool hasDigitizerCollection(const SourceState &source, Types::HidControlId identity) noexcept
     {
-        std::string name = "Contact " + std::to_string(displayIndex) + " ";
-        name.append(outputLabel(output));
-        return name;
+        return std::any_of(
+            source.fields.begin(),
+            source.fields.end(),
+            [identity](const FieldState &field)
+            {
+                return field.identity.collection == identity.collection && isDigitizerMarker(field.kind);
+            });
     }
+
+    bool sourceOutputApplies(const SourceState &source, const FieldState &field) noexcept
+    {
+        if(field.kind == FieldKind::DigitizerButton || field.kind == FieldKind::MechanicalForce)
+        {
+            return hasDigitizerCollection(source, field.identity);
+        }
+        return sourceOutputKind(field.kind).has_value();
+    }
+
 } // namespace GameWIP::Input::Extensions::Digitizer::Internal

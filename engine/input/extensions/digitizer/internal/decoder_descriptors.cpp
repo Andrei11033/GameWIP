@@ -11,39 +11,6 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
 {
     namespace
     {
-        [[nodiscard]] bool hasDigitizerMarker(const SourceState &source, ContactKey key) noexcept
-        {
-            return std::any_of(
-                source.fields.begin(),
-                source.fields.end(),
-                [key](const FieldState &field)
-                {
-                    return field.identity.collection == key.collection && field.identity.component == key.component && isDigitizerMarker(field.kind);
-                });
-        }
-
-        [[nodiscard]] bool hasField(const SourceState &source, ContactKey key) noexcept
-        {
-            return std::any_of(
-                source.fields.begin(),
-                source.fields.end(),
-                [key](const FieldState &field)
-                {
-                    return field.identity.collection == key.collection && field.identity.component == key.component;
-                });
-        }
-
-        [[nodiscard]] bool hasContactMarker(const SourceState &source) noexcept
-        {
-            return std::any_of(
-                source.fields.begin(),
-                source.fields.end(),
-                [](const FieldState &field)
-                {
-                    return isDigitizerMarker(field.kind);
-                });
-        }
-
         [[nodiscard]] bool hasValue(const FieldState *field) noexcept
         {
             return field != nullptr && field->valueKind != Types::ValueKind::None;
@@ -134,9 +101,18 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             return component;
         }
 
-        [[nodiscard]] bool isAbsoluteBoolean(const FieldState *field) noexcept
+        [[nodiscard]] bool hasDiscreteValue(FieldKind kind) noexcept
         {
-            return field != nullptr && field->valueKind == Types::ValueKind::Boolean && field->reporting == Types::ReportingMode::Absolute;
+            return kind == FieldKind::ContactIdentifier || kind == FieldKind::TransducerIndex;
+        }
+
+        [[nodiscard]] std::optional<Types::Unit> sourceOutputUnit(SourceOutputKind kind) noexcept
+        {
+            if(kind == SourceOutputKind::ContactCount || kind == SourceOutputKind::ContactCountMaximum)
+            {
+                return Types::Unit::Count;
+            }
+            return std::nullopt;
         }
     } // namespace
 
@@ -162,18 +138,6 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 return candidate.key == key;
             });
         return found == source.contacts.end() ? nullptr : &*found;
-    }
-
-    FieldState *DigitizerDecoder::findField(SourceState &source, BackendElementRef element) noexcept
-    {
-        const auto found = std::find_if(
-            source.fields.begin(),
-            source.fields.end(),
-            [element](const FieldState &candidate)
-            {
-                return candidate.element == element;
-            });
-        return found == source.fields.end() ? nullptr : &*found;
     }
 
     OperationResult DigitizerDecoder::updateSources(std::span<const SourceChangeView> changes, DecoderWriter &writer, bool immediate)
@@ -220,6 +184,10 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 {
                     contact.valueDirty = true;
                 }
+                for(SourceOutputState &output : source->outputs)
+                {
+                    output.valueDirty = true;
+                }
             }
 
             // Source state can change on an immediate hotplug callback. Keep it queued for a capture callback if values need invalidating.
@@ -228,6 +196,10 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 for(ContactState &contact : source->contacts)
                 {
                     contact.valueDirty = true;
+                }
+                for(SourceOutputState &output : source->outputs)
+                {
+                    output.valueDirty = true;
                 }
             }
             for(ContactState &contact : source->contacts)
@@ -251,6 +223,11 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             FieldState *previousField = findField(*source, change.element);
             if(previousField != nullptr)
             {
+                if(SourceOutputState *output = findSourceOutput(*source, change.element); output != nullptr)
+                {
+                    output->descriptorDirty = true;
+                    output->valueDirty = true;
+                }
                 if(previousField->suppressed)
                 {
                     if(auto result = setSuppressed(*previousField, false, writer); !result.ok())
@@ -297,7 +274,12 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             };
             source->fields.push_back(std::move(field));
 
-            if(*kind == FieldKind::ScanTime)
+            for(SourceOutputState &output : source->outputs)
+            {
+                output.descriptorDirty = true;
+            }
+
+            if(isSourceOutputField(*kind))
             {
                 for(ContactState &candidate : source->contacts)
                 {
@@ -307,6 +289,15 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             }
 
             const ContactKey key{identity.collection, identity.component};
+            if(!isContactField(*kind) || !hasContactMarker(*source, key))
+            {
+                for(ContactState &candidate : source->contacts)
+                {
+                    candidate.descriptorDirty = true;
+                }
+                continue;
+            }
+
             ContactState *contact = findContact(*source, key);
             if(contact == nullptr)
             {
@@ -349,7 +340,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 }
             }
 
-            if(auto result = synchronizeSourceMetadata(source, writer); !result.ok())
+            if(auto result = synchronizeSourceMetadata(source, writer, immediate); !result.ok())
             {
                 return result;
             }
@@ -360,7 +351,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                     source.contacts.end(),
                     [&source](const ContactState &contact)
                     {
-                        return !hasField(source, contact.key);
+                        return !hasContactMarker(source, contact.key);
                     }),
                 source.contacts.end());
         }
@@ -369,17 +360,10 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
 
     OperationResult DigitizerDecoder::synchronizeContact(SourceState &source, ContactState &contact, DecoderWriter &writer, bool)
     {
-        const bool hasDigitizer = hasDigitizerMarker(source, contact.key);
-        const FieldState *tipSwitch = selectField(source, contact.key, FieldKind::TipSwitch);
-        const FieldState *inRange = selectField(source, contact.key, FieldKind::InRange);
-        const FieldState *confidence = selectField(source, contact.key, FieldKind::Confidence);
-        const FieldState *identifier = selectField(source, contact.key, FieldKind::ContactIdentifier);
+        const bool hasDigitizer = hasContactMarker(source, contact.key);
         const FieldState *x = selectField(source, contact.key, FieldKind::X);
         const FieldState *y = selectField(source, contact.key, FieldKind::Y);
-        const FieldState *pressure = selectField(source, contact.key, FieldKind::Pressure);
-        const FieldState *width = selectField(source, contact.key, FieldKind::Width);
-        const FieldState *height = selectField(source, contact.key, FieldKind::Height);
-        const FieldState *active = isAbsoluteBoolean(tipSwitch) ? tipSwitch : (isAbsoluteBoolean(inRange) ? inRange : nullptr);
+        const FieldState *active = fieldForOutput(source, contact, OutputKind::Active);
         const Types::ValueKind positionKind =
             (x != nullptr && y != nullptr && x->reporting == Types::ReportingMode::Absolute && y->reporting == Types::ReportingMode::Absolute)
                 ? positionValueKind(x->valueKind, y->valueKind)
@@ -444,66 +428,46 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             return OperationResult::success();
         };
 
-        const auto setMirroredOutput = [&](OutputKind output, const FieldState *field) -> OperationResult
+        for(std::size_t index = 0; index < contact.outputs.size(); ++index)
         {
-            if(field == nullptr)
-            {
-                return setOutput(output, nullptr, Types::ValueKind::None, Types::ReportingMode::Absolute, {}, {});
-            }
-            return setOutput(output, field, field->valueKind, field->reporting, Types::ControlIdentity{.hid = field->identity}, field->components);
-        };
+            const OutputKind output = static_cast<OutputKind>(index);
+            const FieldState *field = fieldForOutput(source, contact, output);
+            Types::ValueKind kind = field == nullptr ? Types::ValueKind::None : field->valueKind;
+            Types::ReportingMode reporting = field == nullptr ? Types::ReportingMode::Absolute : field->reporting;
+            Types::ControlIdentity identity = field == nullptr ? Types::ControlIdentity{} : Types::ControlIdentity{.hid = field->identity};
+            std::vector<Types::ComponentInfo> components{};
 
-        if(auto result = setOutput(
-               OutputKind::Active,
-               active,
-               active == nullptr ? Types::ValueKind::None : Types::ValueKind::Boolean,
-               Types::ReportingMode::Absolute,
-               active == nullptr ? Types::ControlIdentity{} : Types::ControlIdentity{.hid = active->identity},
-               {});
-           !result.ok())
-        {
-            return result;
-        }
-        if(auto result = setMirroredOutput(OutputKind::InRange, inRange); !result.ok())
-        {
-            return result;
-        }
-        if(auto result = setMirroredOutput(OutputKind::Confidence, confidence); !result.ok())
-        {
-            return result;
-        }
-        if(auto result = setMirroredOutput(OutputKind::ContactIdentifier, identifier); !result.ok())
-        {
-            return result;
-        }
-        if(auto result = setOutput(
-               OutputKind::Position,
-               positionKind == Types::ValueKind::None ? nullptr : x,
-               positionKind,
-               Types::ReportingMode::Absolute,
-               {},
-               positionKind == Types::ValueKind::None ? std::span<const Types::ComponentInfo>{}
-                                                      : std::span<const Types::ComponentInfo>{positionComponents});
-           !result.ok())
-        {
-            return result;
-        }
-        if(auto result = setMirroredOutput(OutputKind::Pressure, pressure); !result.ok())
-        {
-            return result;
-        }
-        if(auto result = setMirroredOutput(OutputKind::Width, width); !result.ok())
-        {
-            return result;
-        }
-        if(auto result = setMirroredOutput(OutputKind::Height, height); !result.ok())
-        {
-            return result;
+            if(output == OutputKind::Position)
+            {
+                field = positionKind == Types::ValueKind::None ? nullptr : x;
+                kind = positionKind;
+                reporting = Types::ReportingMode::Absolute;
+                identity = field == nullptr ? Types::ControlIdentity{} : Types::ControlIdentity{.hid = field->identity};
+                if(field != nullptr)
+                {
+                    components.assign(positionComponents.begin(), positionComponents.end());
+                }
+            }
+            else if(output == OutputKind::Active)
+            {
+                kind = active == nullptr ? Types::ValueKind::None : Types::ValueKind::Boolean;
+                reporting = Types::ReportingMode::Absolute;
+                identity = active == nullptr ? Types::ControlIdentity{} : Types::ControlIdentity{.hid = active->identity};
+            }
+            else if(field != nullptr)
+            {
+                components = outputComponents(*field, hasDiscreteValue(field->kind));
+            }
+
+            if(auto result = setOutput(output, field, kind, reporting, identity, components); !result.ok())
+            {
+                return result;
+            }
         }
 
         const auto updateNativeVisibility = [&](FieldState &field) -> OperationResult
         {
-            if(field.kind == FieldKind::ScanTime || field.identity.collection != contact.key.collection ||
+            if(!isContactField(field.kind) || field.identity.collection != contact.key.collection ||
                field.identity.component != contact.key.component)
             {
                 return OperationResult::success();
@@ -514,25 +478,26 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             {
                 switch(field.kind)
                 {
-                case FieldKind::TipSwitch:
-                    owned = active == &field;
-                    break;
-                case FieldKind::InRange:
-                case FieldKind::Confidence:
-                case FieldKind::ContactIdentifier:
-                case FieldKind::Pressure:
-                case FieldKind::Width:
-                case FieldKind::Height:
-                    owned = hasValue(&field);
-                    break;
                 case FieldKind::X:
                     owned = positionKind != Types::ValueKind::None && x == &field;
                     break;
                 case FieldKind::Y:
                     owned = positionKind != Types::ValueKind::None && y == &field;
                     break;
-                case FieldKind::ScanTime:
-                case FieldKind::Count:
+                case FieldKind::TipSwitch:
+                    owned = active == &field;
+                    break;
+                default:
+                    for(std::size_t index = 0; index < contact.outputs.size(); ++index)
+                    {
+                        const OutputKind output = static_cast<OutputKind>(index);
+                        if(output != OutputKind::Active && output != OutputKind::Position && contact.outputs[index].registered &&
+                           fieldForOutput(source, contact, output) == &field)
+                        {
+                            owned = hasValue(&field);
+                            break;
+                        }
+                    }
                     break;
                 }
             }
@@ -553,18 +518,132 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         return OperationResult::success();
     }
 
-    OperationResult DigitizerDecoder::synchronizeSourceMetadata(SourceState &source, DecoderWriter &writer)
+    OperationResult DigitizerDecoder::synchronizeSourceMetadata(SourceState &source, DecoderWriter &writer, bool immediate)
     {
-        const bool ownsScanTime = hasContactMarker(source);
         for(FieldState &field : source.fields)
         {
-            if(field.kind == FieldKind::ScanTime)
+            if(!isSourceOutputField(field.kind))
             {
-                if(auto result = setSuppressed(field, ownsScanTime, writer, false); !result.ok())
+                continue;
+            }
+
+            const bool wanted = field.valueKind != Types::ValueKind::None && sourceOutputApplies(source, field);
+            if(auto result = setSuppressed(field, wanted, writer, wanted); !result.ok())
+            {
+                return result;
+            }
+            if(!wanted)
+            {
+                continue;
+            }
+
+            const std::optional<SourceOutputKind> kind = sourceOutputKind(field.kind);
+            if(!kind.has_value())
+            {
+                continue;
+            }
+
+            SourceOutputState *output = findSourceOutput(source, field.element);
+            if(output == nullptr)
+            {
+                source.outputs.push_back({.element = field.element, .identity = field.identity, .kind = *kind});
+                output = &source.outputs.back();
+            }
+            else if(output->identity != field.identity)
+            {
+                if(output->output.registered)
                 {
-                    return result;
+                    const auto removed = writer.removeElement(source.source, sourceOutputKey(output->identity));
+                    if(!removed.ok())
+                    {
+                        return OperationResult::failure(removed.status());
+                    }
+                }
+                output->output = {};
+                output->kind = *kind;
+                output->identity = field.identity;
+                output->descriptorDirty = true;
+                output->valueDirty = true;
+            }
+            else if(output->kind != *kind)
+            {
+                output->kind = *kind;
+                output->descriptorDirty = true;
+                output->valueDirty = true;
+            }
+        }
+
+        for(auto output = source.outputs.begin(); output != source.outputs.end();)
+        {
+            const FieldState *field = findField(source, output->element);
+            const std::optional<SourceOutputKind> kind = field == nullptr ? std::nullopt : sourceOutputKind(field->kind);
+            const bool wanted = field != nullptr && field->valueKind != Types::ValueKind::None && sourceOutputApplies(source, *field) &&
+                                kind.has_value() && *kind == output->kind;
+            if(wanted)
+            {
+                ++output;
+                continue;
+            }
+
+            if(output->output.registered)
+            {
+                const auto removed = writer.removeElement(source.source, sourceOutputKey(output->identity));
+                if(!removed.ok())
+                {
+                    return OperationResult::failure(removed.status());
                 }
             }
+            output = source.outputs.erase(output);
+        }
+
+        for(SourceOutputState &output : source.outputs)
+        {
+            const FieldState *field = findField(source, output.element);
+            if(field == nullptr)
+            {
+                continue;
+            }
+
+            const std::string key = sourceOutputKey(field->identity);
+            if(output.descriptorDirty || !output.output.registered)
+            {
+                std::vector<Types::ComponentInfo> components =
+                    outputComponents(*field, hasDiscreteSourceValue(output.kind, field->identity), sourceOutputUnit(output.kind));
+                if(output.kind == SourceOutputKind::ScanTime)
+                {
+                    for(Types::ComponentInfo &component : components)
+                    {
+                        if(component.numeric.unit == Types::Unit::Unspecified)
+                        {
+                            component.numeric.unit = Types::Unit::Second;
+                            component.numeric.unitExponent = -4;
+                        }
+                    }
+                }
+                const std::string name = sourceOutputLabel(output.kind, field->identity);
+                const DecodedElementDescriptor descriptor{
+                    .name = name,
+                    .persistentKey = key,
+                    .identity = Types::ControlIdentity{.hid = field->identity},
+                    .kind = field->valueKind,
+                    .reporting = field->reporting,
+                    .components = components,
+                };
+                const auto added = writer.addElement(source.source, key, descriptor);
+                if(!added.ok())
+                {
+                    return OperationResult::failure(added.status());
+                }
+                output.output.kind = field->valueKind;
+                output.output.reporting = field->reporting;
+                output.output.registered = true;
+                output.descriptorDirty = false;
+            }
+        }
+
+        if(auto result = publishSourceValues(source, writer, immediate); !result.ok())
+        {
+            return result;
         }
         return OperationResult::success();
     }
@@ -592,6 +671,19 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 {
                     return OperationResult::failure(removed.status());
                 }
+            }
+        }
+
+        for(const SourceOutputState &output : source.outputs)
+        {
+            if(!output.output.registered)
+            {
+                continue;
+            }
+            const auto removed = writer.removeElement(source.source, sourceOutputKey(output.identity));
+            if(!removed.ok())
+            {
+                return OperationResult::failure(removed.status());
             }
         }
         return OperationResult::success();

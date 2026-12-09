@@ -19,14 +19,44 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
     enum class FieldKind : std::uint8_t
     {
         TipSwitch,
+        SecondaryTipSwitch,
+        BarrelSwitch,
+        Eraser,
+        TabletPick,
         InRange,
-        Confidence,
+        Touch,
+        Untouch,
+        Tap,
+        Quality,
+        TouchValid,
+        DataValid,
+        Invert,
+        SurfaceSwitch,
+        ButtonSwitch,
         ContactIdentifier,
         X,
         Y,
         Pressure,
+        BarrelPressure,
+        SecondaryBarrelSwitch,
+        TransducerIndex,
+        BatteryStrength,
+        XTilt,
+        YTilt,
+        Azimuth,
+        Altitude,
+        Twist,
         Width,
         Height,
+        ContactCount,
+        ContactCountMaximum,
+        DeviceMode,
+        DeviceIdentifier,
+        PadType,
+        LatencyMode,
+        MechanicalForce,
+        DigitizerButton,
+        GenericDigitizerValue,
         ScanTime,
         Count
     };
@@ -35,12 +65,48 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
     {
         Active,
         InRange,
-        Confidence,
+        Quality,
+        TouchValid,
         ContactIdentifier,
         Position,
         Pressure,
+        BarrelPressure,
+        SecondaryBarrelSwitch,
+        Touch,
+        Untouch,
+        Tap,
+        DataValid,
+        TransducerIndex,
+        BatteryStrength,
+        Invert,
+        SecondaryTipSwitch,
+        BarrelSwitch,
+        Eraser,
+        TabletPick,
+        XTilt,
+        YTilt,
+        Azimuth,
+        Altitude,
+        Twist,
         Width,
         Height,
+        Count
+    };
+
+    enum class SourceOutputKind : std::uint8_t
+    {
+        ContactCount,
+        ContactCountMaximum,
+        ScanTime,
+        DeviceMode,
+        DeviceIdentifier,
+        PadType,
+        LatencyMode,
+        MechanicalForce,
+        SurfaceSwitch,
+        ButtonSwitch,
+        DigitizerButton,
+        DigitizerUsage,
         Count
     };
 
@@ -75,6 +141,16 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         bool known = false;
     };
 
+    struct SourceOutputState
+    {
+        BackendElementRef element{};
+        Types::HidControlId identity{};
+        SourceOutputKind kind = SourceOutputKind::ContactCount;
+        OutputState output{};
+        bool descriptorDirty = true;
+        bool valueDirty = true;
+    };
+
     struct ContactState
     {
         ContactKey key{};
@@ -89,17 +165,35 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         BackendSourceRef source{};
         std::vector<FieldState> fields{};
         std::vector<ContactState> contacts{};
+        std::vector<SourceOutputState> outputs{};
         std::uint32_t nextContactIndex = 1;
         bool connected = true;
     };
 
     [[nodiscard]] std::optional<FieldKind> fieldKind(Types::HidControlId identity) noexcept;
+    [[nodiscard]] bool isContactField(FieldKind kind) noexcept;
     [[nodiscard]] bool isDigitizerMarker(FieldKind kind) noexcept;
+    [[nodiscard]] bool isSourceOutputField(FieldKind kind) noexcept;
+    [[nodiscard]] bool hasContactMarker(const SourceState &source, ContactKey key) noexcept;
     [[nodiscard]] FieldState *selectField(SourceState &source, ContactKey key, FieldKind kind) noexcept;
     [[nodiscard]] const FieldState *selectField(const SourceState &source, ContactKey key, FieldKind kind) noexcept;
+    [[nodiscard]] FieldState *findField(SourceState &source, BackendElementRef element) noexcept;
+    [[nodiscard]] SourceOutputState *findSourceOutput(SourceState &source, BackendElementRef element) noexcept;
+    [[nodiscard]] const SourceOutputState *findSourceOutput(const SourceState &source, BackendElementRef element) noexcept;
+    [[nodiscard]] std::optional<SourceOutputKind> sourceOutputKind(FieldKind kind) noexcept;
+    [[nodiscard]] const FieldState *fieldForOutput(const SourceState &source, const ContactState &contact, OutputKind output) noexcept;
+    [[nodiscard]] bool hasDigitizerCollection(const SourceState &source, Types::HidControlId identity) noexcept;
+    [[nodiscard]] bool sourceOutputApplies(const SourceState &source, const FieldState &field) noexcept;
+    [[nodiscard]] bool hasDiscreteSourceValue(SourceOutputKind kind, Types::HidControlId identity) noexcept;
     [[nodiscard]] std::string contactKey(ContactKey key, OutputKind output);
     [[nodiscard]] std::string contactName(std::uint32_t displayIndex, OutputKind output);
     [[nodiscard]] std::string_view outputLabel(OutputKind output) noexcept;
+    [[nodiscard]] std::string sourceOutputKey(Types::HidControlId identity);
+    [[nodiscard]] std::string sourceOutputLabel(SourceOutputKind output, Types::HidControlId identity);
+    [[nodiscard]] std::vector<Types::ComponentInfo> outputComponents(
+        const FieldState &field,
+        bool preserveDiscreteValue = false,
+        std::optional<Types::Unit> unitOverride = std::nullopt);
 
     class DigitizerDecoder final : public Decoder
     {
@@ -111,15 +205,15 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
     private:
         [[nodiscard]] SourceState *findSource(BackendSourceRef source) noexcept;
         [[nodiscard]] ContactState *findContact(SourceState &source, ContactKey key) noexcept;
-        [[nodiscard]] FieldState *findField(SourceState &source, BackendElementRef element) noexcept;
         [[nodiscard]] OperationResult updateSources(std::span<const SourceChangeView> changes, DecoderWriter &writer, bool immediate);
         [[nodiscard]] OperationResult updateElements(std::span<const ElementChangeView> changes, DecoderWriter &writer, bool immediate);
-        [[nodiscard]] OperationResult updateObservations(std::span<const ObservationView> observations);
+        [[nodiscard]] OperationResult updateObservations(std::span<const ObservationView> observations, DecoderWriter &writer, bool immediate);
         [[nodiscard]] OperationResult synchronizeContacts(DecoderWriter &writer, bool immediate);
         [[nodiscard]] OperationResult synchronizeContact(SourceState &source, ContactState &contact, DecoderWriter &writer, bool immediate);
-        [[nodiscard]] OperationResult synchronizeSourceMetadata(SourceState &source, DecoderWriter &writer);
+        [[nodiscard]] OperationResult synchronizeSourceMetadata(SourceState &source, DecoderWriter &writer, bool immediate);
         [[nodiscard]] OperationResult removeSourceControls(SourceState &source, DecoderWriter &writer);
         [[nodiscard]] OperationResult publishContactValues(SourceState &source, ContactState &contact, DecoderWriter &writer, bool immediate);
+        [[nodiscard]] OperationResult publishSourceValues(SourceState &source, DecoderWriter &writer, bool immediate);
 
         std::vector<SourceState> sources_{};
     };

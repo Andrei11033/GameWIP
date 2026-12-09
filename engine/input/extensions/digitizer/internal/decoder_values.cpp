@@ -71,45 +71,12 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             return Types::Value{Types::Vector2F64{*xValue, *yValue}};
         }
 
-        [[nodiscard]] const FieldState *fieldForOutput(const SourceState &source, const ContactState &contact, OutputKind output) noexcept
-        {
-            switch(output)
-            {
-            case OutputKind::Active:
-            {
-                const FieldState *tipSwitch = selectField(source, contact.key, FieldKind::TipSwitch);
-                if(tipSwitch != nullptr && tipSwitch->valueKind == Types::ValueKind::Boolean &&
-                   tipSwitch->reporting == Types::ReportingMode::Absolute)
-                {
-                    return tipSwitch;
-                }
-                const FieldState *inRange = selectField(source, contact.key, FieldKind::InRange);
-                return inRange != nullptr && inRange->valueKind == Types::ValueKind::Boolean && inRange->reporting == Types::ReportingMode::Absolute
-                           ? inRange
-                           : nullptr;
-            }
-            case OutputKind::InRange:
-                return selectField(source, contact.key, FieldKind::InRange);
-            case OutputKind::Confidence:
-                return selectField(source, contact.key, FieldKind::Confidence);
-            case OutputKind::ContactIdentifier:
-                return selectField(source, contact.key, FieldKind::ContactIdentifier);
-            case OutputKind::Position:
-                return nullptr;
-            case OutputKind::Pressure:
-                return selectField(source, contact.key, FieldKind::Pressure);
-            case OutputKind::Width:
-                return selectField(source, contact.key, FieldKind::Width);
-            case OutputKind::Height:
-                return selectField(source, contact.key, FieldKind::Height);
-            case OutputKind::Count:
-                return nullptr;
-            }
-            return nullptr;
-        }
     } // namespace
 
-    OperationResult DigitizerDecoder::updateObservations(std::span<const ObservationView> observations)
+    OperationResult DigitizerDecoder::updateObservations(
+        std::span<const ObservationView> observations,
+        DecoderWriter &writer,
+        bool immediate)
     {
         for(const ObservationView &observation : observations)
         {
@@ -127,10 +94,6 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
 
             const ContactKey key{field->identity.collection, field->identity.component};
             ContactState *contact = findContact(*source, key);
-            if(contact == nullptr)
-            {
-                continue;
-            }
 
             if(observation.kind == ObservationKind::Invalidated)
             {
@@ -141,8 +104,126 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 field->value = observation.value;
                 field->timestamp = observation.timestamp;
                 field->known = true;
+
+                if(!immediate && field->reporting == Types::ReportingMode::Relative)
+                {
+                    if(sourceOutputApplies(*source, *field))
+                    {
+                        if(const std::optional<SourceOutputKind> kind = sourceOutputKind(field->kind); kind.has_value())
+                        {
+                            const auto reported = writer.report(
+                                source->source,
+                                sourceOutputKey(field->identity),
+                                observation.value,
+                                observation.timestamp);
+                            if(!reported.ok())
+                            {
+                                return OperationResult::failure(reported.status());
+                            }
+                        }
+                    }
+                    else if(isContactField(field->kind))
+                    {
+                        const ContactKey outputContactKey{field->identity.collection, field->identity.component};
+                        if(hasContactMarker(*source, outputContactKey))
+                        {
+                            ContactState contact{};
+                            contact.key = outputContactKey;
+                            for(std::size_t index = 0; index < static_cast<std::size_t>(OutputKind::Count); ++index)
+                            {
+                                const OutputKind output = static_cast<OutputKind>(index);
+                                if(output == OutputKind::Active || output == OutputKind::Position ||
+                                   fieldForOutput(*source, contact, output) != field)
+                                {
+                                    continue;
+                                }
+
+                                const auto reported = writer.report(
+                                    source->source,
+                                    contactKey(outputContactKey, output),
+                                    observation.value,
+                                    observation.timestamp);
+                                if(!reported.ok())
+                                {
+                                    return OperationResult::failure(reported.status());
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
             }
-            contact->valueDirty = true;
+
+            if(SourceOutputState *output = findSourceOutput(*source, observation.element); output != nullptr)
+            {
+                output->valueDirty = true;
+            }
+            if(contact != nullptr)
+            {
+                contact->valueDirty = true;
+            }
+        }
+        return OperationResult::success();
+    }
+
+    OperationResult DigitizerDecoder::publishSourceValues(SourceState &source, DecoderWriter &writer, bool immediate)
+    {
+        for(SourceOutputState &output : source.outputs)
+        {
+            if(!output.output.registered || !output.valueDirty)
+            {
+                continue;
+            }
+
+            const FieldState *field = findField(source, output.element);
+            if(field == nullptr || !field->known)
+            {
+                if(immediate && output.output.known)
+                {
+                    continue;
+                }
+                if(output.output.known && !immediate)
+                {
+                    const Types::Timestamp timestamp = field == nullptr ? Types::Timestamp{} : field->timestamp;
+                    const auto invalidated = writer.invalidate(source.source, sourceOutputKey(output.identity), timestamp);
+                    if(!invalidated.ok())
+                    {
+                        return OperationResult::failure(invalidated.status());
+                    }
+                    output.output.known = false;
+                    output.output.lastValue = {};
+                }
+                output.valueDirty = false;
+                continue;
+            }
+
+            if(output.output.reporting != Types::ReportingMode::Relative && output.output.known && output.output.lastValue == field->value)
+            {
+                output.valueDirty = false;
+                continue;
+            }
+
+            if(output.output.reporting == Types::ReportingMode::Relative)
+            {
+                output.output.lastValue = field->value;
+                output.output.known = true;
+                output.valueDirty = false;
+                continue;
+            }
+
+            if(immediate)
+            {
+                continue;
+            }
+
+            const auto reported = writer.report(source.source, sourceOutputKey(output.identity), field->value, field->timestamp);
+            if(!reported.ok())
+            {
+                return OperationResult::failure(reported.status());
+            }
+            output.output.lastValue = field->value;
+            output.output.known = true;
+            output.valueDirty = false;
         }
         return OperationResult::success();
     }
@@ -194,6 +275,13 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
 
             if(output.reporting != Types::ReportingMode::Relative && output.known && output.lastValue == *current)
             {
+                continue;
+            }
+
+            if(output.reporting == Types::ReportingMode::Relative)
+            {
+                output.lastValue = *current;
+                output.known = true;
                 continue;
             }
 

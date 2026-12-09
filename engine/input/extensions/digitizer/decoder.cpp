@@ -33,7 +33,14 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             {
                 return result;
             }
-            if(auto result = updateObservations(batch.observations); !result.ok())
+            if(!batch.immediate && !batch.elements.empty())
+            {
+                if(auto result = synchronizeContacts(writer, false); !result.ok())
+                {
+                    return result;
+                }
+            }
+            if(auto result = updateObservations(batch.observations, writer, batch.immediate); !result.ok())
             {
                 return result;
             }
@@ -53,7 +60,7 @@ namespace GameWIP::Input::Extensions::Digitizer
         try
         {
             GameWIP::Input::DecoderOptions options{};
-            options.maximumProposals = 4'096;
+            options.maximumProposals = 32'768;
             return system.addDecoder("hid-digitizer", std::make_unique<Internal::DigitizerDecoder>(), options);
         }
         catch(const std::bad_alloc &)

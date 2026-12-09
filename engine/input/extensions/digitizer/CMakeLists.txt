@@ -19,7 +19,7 @@ target_include_directories(
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../../..> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 target_compile_features(InputDigitizer PUBLIC cxx_std_23)
-target_link_libraries(InputDigitizer PUBLIC GameWIP::Input)
+target_link_libraries(InputDigitizer PUBLIC GameWIP::Input PRIVATE GameWIP::HID)
 set_target_properties(InputDigitizer PROPERTIES POSITION_INDEPENDENT_CODE ON ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
 if(GAMEWIP_BUILD_DOCS AND COMMAND gamewip_register_doxygen_inputs)

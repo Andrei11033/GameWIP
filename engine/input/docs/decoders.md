@@ -63,36 +63,53 @@ capture.
 and registers it automatically when Input extensions are enabled. Applications
 using Input directly can link `GameWIP::InputDigitizer` and call
 `GameWIP::Input::Extensions::Digitizer::addTo` before `System::open`. The
-decoder inspects parsed HID control identities already supplied by Input and
-does not request raw reports or open a HID transport.
+decoder reads the parsed HID Input elements that Input already provides. It
+matches standard Digitizer usages, not vendor or product IDs, and does not open
+a HID transport or request raw or Feature reports.
 
-It recognizes Digitizer-page usages for tip switch, in-range state, confidence,
-contact identifier, pressure, width, height, and Scan Time, together with
-Generic Desktop X and Y usages. It groups contact fields by HID collection and
-repeated-component identity, then publishes `Contact N Active`, `In Range`,
-`Confidence`, `Identifier`, `Position`, `Pressure`, `Width`, and `Height`
-controls when the descriptor provides those values. Native fields represented
-by those contact controls are suppressed from ordinary descriptors, state, and
-events. The decoder privately receives observations only for those fields so
-it can continue producing the contact controls. Scan Time is hidden without
-being queued as an observation. Unmapped fields remain available. Scan Time is
-recognized as source-level report timing metadata and is suppressed when the
-source also contains a recognized contact field; it is not exposed as a
-contact control.
+Contact fields are associated by their HID collection and component. Generic
+Desktop X and Y are combined as `Contact N Position` only when the same
+collection/component also contains a recognized Digitizer contact field. This
+keeps ordinary mouse coordinates from being mistaken for touch positions.
+When present, the decoder publishes contact controls for active state,
+in-range, quality, touch validity, identifier, position, pressure, barrel
+pressure, touch, untouch, tap, data validity, transducer index, battery
+strength, invert, secondary tip switch, barrel and secondary barrel switches,
+eraser, tablet pick, X/Y tilt, azimuth, altitude, twist, width, and height.
 
-Declared absolute ranges flow into Input's normal logical-value
-normalization; relative values and physical units retain their reported scale.
-Opted-in raw report capture still provides the original bytes. Source-event
-capture does not restore controls suppressed by this decoder.
+It also publishes report-level values when their corresponding Input usages
+are present: contact count and maximum, Scan Time, device mode and identifier,
+pad type, latency mode, mechanical force, surface and button switches, and
+Digitizer buttons declared with named HID Button usages. Other named scalar
+Input usages on the Digitizer page are exposed as source-level controls using
+the HID Usage Tables name. This includes device preferences, gesture metadata,
+protocol details, and diagnostic values when a backend supplies them as scalar
+Input elements.
+Collection usages are not treated as values, and unnamed or vendor-defined
+scalar usages remain available in their native form. Scan Time is a source-level
+value, not a contact value; when its descriptor does not declare units, it is
+described in seconds with an exponent of -4, matching the HID default of 100
+microseconds per tick. Contact identifiers, transducer indices, counts, Scan
+Time, and enumerated metadata retain their reported values. Other output
+controls preserve the descriptor's component ranges and units, so Input
+applies its usual absolute-value normalization.
 
-The decoder does not guess whether a Digitizer collection represents a finger,
-pen, or another device category from field usages alone. Existing backend or
-decoder metadata remains authoritative. When a HID source and the Windows
-Precision Touchpad backend report the same persistent device identity, Input's
-generic source grouping places both in one logical device; the decoder adds
-contact controls to the HID source and leaves the OS gesture stream intact. The
-decoder does not suppress unrelated HID controls or the separate Windows
-gesture stream.
+The decoder suppresses a native field only when it has registered a decoded
+output for that field. It privately receives observations for suppressed
+fields, allowing the decoded controls to continue updating. Unmapped scalar
+fields stay available through the normal native HID elements.
+Buffered-byte heat-map or gesture payloads and Feature-report-only data are not
+decoded by this extension; the HID provider does not expose them as ordinary
+scalar Input elements. Applications that need raw report bytes can opt into
+Input's raw-report capture separately. The decoder does not consume or hide the
+Windows Precision Touchpad gesture stream.
+
+The decoder does not infer a finger, pen, or touch-surface device category from
+field usages alone. Backend and decoder metadata remains authoritative. When a
+HID source and the Windows Precision Touchpad backend report the same persistent
+device identity, Input's normal source grouping can place them on one logical
+device; the Digitizer decoder adds contact controls to the HID source while the
+OS backend continues to report its own touch and gesture data.
 Applications using Input directly opt in explicitly:
 
 ```cpp
