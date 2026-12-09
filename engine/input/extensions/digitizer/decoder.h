@@ -17,7 +17,7 @@ namespace GameWIP::Input::Extensions::Digitizer
     /// @details The decoder matches declared HID Digitizer usages and does not use vendor or product identifiers. It publishes contact-level controls
     ///          and suppresses only native fields represented by those controls while requesting their observations internally; unrelated HID fields
     ///          remain visible. Digitizer Scan Time is treated as source-level metadata and suppressed for recognized digitizer sources. Raw report
-    ///          capture is not enabled. A matching HID source is added to the same logical device as any other source that reports the same persistent
-    ///          device identity, including a Windows Precision Touchpad source.
+    ///          capture is not enabled. A matching HID source is added to the same logical device as any other source that reports the same
+    ///          persistent device identity, including a Windows Precision Touchpad source.
     [[nodiscard]] GameWIP::Status::Types::Result<void> addTo(GameWIP::Input::System &system) noexcept;
 } // namespace GameWIP::Input::Extensions::Digitizer

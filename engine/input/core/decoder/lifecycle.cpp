@@ -216,8 +216,8 @@ namespace GameWIP::Input
                     {
                         const bool haveVisible = visibleIndex < batch.observations.size();
                         const bool haveSuppressed = suppressedIndex < entrySuppressedObservations_.size();
-                        if(haveVisible && (!haveSuppressed || batch.observations[visibleIndex].sequence <
-                                                                  entrySuppressedObservations_[suppressedIndex].sequence))
+                        if(haveVisible &&
+                           (!haveSuppressed || batch.observations[visibleIndex].sequence < entrySuppressedObservations_[suppressedIndex].sequence))
                         {
                             entryObservations_.push_back(batch.observations[visibleIndex++]);
                         }
@@ -368,14 +368,14 @@ namespace GameWIP::Input
             entries_.end(),
             [&state, resolvedElement](const Entry &entry)
             {
-                return entry.enabled &&
-                       std::any_of(
-                           entry.nativeSuppressions.begin(),
-                           entry.nativeSuppressions.end(),
-                           [&state, resolvedElement](const NativeElementSuppressionRecord &suppression)
-                           {
-                               return suppression.observeValues && state.resolveElementId(suppression.inputElement) == resolvedElement;
-                           });
+                return entry.enabled && std::any_of(
+                                            entry.nativeSuppressions.begin(),
+                                            entry.nativeSuppressions.end(),
+                                            [&state, resolvedElement](const NativeElementSuppressionRecord &suppression)
+                                            {
+                                                return suppression.observeValues &&
+                                                       state.resolveElementId(suppression.inputElement) == resolvedElement;
+                                            });
             });
     }
 

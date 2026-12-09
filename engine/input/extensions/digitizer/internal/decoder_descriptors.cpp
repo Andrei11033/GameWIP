@@ -18,8 +18,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 source.fields.end(),
                 [key](const FieldState &field)
                 {
-                    return field.identity.collection == key.collection && field.identity.component == key.component &&
-                           isDigitizerMarker(field.kind);
+                    return field.identity.collection == key.collection && field.identity.component == key.component && isDigitizerMarker(field.kind);
                 });
         }
 

@@ -65,9 +65,9 @@ namespace GameWIP::Input
 
             if(!descriptorsChanged)
             {
-                const bool hasPendingEvents = (!state.pendingEvents.empty() && state.pendingEvents.back().sequence > state.decoderProcessedSequence) ||
-                                              (!state.pendingDecoderEvents.empty() &&
-                                               state.pendingDecoderEvents.back().sequence > state.decoderProcessedSequence);
+                const bool hasPendingEvents =
+                    (!state.pendingEvents.empty() && state.pendingEvents.back().sequence > state.decoderProcessedSequence) ||
+                    (!state.pendingDecoderEvents.empty() && state.pendingDecoderEvents.back().sequence > state.decoderProcessedSequence);
                 const bool hasPendingRawReports = wantsRawReports() && state.decoderRawReportCursor < state.pendingRawReports.size();
                 const bool hasFeatureCompletions = std::any_of(
                     entries_.begin(),

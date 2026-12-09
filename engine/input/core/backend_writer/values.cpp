@@ -81,8 +81,7 @@ namespace GameWIP::Input::Internal
         }
 
         const bool suppressed = state_->isElementSuppressed(id);
-        const bool decoderObservesSuppressed = suppressed && state_->decoders != nullptr &&
-                                               state_->decoders->observesSuppressedElement(*state_, id);
+        const bool decoderObservesSuppressed = suppressed && state_->decoders != nullptr && state_->decoders->observesSuppressedElement(*state_, id);
         if(suppressed && !decoderObservesSuppressed)
         {
             return {};
@@ -196,8 +195,7 @@ namespace GameWIP::Input::Internal
         }
 
         const bool suppressed = state_->isElementSuppressed(id);
-        const bool decoderObservesSuppressed = suppressed && state_->decoders != nullptr &&
-                                               state_->decoders->observesSuppressedElement(*state_, id);
+        const bool decoderObservesSuppressed = suppressed && state_->decoders != nullptr && state_->decoders->observesSuppressedElement(*state_, id);
         if(suppressed && !decoderObservesSuppressed)
         {
             return {};

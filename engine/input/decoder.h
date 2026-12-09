@@ -285,7 +285,8 @@ namespace GameWIP::Input
         // Native control visibility
         /// @brief Hides a backend control from public descriptors, frame state, and events.
         /// @details Set @p observeValues to receive future values, repeats, and invalidations privately while the element is suppressed. These
-        ///          observations are delivered only to this decoder and remain absent from public frames. By default, suppressed values are discarded.
+        ///          observations are delivered only to this decoder and remain absent from public frames. By default, suppressed values are
+        ///          discarded.
         /// @param element Backend control to suppress while this decoder owns the suppression.
         /// @param observeValues Whether this decoder needs future observations for the hidden element.
         /// @return Operation status.
