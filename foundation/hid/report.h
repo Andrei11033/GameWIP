@@ -10,6 +10,39 @@
 
 namespace GameWIP::HID
 {
+    /// @brief Returns the logical kind produced for a descriptor field's scalar values.
+    /// @details Array fields are selectors and remain numeric, including Button-page arrays. Null is a report value, not a field kind.
+    [[nodiscard]] constexpr Types::InputValueKind decodedInputKind(const Types::Field &field) noexcept
+    {
+        if(field.flags.variable && (field.button || (field.bitSize == 1 && field.logicalMinimum == 0 && field.logicalMaximum == 1)))
+        {
+            return Types::InputValueKind::Boolean;
+        }
+        return field.logicalMinimum < 0 ? Types::InputValueKind::SignedInteger : Types::InputValueKind::UnsignedInteger;
+    }
+
+    /// @brief Reports whether each decoded Input value represents one declared usage.
+    /// @details Native capability descriptors expose button states per usage, even when the source report used an array selector.
+    [[nodiscard]] constexpr bool decodedInputUsesPerUsageValues(const Types::Descriptor &descriptor, const Types::Field &field) noexcept
+    {
+        if(field.reportType != Types::ReportType::Input)
+        {
+            return false;
+        }
+        return field.flags.variable || (descriptor.source == Types::DescriptorSource::NativeCapabilities && field.button);
+    }
+
+    /// @brief Returns the value kind produced when an Input field is decoded from its descriptor source.
+    /// @details Native capability button values are normalized to Boolean states per usage; report-descriptor arrays remain numeric selectors.
+    [[nodiscard]] constexpr Types::InputValueKind decodedInputKind(const Types::Descriptor &descriptor, const Types::Field &field) noexcept
+    {
+        if(descriptor.source == Types::DescriptorSource::NativeCapabilities && field.reportType == Types::ReportType::Input && field.button)
+        {
+            return Types::InputValueKind::Boolean;
+        }
+        return decodedInputKind(field);
+    }
+
     /// ------------------------------------------------------------
     /// Report view
     /// ------------------------------------------------------------
@@ -30,6 +63,18 @@ namespace GameWIP::HID
         const Types::Descriptor &descriptor,
         Types::ReportType type,
         std::span<const std::byte> reportBytes) noexcept;
+
+    /// @brief Returns the largest scalar Input report supported by a descriptor.
+    /// @details Constant and buffered-byte fields are excluded. The result sizes reusable caller storage for one report.
+    [[nodiscard]] GameWIP::Status::Types::Result<std::size_t> maximumDecodedInputValues(const Types::Descriptor &descriptor) noexcept;
+
+    /// @brief Decodes the scalar values in one Input report into caller-owned storage.
+    /// @details Values remain in their descriptor-defined logical range; units and physical scaling are not applied. Buffered-byte fields remain
+    /// available through ReportReader::readBytes and the original report bytes.
+    [[nodiscard]] GameWIP::Status::Types::Result<std::size_t> decodeInputReport(
+        const Types::Descriptor &descriptor,
+        std::span<const std::byte> reportBytes,
+        std::span<Types::DecodedInputValue> destination) noexcept;
 
     /// ------------------------------------------------------------
     /// Report reader

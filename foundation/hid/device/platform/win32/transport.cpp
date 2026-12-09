@@ -2,6 +2,10 @@
 /// @brief Win32 discovery and report transport for HID devices.
 
 #include "hid/device/platform/backend.h"
+#include "hid/device/internal/profiling.h"
+#include "hid/device/internal/win32/raw_input_decoder.h"
+#include "hid/descriptor.h"
+#include "hid/report.h"
 #include "unicode/unicode.h"
 
 #include <algorithm>
@@ -12,6 +16,7 @@
 #include <limits>
 #include <memory>
 #include <new>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -31,8 +36,8 @@ namespace GameWIP::HID::Platform
 
     namespace
     {
-        using Code = GameWIP::Status::Types::Code;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Code;
+        using GameWIP::Status::Types::Status;
         using InfoResult = GameWIP::Status::Types::Result<std::vector<DeviceInfo>>;
         using OpenResult = GameWIP::Status::Types::Result<OpenedDevice>;
         using SizeResult = GameWIP::Status::Types::Result<std::size_t>;
@@ -157,6 +162,11 @@ namespace GameWIP::HID::Platform
             [[nodiscard]] PHIDP_PREPARSED_DATA get() const noexcept
             {
                 return value_;
+            }
+
+            [[nodiscard]] PHIDP_PREPARSED_DATA release() noexcept
+            {
+                return std::exchange(value_, nullptr);
             }
 
         private:
@@ -299,11 +309,12 @@ namespace GameWIP::HID::Platform
             field.usageOffset = static_cast<std::uint32_t>(usageOffset);
             field.usageCount = 1;
             field.bitOffsetKnown = false;
-            field.bitSize = 0;
-            field.reportCount = 0;
+            field.bitSize = 1;
+            field.reportCount = static_cast<std::uint32_t>(lastUsage - firstUsage) + 1U;
             field.logicalMaximum = 1;
             field.reportId = caps.ReportID;
             field.reportType = type;
+            field.button = type == Types::ReportType::Input;
             field.rawFlags = fieldFlags(caps.BitField);
             field.flags = {
                 (caps.BitField & 0x001U) != 0,
@@ -382,6 +393,33 @@ namespace GameWIP::HID::Platform
             descriptor.fields.push_back(field);
             reports[reportIndex].fields.push_back(fieldIndex);
             return true;
+        }
+
+        [[nodiscard]] std::uint64_t readNativeBits(std::span<const std::byte> bytes, std::size_t bitOffset, std::uint32_t bitCount) noexcept
+        {
+            std::uint64_t value = 0;
+            for(std::uint32_t bit = 0; bit < bitCount; ++bit)
+            {
+                const std::size_t sourceBit = bitOffset + bit;
+                const std::uint8_t byte = std::to_integer<std::uint8_t>(bytes[sourceBit / 8U]);
+                value |= (static_cast<std::uint64_t>(byte) >> (sourceBit % 8U) & 1U) << bit;
+            }
+            return value;
+        }
+
+        [[nodiscard]] std::uint64_t signExtendNativeValue(std::uint64_t value, std::uint32_t bitSize) noexcept
+        {
+            if(bitSize == 0 || bitSize >= 64)
+            {
+                return value;
+            }
+
+            const std::uint64_t signBit = std::uint64_t{1} << (bitSize - 1U);
+            if((value & signBit) == 0)
+            {
+                return value;
+            }
+            return value | (~std::uint64_t{0} << bitSize);
         }
 
         [[nodiscard]] bool queryNativeCaps(
@@ -595,80 +633,366 @@ namespace GameWIP::HID::Platform
                 std::size_t nativeInputBytes,
                 std::size_t normalizedInputBytes,
                 std::size_t nativeOutputBytes,
-                std::size_t nativeFeatureBytes)
+                std::size_t nativeFeatureBytes,
+                PHIDP_PREPARSED_DATA preparsedData,
+                std::size_t maximumUsageCount,
+                std::size_t maximumValueArrayBytes,
+                bool decodeOnly = false)
                 : device_(std::move(device))
-                , event_(CreateEventW(nullptr, TRUE, FALSE, nullptr))
+                , inputEvent_(decodeOnly ? INVALID_HANDLE_VALUE : CreateEventW(nullptr, TRUE, FALSE, nullptr))
+                , outputEvent_(decodeOnly ? INVALID_HANDLE_VALUE : CreateEventW(nullptr, TRUE, FALSE, nullptr))
                 , usesReportIds_(usesReportIds)
-                , nativeInputBuffer_(nativeInputBytes)
-                , nativeOutputBuffer_(nativeOutputBytes)
-                , nativeFeatureBuffer_(nativeFeatureBytes)
+                , nativeInputBuffer_(decodeOnly ? 0U : nativeInputBytes)
+                , nativeOutputBuffer_(decodeOnly ? 0U : nativeOutputBytes)
+                , nativeFeatureBuffer_(decodeOnly ? 0U : nativeFeatureBytes)
                 , normalizedInputBytes_(normalizedInputBytes)
+                , preparsedData_(preparsedData)
+                , nativeDecodeBuffer_(nativeInputBytes)
+                , usageScratch_(maximumUsageCount)
+                , valueArrayScratch_(maximumValueArrayBytes)
+                , decodeOnly_(decodeOnly)
             {
+            }
+
+            ~Win32Connection() override
+            {
+                (void)cancelPendingInput();
+                if(preparsedData_ != nullptr)
+                {
+                    HidD_FreePreparsedData(preparsedData_);
+                }
             }
 
             [[nodiscard]] bool ready() const noexcept
             {
-                return device_.valid() && event_.valid();
+                return device_.valid() && preparsedData_ != nullptr && (decodeOnly_ || (inputEvent_.valid() && outputEvent_.valid()));
             }
 
             // Input reports
             [[nodiscard]] SizeResult readInput(std::span<std::byte> destination, std::chrono::milliseconds timeout) noexcept override
             {
+                if(decodeOnly_)
+                {
+                    return SizeResult::failure(failure(Code::Unsupported));
+                }
+
                 if(destination.size() < normalizedInputBytes_)
                 {
                     return SizeResult::failure(failure(Code::DestinationTooSmall));
                 }
 
-                if(!ResetEvent(event_.get()))
+                if(!hasBufferedInput_ && !inputPending_)
                 {
-                    return SizeResult::failure(nativeFailure(Code::NativeFailure, "Resetting a Windows HID read event failed."));
-                }
-                OVERLAPPED operation{};
-                operation.hEvent = event_.get();
-                DWORD transferred = 0;
-                const BOOL started =
-                    ReadFile(device_.get(), nativeInputBuffer_.data(), static_cast<DWORD>(nativeInputBuffer_.size()), nullptr, &operation);
-                if(!started && GetLastError() != ERROR_IO_PENDING)
-                {
-                    return SizeResult::failure(nativeFailure(Code::ReadFailed, "Reading a Windows HID Input report failed."));
+                    if(!ResetEvent(inputEvent_.get()))
+                    {
+                        return SizeResult::failure(nativeFailure(Code::NativeFailure, "Resetting a Windows HID read event failed."));
+                    }
+                    inputOperation_ = {};
+                    inputOperation_.hEvent = inputEvent_.get();
+                    const BOOL started =
+                        ReadFile(device_.get(), nativeInputBuffer_.data(), static_cast<DWORD>(nativeInputBuffer_.size()), nullptr, &inputOperation_);
+                    if(!started && GetLastError() != ERROR_IO_PENDING)
+                    {
+                        return SizeResult::failure(nativeFailure(Code::ReadFailed, "Reading a Windows HID Input report failed."));
+                    }
+                    inputPending_ = true;
                 }
 
-                const auto boundedTimeout = std::clamp<std::int64_t>(timeout.count(), 0, MAXDWORD - 1LL);
-                bool timedOut = false;
-                if(!waitForOperation(device_.get(), operation, static_cast<DWORD>(boundedTimeout), transferred, timedOut))
+                if(!hasBufferedInput_)
                 {
-                    if(timedOut)
+                    const auto boundedTimeout = std::clamp<std::int64_t>(timeout.count(), 0, MAXDWORD - 1LL);
+                    const DWORD wait = WaitForSingleObject(inputEvent_.get(), static_cast<DWORD>(boundedTimeout));
+                    if(wait == WAIT_TIMEOUT)
                     {
                         return SizeResult::failure(failure(Code::TimedOut));
                     }
-                    return SizeResult::failure(nativeFailure(Code::ReadFailed, "Reading a Windows HID Input report failed."));
+                    if(wait != WAIT_OBJECT_0)
+                    {
+                        const Status waitStatus = nativeFailure(Code::NativeFailure, "Waiting for a Windows HID Input report failed.");
+                        (void)cancelPendingInput();
+                        return SizeResult::failure(waitStatus);
+                    }
+
+                    DWORD transferred = 0;
+                    if(!GetOverlappedResult(device_.get(), &inputOperation_, &transferred, FALSE))
+                    {
+                        inputPending_ = false;
+                        return SizeResult::failure(nativeFailure(Code::ReadFailed, "Reading a Windows HID Input report failed."));
+                    }
+                    inputPending_ = false;
+                    bufferedInputBytes_ = transferred;
+                    hasBufferedInput_ = true;
                 }
-                if(timedOut)
+
+                if(bufferedInputBytes_ == 0 || bufferedInputBytes_ > nativeInputBuffer_.size())
                 {
-                    return SizeResult::failure(failure(Code::TimedOut));
-                }
-                if(transferred == 0 || transferred > nativeInputBuffer_.size())
-                {
+                    hasBufferedInput_ = false;
                     return SizeResult::failure(failure(Code::InvalidData, "Windows returned an invalid HID Input report length."));
                 }
 
                 const std::size_t prefixBytes = usesReportIds_ ? 0U : 1U;
-                if(transferred < prefixBytes || (!usesReportIds_ && nativeInputBuffer_.front() != std::byte{0}))
+                if(bufferedInputBytes_ < prefixBytes || (!usesReportIds_ && nativeInputBuffer_.front() != std::byte{0}))
                 {
+                    hasBufferedInput_ = false;
                     return SizeResult::failure(failure(Code::InvalidData, "The Windows HID report has an invalid report ID prefix."));
                 }
-                const std::size_t count = transferred - prefixBytes;
+                const std::size_t count = bufferedInputBytes_ - prefixBytes;
                 if(count > destination.size())
                 {
                     return SizeResult::failure(failure(Code::DestinationTooSmall));
                 }
                 std::copy_n(nativeInputBuffer_.begin() + static_cast<std::ptrdiff_t>(prefixBytes), count, destination.begin());
+                hasBufferedInput_ = false;
+                bufferedInputBytes_ = 0;
                 return SizeResult::success(count);
+            }
+
+            [[nodiscard]] SizeResult decodeInputReport(
+                const Types::Descriptor &descriptor,
+                std::span<const std::byte> reportBytes,
+                std::span<Types::DecodedInputValue> destination) noexcept override
+            {
+                if(preparsedData_ == nullptr)
+                {
+                    return SizeResult::failure(failure(Code::NotOpen));
+                }
+
+                const auto view = GameWIP::HID::reportView(descriptor, Types::ReportType::Input, reportBytes);
+                if(!view.ok())
+                {
+                    return SizeResult::failure(view.status());
+                }
+
+                const Types::ReportLayout *layout = GameWIP::HID::findReport(descriptor, Types::ReportType::Input, view.value().reportId);
+                if(layout == nullptr)
+                {
+                    return SizeResult::failure(failure(Code::NotFound));
+                }
+
+                std::size_t requiredValues = 0;
+                if(layout->fieldIndexOffset > descriptor.reportFieldIndices.size() ||
+                   layout->fieldCount > descriptor.reportFieldIndices.size() - layout->fieldIndexOffset)
+                {
+                    return SizeResult::failure(failure(Code::InvalidData, "The native HID report field range is invalid."));
+                }
+                const std::size_t fieldEnd = static_cast<std::size_t>(layout->fieldIndexOffset) + layout->fieldCount;
+                for(std::size_t index = layout->fieldIndexOffset; index < fieldEnd; ++index)
+                {
+                    const std::uint32_t fieldIndex = descriptor.reportFieldIndices[index];
+                    if(fieldIndex >= descriptor.fields.size())
+                    {
+                        return SizeResult::failure(failure(Code::InvalidData, "The native HID report refers to a missing field."));
+                    }
+                    const Types::Field &field = descriptor.fields[fieldIndex];
+                    if(field.flags.constant || field.flags.bufferedBytes)
+                    {
+                        continue;
+                    }
+                    if(field.reportCount == 0 || field.reportCount > std::numeric_limits<std::size_t>::max() - requiredValues)
+                    {
+                        return SizeResult::failure(failure(Code::InvalidData, "A native HID field has an invalid value count."));
+                    }
+                    requiredValues += field.reportCount;
+                }
+                if(destination.size() < requiredValues)
+                {
+                    return SizeResult::failure(failure(Code::DestinationTooSmall, "The decoded-value destination is too small."));
+                }
+
+                // Restore Windows' leading zero report ID when the descriptor has no IDs.
+                std::span<const std::byte> nativeReport = reportBytes;
+                if(!usesReportIds_)
+                {
+                    if(reportBytes.size() >= nativeDecodeBuffer_.size())
+                    {
+                        return SizeResult::failure(failure(Code::SizeLimitExceeded, "The native HID report exceeds its transport buffer."));
+                    }
+                    nativeDecodeBuffer_.front() = std::byte{0};
+                    std::copy(reportBytes.begin(), reportBytes.end(), nativeDecodeBuffer_.begin() + 1);
+                    nativeReport = std::span<const std::byte>{nativeDecodeBuffer_}.first(reportBytes.size() + 1U);
+                }
+                if(nativeReport.size() > std::numeric_limits<ULONG>::max())
+                {
+                    return SizeResult::failure(failure(Code::SizeLimitExceeded));
+                }
+
+                const auto nativeFailureStatus = [](NTSTATUS nativeStatus, std::string_view message)
+                {
+                    return Status::withDiagnostic(
+                        Code::NativeFailure,
+                        GameWIP::Status::Types::NativeCode{
+                            .domain = GameWIP::Status::Types::NativeCodeDomain::NtStatus,
+                            .value = static_cast<std::int64_t>(nativeStatus),
+                        },
+                        message);
+                };
+
+                std::size_t outputIndex = 0;
+                for(std::size_t index = layout->fieldIndexOffset; index < fieldEnd; ++index)
+                {
+                    const std::uint32_t fieldIndex = descriptor.reportFieldIndices[index];
+                    const Types::Field &field = descriptor.fields[fieldIndex];
+                    if(field.flags.constant || field.flags.bufferedBytes)
+                    {
+                        continue;
+                    }
+
+                    const std::optional<Types::Usage> firstUsage = GameWIP::HID::usageAt(descriptor, field, 0);
+                    if(!firstUsage.has_value())
+                    {
+                        return SizeResult::failure(failure(Code::InvalidData, "A native HID field has no usable usage."));
+                    }
+
+                    if(field.button)
+                    {
+                        if(usageScratch_.empty())
+                        {
+                            return SizeResult::failure(failure(Code::SizeLimitExceeded, "The native HID usage buffer is empty."));
+                        }
+
+                        ULONG usageLength = static_cast<ULONG>(usageScratch_.size());
+                        const NTSTATUS usageStatus = HidP_GetUsages(
+                            HidP_Input,
+                            firstUsage->page,
+                            static_cast<USHORT>(field.collection),
+                            usageScratch_.data(),
+                            &usageLength,
+                            preparsedData_,
+                            reinterpret_cast<PCHAR>(const_cast<std::byte *>(nativeReport.data())),
+                            static_cast<ULONG>(nativeReport.size()));
+                        if(usageStatus != HIDP_STATUS_SUCCESS && usageStatus != HIDP_STATUS_BUTTON_NOT_PRESSED)
+                        {
+                            return SizeResult::failure(nativeFailureStatus(usageStatus, "Decoding native HID button values failed."));
+                        }
+
+                        for(std::uint32_t valueIndex = 0; valueIndex < field.reportCount; ++valueIndex)
+                        {
+                            const std::optional<Types::Usage> usage = GameWIP::HID::usageAt(descriptor, field, valueIndex);
+                            if(!usage.has_value())
+                            {
+                                return SizeResult::failure(failure(Code::InvalidData, "A native HID button usage range is incomplete."));
+                            }
+                            const bool pressed = std::find(usageScratch_.begin(), usageScratch_.begin() + usageLength, usage->id) !=
+                                                 usageScratch_.begin() + usageLength;
+                            destination[outputIndex++] = {
+                                .fieldIndex = fieldIndex,
+                                .valueIndex = valueIndex,
+                                .rawValue = pressed ? 1U : 0U,
+                                .kind = Types::InputValueKind::Boolean,
+                            };
+                        }
+                        continue;
+                    }
+
+                    if(!field.flags.variable && field.reportCount > 1)
+                    {
+                        if(field.bitSize == 0 || field.bitSize > 64)
+                        {
+                            return SizeResult::failure(failure(Code::Unsupported, "The native HID value array exceeds the scalar decoder width."));
+                        }
+                        const std::uint64_t totalBits = static_cast<std::uint64_t>(field.bitSize) * field.reportCount;
+                        const std::size_t byteCount = static_cast<std::size_t>(totalBits / 8U + (totalBits % 8U != 0 ? 1U : 0U));
+                        if(byteCount > valueArrayScratch_.size() || byteCount > std::numeric_limits<USHORT>::max())
+                        {
+                            return SizeResult::failure(failure(Code::SizeLimitExceeded, "The native HID value array exceeds its reusable buffer."));
+                        }
+
+                        std::fill_n(valueArrayScratch_.begin(), byteCount, std::byte{0});
+                        const NTSTATUS arrayStatus = HidP_GetUsageValueArray(
+                            HidP_Input,
+                            firstUsage->page,
+                            static_cast<USHORT>(field.collection),
+                            firstUsage->id,
+                            reinterpret_cast<PCHAR>(valueArrayScratch_.data()),
+                            static_cast<USHORT>(byteCount),
+                            preparsedData_,
+                            reinterpret_cast<PCHAR>(const_cast<std::byte *>(nativeReport.data())),
+                            static_cast<ULONG>(nativeReport.size()));
+                        if(arrayStatus != HIDP_STATUS_SUCCESS)
+                        {
+                            return SizeResult::failure(nativeFailureStatus(arrayStatus, "Decoding a native HID value array failed."));
+                        }
+
+                        std::span<const std::byte> values{valueArrayScratch_};
+                        values = values.first(byteCount);
+                        for(std::uint32_t valueIndex = 0; valueIndex < field.reportCount; ++valueIndex)
+                        {
+                            std::uint64_t rawValue = readNativeBits(values, static_cast<std::size_t>(valueIndex) * field.bitSize, field.bitSize);
+                            const bool signedValue = field.logicalMinimum < 0;
+                            if(signedValue)
+                            {
+                                rawValue = signExtendNativeValue(rawValue, field.bitSize);
+                            }
+                            destination[outputIndex++] = {
+                                .fieldIndex = fieldIndex,
+                                .valueIndex = valueIndex,
+                                .rawValue = rawValue,
+                                .kind = signedValue ? Types::InputValueKind::SignedInteger : Types::InputValueKind::UnsignedInteger,
+                            };
+                        }
+                        continue;
+                    }
+
+                    if(field.bitSize == 0 || field.bitSize > 32)
+                    {
+                        return SizeResult::failure(failure(Code::Unsupported, "The native HID scalar exceeds the Win32 HID API width."));
+                    }
+                    for(std::uint32_t valueIndex = 0; valueIndex < field.reportCount; ++valueIndex)
+                    {
+                        const std::optional<Types::Usage> usage = GameWIP::HID::usageAt(descriptor, field, valueIndex);
+                        if(!usage.has_value())
+                        {
+                            return SizeResult::failure(failure(Code::InvalidData, "A native HID value usage range is incomplete."));
+                        }
+
+                        ULONG rawValue = 0;
+                        const NTSTATUS valueStatus = HidP_GetUsageValue(
+                            HidP_Input,
+                            usage->page,
+                            static_cast<USHORT>(field.collection),
+                            usage->id,
+                            &rawValue,
+                            preparsedData_,
+                            reinterpret_cast<PCHAR>(const_cast<std::byte *>(nativeReport.data())),
+                            static_cast<ULONG>(nativeReport.size()));
+                        if(valueStatus == HIDP_STATUS_NULL && field.flags.nullState)
+                        {
+                            destination[outputIndex++] = {
+                                .fieldIndex = fieldIndex,
+                                .valueIndex = valueIndex,
+                                .rawValue = 0,
+                                .kind = Types::InputValueKind::Null,
+                            };
+                            continue;
+                        }
+                        if(valueStatus != HIDP_STATUS_SUCCESS)
+                        {
+                            return SizeResult::failure(nativeFailureStatus(valueStatus, "Decoding a native HID scalar failed."));
+                        }
+
+                        const bool signedValue = field.logicalMinimum < 0;
+                        const std::uint64_t value = signedValue ? signExtendNativeValue(rawValue, field.bitSize) : rawValue;
+                        const bool boolean = field.bitSize == 1 && field.logicalMinimum == 0 && field.logicalMaximum == 1;
+                        destination[outputIndex++] = {
+                            .fieldIndex = fieldIndex,
+                            .valueIndex = valueIndex,
+                            .rawValue = value,
+                            .kind = signedValue ? Types::InputValueKind::SignedInteger
+                                                : (boolean ? Types::InputValueKind::Boolean : Types::InputValueKind::UnsignedInteger),
+                        };
+                    }
+                }
+                return SizeResult::success(outputIndex);
             }
 
             // Output reports
             [[nodiscard]] Status writeOutput(std::span<const std::byte> report) noexcept override
             {
+                if(decodeOnly_)
+                {
+                    return failure(Code::Unsupported);
+                }
+
                 if(report.size() > nativeOutputBuffer_.size())
                 {
                     return failure(Code::SizeLimitExceeded);
@@ -686,12 +1010,18 @@ namespace GameWIP::HID::Platform
                     request = std::span<const std::byte>(nativeOutputBuffer_).first(report.size() + 1U);
                 }
 
-                if(!ResetEvent(event_.get()))
+                const Status inputStatus = cancelPendingInput();
+                if(!inputStatus.ok())
+                {
+                    return inputStatus;
+                }
+
+                if(!ResetEvent(outputEvent_.get()))
                 {
                     return nativeFailure(Code::NativeFailure, "Resetting a Windows HID write event failed.");
                 }
                 OVERLAPPED operation{};
-                operation.hEvent = event_.get();
+                operation.hEvent = outputEvent_.get();
                 DWORD transferred = 0;
                 const BOOL started =
                     WriteFile(device_.get(), const_cast<std::byte *>(request.data()), static_cast<DWORD>(request.size()), nullptr, &operation);
@@ -711,6 +1041,11 @@ namespace GameWIP::HID::Platform
             // Feature reports
             [[nodiscard]] Status getFeature(std::span<std::byte> report) noexcept override
             {
+                if(decodeOnly_)
+                {
+                    return failure(Code::Unsupported);
+                }
+
                 if(report.empty())
                 {
                     return failure(Code::InvalidArgument);
@@ -741,6 +1076,12 @@ namespace GameWIP::HID::Platform
                     request = std::span<std::byte>(nativeFeatureBuffer_).first(report.size());
                 }
 
+                const Status inputStatus = cancelPendingInput();
+                if(!inputStatus.ok())
+                {
+                    return inputStatus;
+                }
+
                 if(!HidD_GetFeature(device_.get(), request.data(), static_cast<ULONG>(request.size())))
                 {
                     return nativeFailure(Code::ReadFailed, "Reading a Windows HID Feature report failed.");
@@ -754,13 +1095,56 @@ namespace GameWIP::HID::Platform
             }
 
         private:
+            [[nodiscard]] Status cancelPendingInput() noexcept
+            {
+                if(!inputPending_)
+                {
+                    return {};
+                }
+
+                if(!CancelIoEx(device_.get(), &inputOperation_) && GetLastError() != ERROR_NOT_FOUND)
+                {
+                    return nativeFailure(Code::NativeFailure, "Canceling a Windows HID Input read failed.");
+                }
+
+                if(WaitForSingleObject(inputEvent_.get(), INFINITE) != WAIT_OBJECT_0)
+                {
+                    return nativeFailure(Code::NativeFailure, "Waiting for a canceled Windows HID Input read failed.");
+                }
+
+                DWORD transferred = 0;
+                if(GetOverlappedResult(device_.get(), &inputOperation_, &transferred, FALSE))
+                {
+                    bufferedInputBytes_ = transferred;
+                    hasBufferedInput_ = true;
+                }
+                else if(GetLastError() != ERROR_OPERATION_ABORTED)
+                {
+                    inputPending_ = false;
+                    return nativeFailure(Code::ReadFailed, "Completing a canceled Windows HID Input read failed.");
+                }
+
+                inputPending_ = false;
+                return {};
+            }
+
             UniqueHandle device_{};
-            UniqueHandle event_{};
+            UniqueHandle inputEvent_{};
+            UniqueHandle outputEvent_{};
+            OVERLAPPED inputOperation_{};
             bool usesReportIds_ = false;
             std::vector<std::byte> nativeInputBuffer_{};
             std::vector<std::byte> nativeOutputBuffer_{};
             std::vector<std::byte> nativeFeatureBuffer_{};
             std::size_t normalizedInputBytes_ = 0;
+            PHIDP_PREPARSED_DATA preparsedData_ = nullptr;
+            std::vector<std::byte> nativeDecodeBuffer_{};
+            std::vector<USAGE> usageScratch_{};
+            std::vector<std::byte> valueArrayScratch_{};
+            DWORD bufferedInputBytes_ = 0;
+            bool inputPending_ = false;
+            bool hasBufferedInput_ = false;
+            bool decodeOnly_ = false;
         };
 
         /// ------------------------------------------------------------
@@ -829,6 +1213,8 @@ namespace GameWIP::HID::Platform
 
     GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumerateDevices() noexcept
     {
+        GAMEWIP_HID_DEVICE_PROFILE_ZONE("Win32 HID Interface Scan");
+
         try
         {
             GUID hidClass{};
@@ -871,6 +1257,7 @@ namespace GameWIP::HID::Platform
                     continue;
                 }
 
+                GAMEWIP_HID_DEVICE_PROFILE_ZONE("Win32 HID Interface Probe");
                 UniqueHandle device(openHidHandle(path, 0));
                 result.push_back(deviceInfo(device.get(), path, device.valid()));
             }
@@ -890,95 +1277,240 @@ namespace GameWIP::HID::Platform
     /// Device opening
     /// ------------------------------------------------------------
 
+    namespace
+    {
+        [[nodiscard]] GameWIP::Status::Types::Result<OpenedDevice> openDeviceWithAccess(
+            std::string_view path,
+            std::size_t maximumFeatureReportBytes,
+            DWORD access,
+            bool decodeOnly) noexcept
+        {
+            GAMEWIP_HID_DEVICE_PROFILE_ZONE("Win32 HID Open and Parse Descriptor");
+
+            if(path.empty() || path.contains('\0'))
+            {
+                return OpenResult::failure(failure(Code::InvalidArgument, "The Windows HID interface path is invalid."));
+            }
+
+            try
+            {
+                const auto measured = GameWIP::Unicode::Utf8::measureToUtf16(path);
+                if(measured.outcome != GameWIP::Unicode::Types::MeasureOutcome::Measured || measured.sourceBytesProcessed != path.size())
+                {
+                    return OpenResult::failure(failure(Code::InvalidArgument, "The Windows HID path is not valid UTF-8."));
+                }
+
+                std::vector<char16_t> utf16(measured.requiredCodeUnits);
+                const auto converted = GameWIP::Unicode::Utf8::convertToUtf16(path, utf16);
+                if(converted.outcome != GameWIP::Unicode::Types::ConversionOutcome::Converted || converted.sourceBytesConsumed != path.size())
+                {
+                    return OpenResult::failure(failure(Code::InvalidArgument, "The Windows HID path is not valid UTF-8."));
+                }
+
+                std::wstring widePath(utf16.size(), L'\0');
+                std::transform(
+                    utf16.begin(),
+                    utf16.end(),
+                    widePath.begin(),
+                    [](char16_t codeUnit)
+                    {
+                        return static_cast<wchar_t>(codeUnit);
+                    });
+
+                UniqueHandle device(openHidHandle(widePath, access));
+                if(!device.valid())
+                {
+                    return OpenResult::failure(nativeFailure(Code::OpenFailed, "Opening the Windows HID interface failed."));
+                }
+
+                PreparsedData preparsed{};
+                HIDP_CAPS capabilities{};
+                if(!queryCapabilities(device.get(), preparsed, capabilities))
+                {
+                    return OpenResult::failure(failure(Code::InvalidData, "Windows could not read the HID capability descriptor."));
+                }
+                OpenedDevice opened{};
+                if(!decodeOnly)
+                {
+                    opened.info = deviceInfo(device.get(), widePath, true);
+                }
+                if(!buildNativeDescriptor(preparsed.get(), capabilities, opened.descriptor))
+                {
+                    return OpenResult::failure(failure(Code::SizeLimitExceeded, "Windows HID capabilities exceed the supported descriptor limits."));
+                }
+
+                const std::size_t nativeInputBytes = capabilities.InputReportByteLength;
+                const std::size_t prefixBytes = 1U;
+                const std::size_t normalizedInputBytes =
+                    opened.descriptor.usesReportIds ? nativeInputBytes : (nativeInputBytes >= prefixBytes ? nativeInputBytes - prefixBytes : 0);
+                const bool hasInputReports = std::any_of(
+                    opened.descriptor.reports.begin(),
+                    opened.descriptor.reports.end(),
+                    [](const Types::ReportLayout &report)
+                    {
+                        return report.type == Types::ReportType::Input;
+                    });
+                if(hasInputReports && normalizedInputBytes == 0)
+                {
+                    return OpenResult::failure(failure(Code::InvalidData, "The HID Input report has no payload bytes."));
+                }
+
+                const std::size_t nativeFeatureBytes = std::min<std::size_t>(capabilities.FeatureReportByteLength, maximumFeatureReportBytes + 1U);
+                const std::size_t maximumUsageCount = static_cast<std::size_t>(HidP_MaxUsageListLength(HidP_Input, 0, preparsed.get()));
+                const bool hasButtonFields = std::any_of(
+                    opened.descriptor.fields.begin(),
+                    opened.descriptor.fields.end(),
+                    [](const Types::Field &field)
+                    {
+                        return field.reportType == Types::ReportType::Input && field.button;
+                    });
+                if(hasButtonFields && maximumUsageCount == 0)
+                {
+                    return OpenResult::failure(failure(Code::InvalidData, "Windows could not determine the HID button usage limit."));
+                }
+
+                std::size_t maximumValueArrayBytes = 0;
+                for(const Types::Field &field : opened.descriptor.fields)
+                {
+                    if(field.reportType != Types::ReportType::Input || field.flags.constant || field.flags.bufferedBytes || field.flags.variable ||
+                       field.reportCount <= 1 || field.bitSize == 0)
+                    {
+                        continue;
+                    }
+                    const std::uint64_t totalBits = static_cast<std::uint64_t>(field.bitSize) * field.reportCount;
+                    const std::uint64_t arrayBytes = totalBits / 8U + (totalBits % 8U != 0 ? 1U : 0U);
+                    if(arrayBytes <= std::numeric_limits<USHORT>::max())
+                    {
+                        maximumValueArrayBytes = std::max(maximumValueArrayBytes, static_cast<std::size_t>(arrayBytes));
+                    }
+                }
+                auto connection = std::make_unique<Win32Connection>(
+                    std::move(device),
+                    opened.descriptor.usesReportIds,
+                    nativeInputBytes,
+                    normalizedInputBytes,
+                    capabilities.OutputReportByteLength,
+                    nativeFeatureBytes,
+                    preparsed.get(),
+                    maximumUsageCount,
+                    maximumValueArrayBytes,
+                    decodeOnly);
+                static_cast<void>(preparsed.release());
+                if(!connection->ready())
+                {
+                    return OpenResult::failure(nativeFailure(Code::NativeFailure, "Creating a Windows HID transport event failed."));
+                }
+                opened.connection = std::move(connection);
+                return OpenResult::success(std::move(opened));
+            }
+            catch(const std::bad_alloc &)
+            {
+                return OpenResult::failure(failure(Code::OutOfMemory));
+            }
+            catch(...)
+            {
+                return OpenResult::failure(failure(Code::Unknown, "The Windows HID interface could not be opened."));
+            }
+        }
+    } // namespace
+
     GameWIP::Status::Types::Result<OpenedDevice> openDevice(std::string_view path, std::size_t maximumFeatureReportBytes) noexcept
     {
-        if(path.empty() || path.find('\0') != std::string_view::npos)
+        return openDeviceWithAccess(path, maximumFeatureReportBytes, GENERIC_READ | GENERIC_WRITE, false);
+    }
+
+    [[nodiscard]] static GameWIP::Status::Types::Result<OpenedDevice> openRawInputDecoder(std::string_view path) noexcept
+    {
+        return openDeviceWithAccess(path, 0, 0, true);
+    }
+} // namespace GameWIP::HID::Platform
+
+namespace GameWIP::HID::Internal::Win32
+{
+    struct RawInputDecoder::Impl
+    {
+        GameWIP::HID::Platform::OpenedDevice opened{};
+    };
+
+    RawInputDecoder::RawInputDecoder() noexcept = default;
+    RawInputDecoder::~RawInputDecoder() = default;
+    RawInputDecoder::RawInputDecoder(RawInputDecoder &&) noexcept = default;
+    RawInputDecoder &RawInputDecoder::operator=(RawInputDecoder &&) noexcept = default;
+
+    GameWIP::Status::Types::Result<void> RawInputDecoder::open(const DeviceInfo &device) noexcept
+    {
+        close();
+        if(device.path.empty())
         {
-            return OpenResult::failure(failure(Code::InvalidArgument, "The Windows HID interface path is invalid."));
+            return GameWIP::Status::Types::Result<void>::failure(GameWIP::Status::Types::Status(GameWIP::Status::Types::Code::InvalidArgument));
+        }
+
+        auto opened = GameWIP::HID::Platform::openRawInputDecoder(device.path);
+        if(!opened.ok())
+        {
+            return GameWIP::Status::Types::Result<void>::failure(opened.status());
         }
 
         try
         {
-            const auto measured = GameWIP::Unicode::Utf8::measureToUtf16(path);
-            if(measured.outcome != GameWIP::Unicode::Types::MeasureOutcome::Measured || measured.sourceBytesProcessed != path.size())
-            {
-                return OpenResult::failure(failure(Code::InvalidArgument, "The Windows HID path is not valid UTF-8."));
-            }
-
-            std::vector<char16_t> utf16(measured.requiredCodeUnits);
-            const auto converted = GameWIP::Unicode::Utf8::convertToUtf16(path, utf16);
-            if(converted.outcome != GameWIP::Unicode::Types::ConversionOutcome::Converted || converted.sourceBytesConsumed != path.size())
-            {
-                return OpenResult::failure(failure(Code::InvalidArgument, "The Windows HID path is not valid UTF-8."));
-            }
-
-            std::wstring widePath(utf16.size(), L'\0');
-            std::transform(
-                utf16.begin(),
-                utf16.end(),
-                widePath.begin(),
-                [](char16_t codeUnit)
-                {
-                    return static_cast<wchar_t>(codeUnit);
-                });
-
-            UniqueHandle device(openHidHandle(widePath, GENERIC_READ | GENERIC_WRITE));
-            if(!device.valid())
-            {
-                return OpenResult::failure(nativeFailure(Code::OpenFailed, "Opening the Windows HID interface failed."));
-            }
-
-            PreparsedData preparsed{};
-            HIDP_CAPS capabilities{};
-            if(!queryCapabilities(device.get(), preparsed, capabilities))
-            {
-                return OpenResult::failure(failure(Code::InvalidData, "Windows could not read the HID capability descriptor."));
-            }
-            OpenedDevice opened{};
-            opened.info = deviceInfo(device.get(), widePath, true);
-            if(!buildNativeDescriptor(preparsed.get(), capabilities, opened.descriptor))
-            {
-                return OpenResult::failure(failure(Code::SizeLimitExceeded, "Windows HID capabilities exceed the supported descriptor limits."));
-            }
-
-            const std::size_t nativeInputBytes = capabilities.InputReportByteLength;
-            const std::size_t prefixBytes = 1U;
-            const std::size_t normalizedInputBytes =
-                opened.descriptor.usesReportIds ? nativeInputBytes : (nativeInputBytes >= prefixBytes ? nativeInputBytes - prefixBytes : 0);
-            const bool hasInputReports = std::any_of(
-                opened.descriptor.reports.begin(),
-                opened.descriptor.reports.end(),
-                [](const Types::ReportLayout &report)
-                {
-                    return report.type == Types::ReportType::Input;
-                });
-            if(hasInputReports && normalizedInputBytes == 0)
-            {
-                return OpenResult::failure(failure(Code::InvalidData, "The HID Input report has no payload bytes."));
-            }
-
-            const std::size_t nativeFeatureBytes = std::min<std::size_t>(capabilities.FeatureReportByteLength, maximumFeatureReportBytes + 1U);
-            auto connection = std::make_unique<Win32Connection>(
-                std::move(device),
-                opened.descriptor.usesReportIds,
-                nativeInputBytes,
-                normalizedInputBytes,
-                capabilities.OutputReportByteLength,
-                nativeFeatureBytes);
-            if(!connection->ready())
-            {
-                return OpenResult::failure(nativeFailure(Code::NativeFailure, "Creating a Windows HID transport event failed."));
-            }
-            opened.connection = std::move(connection);
-            return OpenResult::success(std::move(opened));
+            auto state = std::make_unique<Impl>();
+            state->opened = std::move(opened.value());
+            impl_ = std::move(state);
+            return GameWIP::Status::Types::Result<void>::success();
         }
         catch(const std::bad_alloc &)
         {
-            return OpenResult::failure(failure(Code::OutOfMemory));
-        }
-        catch(...)
-        {
-            return OpenResult::failure(failure(Code::Unknown, "The Windows HID interface could not be opened."));
+            return GameWIP::Status::Types::Result<void>::failure(GameWIP::Status::Types::Status(GameWIP::Status::Types::Code::OutOfMemory));
         }
     }
-} // namespace GameWIP::HID::Platform
+
+    void RawInputDecoder::close() noexcept
+    {
+        impl_.reset();
+    }
+
+    bool RawInputDecoder::isOpen() const noexcept
+    {
+        return impl_ != nullptr && impl_->opened.connection != nullptr;
+    }
+
+    const Types::Descriptor *RawInputDecoder::descriptor() const noexcept
+    {
+        return isOpen() ? &impl_->opened.descriptor : nullptr;
+    }
+
+    GameWIP::Status::Types::Result<std::size_t> RawInputDecoder::maximumDecodedInputValues() const noexcept
+    {
+        if(!isOpen())
+        {
+            return GameWIP::Status::Types::Result<std::size_t>::failure(GameWIP::Status::Types::Status(GameWIP::Status::Types::Code::NotOpen));
+        }
+        return GameWIP::HID::maximumDecodedInputValues(impl_->opened.descriptor);
+    }
+
+    GameWIP::Status::Types::Result<std::size_t> RawInputDecoder::decodeInputReport(
+        std::span<const std::byte> report,
+        std::span<Types::DecodedInputValue> destination) noexcept
+    {
+        if(!isOpen())
+        {
+            return GameWIP::Status::Types::Result<std::size_t>::failure(GameWIP::Status::Types::Status(GameWIP::Status::Types::Code::NotOpen));
+        }
+
+        const Types::Descriptor &descriptor = impl_->opened.descriptor;
+        if(!descriptor.usesReportIds)
+        {
+            // Windows Raw Input includes a zero report-ID byte for unnumbered reports.
+            if(report.empty() || report.front() != std::byte{0})
+            {
+                return GameWIP::Status::Types::Result<std::size_t>::failure(
+                    GameWIP::Status::Types::Status::withDiagnostic(
+                        GameWIP::Status::Types::Code::InvalidData,
+                        "The unnumbered Raw Input HID report has an invalid report ID prefix."));
+            }
+            report = report.subspan(1);
+        }
+
+        return impl_->opened.connection->decodeInputReport(descriptor, report, destination);
+    }
+} // namespace GameWIP::HID::Internal::Win32

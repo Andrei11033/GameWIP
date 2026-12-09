@@ -5,9 +5,14 @@
 
 #include "hid/descriptor.h"
 #include "hid/device/internal/device_connection_state.h"
+#include "hid/device/internal/profiling.h"
 #include "hid/device/platform/backend.h"
+#include "hid/report.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <limits>
 #include <new>
 #include <string_view>
 #include <utility>
@@ -20,8 +25,8 @@ namespace GameWIP::HID
 
     namespace
     {
-        using Code = GameWIP::Status::Types::Code;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Code;
+        using GameWIP::Status::Types::Status;
         using VoidResult = GameWIP::Status::Types::Result<void>;
         using SizeResult = GameWIP::Status::Types::Result<std::size_t>;
         using RequestResult = GameWIP::Status::Types::Result<std::uint64_t>;
@@ -32,7 +37,7 @@ namespace GameWIP::HID
             return Status::withDiagnostic(code, message);
         }
 
-        void runFeatureRequests(Internal::DeviceConnectionState &state, std::stop_token stop) noexcept
+        void runFeatureRequests(Internal::DeviceConnectionState &state, const std::stop_token &stop) noexcept
         {
             while(!stop.stop_requested())
             {
@@ -107,13 +112,15 @@ namespace GameWIP::HID
 
     GameWIP::Status::Types::Result<void> DeviceConnection::open(const DeviceInfo &device, DeviceConfiguration configuration) noexcept
     {
+        GAMEWIP_HID_DEVICE_PROFILE_ZONE("HID Device Connection Open");
+
         // Validate the connection state and requested limits.
         if(state_ != nullptr && state_->opened)
         {
             return VoidResult::failure(failure(Code::AlreadyOpen));
         }
 
-        if(device.path.empty() || device.path.find('\0') != std::string::npos || configuration.maximumPendingFeatureRequests == 0 ||
+        if(device.path.empty() || device.path.contains('\0') || configuration.maximumPendingFeatureRequests == 0 ||
            configuration.maximumPendingFeatureRequests > 256 || configuration.maximumFeatureReportBytes == 0 ||
            configuration.maximumFeatureReportBytes > 65536)
         {
@@ -141,8 +148,6 @@ namespace GameWIP::HID
                     return report.type == Types::ReportType::Input;
                 });
             state->native = std::move(opened.value().connection);
-            state->requests.reserve(configuration.maximumPendingFeatureRequests);
-            state->completions.reserve(configuration.maximumPendingFeatureRequests);
             state->opened = true;
             state_ = std::move(state);
             return VoidResult::success();
@@ -205,6 +210,8 @@ namespace GameWIP::HID
         std::span<std::byte> destination,
         std::chrono::milliseconds timeout) noexcept
     {
+        GAMEWIP_HID_DEVICE_PROFILE_ZONE("HID Device Read Input");
+
         // Validate the connection and destination.
         if(!isOpen())
         {
@@ -221,13 +228,24 @@ namespace GameWIP::HID
             return SizeResult::failure(failure(Code::Unsupported, "The HID interface does not define Input reports."));
         }
 
-        SizeResult result = SizeResult::failure(failure(Code::Unknown));
+        const auto boundedTimeout = std::min(timeout, std::chrono::milliseconds{std::numeric_limits<std::int32_t>::max()});
+        const auto readDeadline = std::chrono::steady_clock::now() + boundedTimeout;
+        std::unique_lock<std::timed_mutex> ioLock(state_->ioMutex, std::defer_lock);
+        const bool acquired = boundedTimeout == std::chrono::milliseconds::zero() ? ioLock.try_lock() : ioLock.try_lock_until(readDeadline);
+        if(!acquired)
         {
-            std::lock_guard ioLock(state_->ioMutex);
-            result = state_->native->readInput(destination, timeout);
+            return SizeResult::failure(failure(boundedTimeout == std::chrono::milliseconds::zero() ? Code::ResourceBusy : Code::TimedOut));
         }
+
+        const auto remaining = readDeadline - std::chrono::steady_clock::now();
+        const auto remainingMilliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(remaining);
+        SizeResult result = state_->native->readInput(destination, std::max(remainingMilliseconds, std::chrono::milliseconds::zero()));
         if(!result.ok())
         {
+            if(boundedTimeout == std::chrono::milliseconds::zero() && result.status().code() == Code::TimedOut)
+            {
+                return SizeResult::failure(failure(Code::WouldBlock));
+            }
             return result;
         }
 
@@ -246,6 +264,29 @@ namespace GameWIP::HID
             return SizeResult::failure(failure(Code::InvalidData, "The device returned an Input report outside its descriptor."));
         }
         return result;
+    }
+
+    GameWIP::Status::Types::Result<std::size_t> DeviceConnection::decodeInputReport(
+        std::span<const std::byte> reportBytes,
+        std::span<Types::DecodedInputValue> destination) const noexcept
+    {
+        if(!isOpen())
+        {
+            return SizeResult::failure(failure(Code::NotOpen));
+        }
+
+        if(state_->descriptor.source == Types::DescriptorSource::ReportDescriptor)
+        {
+            return GameWIP::HID::decodeInputReport(state_->descriptor, reportBytes, destination);
+        }
+
+        const auto view = reportView(state_->descriptor, Types::ReportType::Input, reportBytes);
+        if(!view.ok())
+        {
+            return SizeResult::failure(view.status());
+        }
+
+        return state_->native->decodeInputReport(state_->descriptor, reportBytes, destination);
     }
 
     GameWIP::Status::Types::Status DeviceConnection::writeOutput(std::span<const std::byte> report) noexcept
@@ -317,6 +358,9 @@ namespace GameWIP::HID
                 return RequestResult::failure(failure(Code::SizeLimitExceeded, "Feature-report request IDs are exhausted."));
             }
 
+            state_->requests.reserve(state_->configuration.maximumPendingFeatureRequests);
+            state_->completions.reserve(state_->configuration.maximumPendingFeatureRequests);
+
             Internal::FeatureReportRequest request{};
             request.id = state_->nextRequestId++;
             const std::uint64_t requestId = request.id;
@@ -333,8 +377,9 @@ namespace GameWIP::HID
                 try
                 {
                     state_->worker = std::jthread(
-                        [state = state_.get()](std::stop_token stop)
+                        [state = state_.get()](const std::stop_token &stop)
                         {
+                            GAMEWIP_HID_DEVICE_PROFILE_THREAD_NAME("GameWIP HID Feature Reports");
                             runFeatureRequests(*state, stop);
                         });
                 }

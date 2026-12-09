@@ -18,8 +18,8 @@ namespace GameWIP::HID
 
     namespace
     {
-        using Code = GameWIP::Status::Types::Code;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Code;
+        using GameWIP::Status::Types::Status;
         using DescriptorResult = GameWIP::Status::Types::Result<std::vector<std::byte>>;
 
         [[nodiscard]] Status failure(Code code, std::string_view message = {}) noexcept
@@ -167,7 +167,7 @@ namespace GameWIP::HID
             failed_ = true;
             return failure(Code::InvalidArgument, "String and designator ranges must be ordered.");
         }
-        if(static_cast<std::uint64_t>(definition.bitSize) * definition.reportCount > 65536U * 8U)
+        if(static_cast<std::uint64_t>(definition.bitSize) * definition.reportCount > std::uint64_t{65536} * 8U)
         {
             failed_ = true;
             return failure(Code::SizeLimitExceeded, "The report field exceeds the maximum report size.");
@@ -360,7 +360,9 @@ namespace GameWIP::HID
 
         // Encode the validated short item.
         const std::uint8_t sizeCode = dataLength == 4 ? 3 : dataLength;
-        bytes_.push_back(static_cast<std::byte>((tag << 4U) | (type << 2U) | sizeCode));
+        const std::uint32_t prefix =
+            (static_cast<std::uint32_t>(tag) << 4U) | (static_cast<std::uint32_t>(type) << 2U) | static_cast<std::uint32_t>(sizeCode);
+        bytes_.push_back(static_cast<std::byte>(prefix));
         for(std::uint8_t index = 0; index < dataLength; ++index)
         {
             bytes_.push_back(static_cast<std::byte>((value >> (index * 8U)) & 0xFFU));

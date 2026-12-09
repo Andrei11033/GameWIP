@@ -55,7 +55,7 @@ namespace GameWIP::HID::Internal
 
         // Worker synchronization
         std::mutex mutex{};
-        std::mutex ioMutex{};
+        std::timed_mutex ioMutex{};
         std::condition_variable_any condition{};
         std::jthread worker{};
 

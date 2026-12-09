@@ -17,8 +17,8 @@ namespace GameWIP::HID
 
     namespace
     {
-        using Code = GameWIP::Status::Types::Code;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Code;
+        using GameWIP::Status::Types::Status;
 
         [[nodiscard]] Status failure(Code code, std::string_view message = {}) noexcept
         {
@@ -76,7 +76,9 @@ namespace GameWIP::HID
                 const std::size_t byteIndex = static_cast<std::size_t>(destinationBit / 8U);
                 const std::uint8_t bitMask = static_cast<std::uint8_t>(1U << (destinationBit % 8U));
                 std::uint8_t byte = std::to_integer<std::uint8_t>(bytes[byteIndex]);
-                byte = ((value >> bit) & 1U) != 0 ? static_cast<std::uint8_t>(byte | bitMask) : static_cast<std::uint8_t>(byte & ~bitMask);
+                const std::uint32_t byteBits = byte;
+                const std::uint32_t maskBits = bitMask;
+                byte = static_cast<std::uint8_t>(((value >> bit) & 1U) != 0 ? (byteBits | maskBits) : (byteBits & ~maskBits));
                 bytes[byteIndex] = static_cast<std::byte>(byte);
             }
         }
@@ -206,9 +208,10 @@ namespace GameWIP::HID
             return failure(Code::InvalidArgument, "The field is not signed according to its logical minimum.");
         }
 
-        const std::int64_t bitMinimum = field.bitSize == 64 ? std::numeric_limits<std::int64_t>::min() : -(std::int64_t{1} << (field.bitSize - 1U));
+        const std::int64_t bitMinimum =
+            field.bitSize == 64 ? std::numeric_limits<std::int64_t>::min() : -static_cast<std::int64_t>(std::uint64_t{1} << (field.bitSize - 1U));
         const std::int64_t bitMaximum =
-            field.bitSize == 64 ? std::numeric_limits<std::int64_t>::max() : (std::int64_t{1} << (field.bitSize - 1U)) - 1;
+            field.bitSize == 64 ? std::numeric_limits<std::int64_t>::max() : static_cast<std::int64_t>(std::uint64_t{1} << (field.bitSize - 1U)) - 1;
 
         if(value < bitMinimum || value > bitMaximum || value < field.logicalMinimum || value > field.logicalMaximum)
         {

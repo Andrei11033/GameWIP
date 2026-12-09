@@ -17,8 +17,8 @@ namespace GameWIP::HID
 
     namespace
     {
-        using Code = GameWIP::Status::Types::Code;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Code;
+        using GameWIP::Status::Types::Status;
         using UnsignedResult = GameWIP::Status::Types::Result<std::uint64_t>;
         using SignedResult = GameWIP::Status::Types::Result<std::int64_t>;
         using SizeResult = GameWIP::Status::Types::Result<std::size_t>;
@@ -94,7 +94,7 @@ namespace GameWIP::HID
             {
                 const std::uint64_t sourceBit = bitOffset + bit;
                 const std::uint8_t byte = std::to_integer<std::uint8_t>(bytes[static_cast<std::size_t>(sourceBit / 8U)]);
-                const std::uint64_t set = (byte >> (sourceBit % 8U)) & 1U;
+                const std::uint64_t set = (static_cast<std::uint64_t>(byte) >> (sourceBit % 8U)) & 1U;
                 value |= set << bit;
             }
             return value;
@@ -118,6 +118,45 @@ namespace GameWIP::HID
             }
             const std::uint64_t mask = (std::uint64_t{1} << bits) - 1U;
             return -1 - static_cast<std::int64_t>((~value) & mask);
+        }
+
+        [[nodiscard]] Status countDecodedValues(const Types::Descriptor &descriptor, const Types::ReportLayout &layout, std::size_t &count) noexcept
+        {
+            if(layout.fieldIndexOffset > descriptor.reportFieldIndices.size() ||
+               layout.fieldCount > descriptor.reportFieldIndices.size() - layout.fieldIndexOffset)
+            {
+                return failure(Code::InvalidData, "The report field index range is invalid.");
+            }
+
+            count = 0;
+            const std::size_t end = static_cast<std::size_t>(layout.fieldIndexOffset) + layout.fieldCount;
+            for(std::size_t index = layout.fieldIndexOffset; index < end; ++index)
+            {
+                const std::uint32_t fieldIndex = descriptor.reportFieldIndices[index];
+                if(fieldIndex >= descriptor.fields.size())
+                {
+                    return failure(Code::InvalidData, "The report refers to a missing field.");
+                }
+
+                const Types::Field &field = descriptor.fields[fieldIndex];
+                if(field.reportIndex >= descriptor.reports.size() || &descriptor.reports[field.reportIndex] != &layout ||
+                   field.reportType != layout.type || field.reportId != layout.reportId)
+                {
+                    return failure(Code::InvalidData, "A field does not match its report layout.");
+                }
+
+                if(field.flags.constant || field.flags.bufferedBytes)
+                {
+                    continue;
+                }
+
+                if(field.reportCount == 0 || field.reportCount > std::numeric_limits<std::size_t>::max() - count)
+                {
+                    return failure(Code::InvalidData, "A decoded field has an invalid value count.");
+                }
+                count += field.reportCount;
+            }
+            return {};
         }
     } // namespace
 
@@ -153,6 +192,118 @@ namespace GameWIP::HID
         }
 
         return ReportViewResult::success({.type = type, .reportId = reportId, .payload = payload});
+    }
+
+    GameWIP::Status::Types::Result<std::size_t> maximumDecodedInputValues(const Types::Descriptor &descriptor) noexcept
+    {
+        std::size_t maximum = 0;
+        for(const Types::ReportLayout &layout : descriptor.reports)
+        {
+            if(layout.type != Types::ReportType::Input)
+            {
+                continue;
+            }
+
+            std::size_t count = 0;
+            const Status countStatus = countDecodedValues(descriptor, layout, count);
+            if(!countStatus.ok())
+            {
+                return sizeFailure(countStatus);
+            }
+            maximum = std::max(maximum, count);
+        }
+        return SizeResult::success(maximum);
+    }
+
+    GameWIP::Status::Types::Result<std::size_t> decodeInputReport(
+        const Types::Descriptor &descriptor,
+        std::span<const std::byte> reportBytes,
+        std::span<Types::DecodedInputValue> destination) noexcept
+    {
+        if(descriptor.source != Types::DescriptorSource::ReportDescriptor)
+        {
+            return SizeResult::failure(failure(Code::Unsupported, "The descriptor source does not expose portable report bit offsets."));
+        }
+
+        const ReportViewResult view = reportView(descriptor, Types::ReportType::Input, reportBytes);
+        if(!view.ok())
+        {
+            return sizeFailure(view.status());
+        }
+
+        const Types::ReportLayout *layout = findReport(descriptor, Types::ReportType::Input, view.value().reportId);
+        if(layout == nullptr)
+        {
+            return SizeResult::failure(failure(Code::NotFound, "The Input report layout is not present in the descriptor."));
+        }
+
+        std::size_t required = 0;
+        const Status countStatus = countDecodedValues(descriptor, *layout, required);
+        if(!countStatus.ok())
+        {
+            return sizeFailure(countStatus);
+        }
+        if(destination.size() < required)
+        {
+            return SizeResult::failure(failure(Code::DestinationTooSmall, "The decoded-value destination is too small."));
+        }
+
+        const ReportReader reader{descriptor, view.value()};
+        if(!reader.status().ok())
+        {
+            return sizeFailure(reader.status());
+        }
+
+        std::size_t outputIndex = 0;
+        const std::size_t end = static_cast<std::size_t>(layout->fieldIndexOffset) + layout->fieldCount;
+        for(std::size_t index = layout->fieldIndexOffset; index < end; ++index)
+        {
+            const std::uint32_t fieldIndex = descriptor.reportFieldIndices[index];
+            const Types::Field &field = descriptor.fields[fieldIndex];
+            if(field.flags.constant || field.flags.bufferedBytes)
+            {
+                continue;
+            }
+
+            const Types::InputValueKind fieldKind = decodedInputKind(field);
+            for(std::uint32_t valueIndex = 0; valueIndex < field.reportCount; ++valueIndex)
+            {
+                if(field.logicalMinimum < 0)
+                {
+                    const auto value = reader.readSigned(fieldIndex, valueIndex);
+                    if(!value.ok())
+                    {
+                        return sizeFailure(value.status());
+                    }
+                    const std::uint64_t rawValue = std::bit_cast<std::uint64_t>(value.value());
+                    const bool nullState = field.flags.nullState && (value.value() < field.logicalMinimum || value.value() > field.logicalMaximum);
+                    destination[outputIndex++] = {
+                        .fieldIndex = fieldIndex,
+                        .valueIndex = valueIndex,
+                        .rawValue = rawValue,
+                        .kind = nullState ? Types::InputValueKind::Null : fieldKind,
+                    };
+                }
+                else
+                {
+                    const auto value = reader.readUnsigned(fieldIndex, valueIndex);
+                    if(!value.ok())
+                    {
+                        return sizeFailure(value.status());
+                    }
+                    const bool nullState =
+                        field.flags.nullState && (value.value() < static_cast<std::uint64_t>(std::max(field.logicalMinimum, 0)) ||
+                                                  (field.logicalMaximum >= 0 && value.value() > static_cast<std::uint64_t>(field.logicalMaximum)));
+                    destination[outputIndex++] = {
+                        .fieldIndex = fieldIndex,
+                        .valueIndex = valueIndex,
+                        .rawValue = value.value(),
+                        .kind = nullState ? Types::InputValueKind::Null : fieldKind,
+                    };
+                }
+            }
+        }
+        return SizeResult::success(outputIndex);
     }
 
     ReportReader::ReportReader(const Types::Descriptor &descriptor, ReportView report) noexcept

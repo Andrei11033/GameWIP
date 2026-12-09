@@ -18,6 +18,7 @@ namespace GameWIP::HID
     namespace Internal
     {
         class DeviceConnectionState;
+        class DeviceMonitorState;
     } // namespace Internal
 
     /// ------------------------------------------------------------
@@ -42,7 +43,7 @@ namespace GameWIP::HID
 
         // Transport access
         std::uint32_t bus = 0;   ///< Backend bus identifier when available.
-        bool accessible = false; ///< Whether the current user can open the interface.
+        bool accessible = false; ///< Whether discovery opened its platform probe handle; requested report access can still fail.
     };
 
     /// ------------------------------------------------------------
@@ -90,7 +91,7 @@ namespace GameWIP::HID
         /// @brief Opens the interface identified by its enumerated UTF-8 path.
         [[nodiscard]] GameWIP::Status::Types::Result<void> open(const DeviceInfo &device, DeviceConfiguration configuration = {}) noexcept;
 
-        /// @brief Closes the interface and cancels pending Feature requests.
+        /// @brief Closes the interface, stops the Feature worker, and cancels queued requests.
         void close() noexcept;
 
         /// @brief Reports whether an interface is open.
@@ -104,15 +105,26 @@ namespace GameWIP::HID
 
         // Input and Output reports
         /// @brief Reads one Input report into caller storage.
+        /// @details A zero timeout polls without waiting. Returns `WouldBlock` when no report is ready and `ResourceBusy` when another HID
+        /// operation owns the transport.
         [[nodiscard]] GameWIP::Status::Types::Result<std::size_t> readInput(
             std::span<std::byte> destination,
             std::chrono::milliseconds timeout) noexcept;
+
+        /// @brief Decodes one previously read Input report using the opened descriptor.
+        /// @param reportBytes Complete report returned by readInput.
+        /// @param destination Caller-owned storage sized for maximumDecodedInputValues.
+        /// @return Number of decoded scalar values, or a failure if the report cannot be decoded.
+        [[nodiscard]] GameWIP::Status::Types::Result<std::size_t> decodeInputReport(
+            std::span<const std::byte> reportBytes,
+            std::span<Types::DecodedInputValue> destination) const noexcept;
 
         /// @brief Writes one Output report.
         [[nodiscard]] GameWIP::Status::Types::Status writeOutput(std::span<const std::byte> report) noexcept;
 
         // Feature reports
         /// @brief Queues a bounded asynchronous Feature-report read.
+        /// @details The first accepted request allocates queue storage and starts one worker for this connection.
         [[nodiscard]] GameWIP::Status::Types::Result<std::uint64_t> requestFeatureReport(std::uint8_t reportId) noexcept;
 
         /// @brief Copies the oldest completed Feature report, or returns WouldBlock.
@@ -128,4 +140,37 @@ namespace GameWIP::HID
 
     /// @brief Enumerates the HID interfaces visible to the current process.
     [[nodiscard]] GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumerateDevices() noexcept;
+
+    /// @brief Monitors HID interfaces without blocking the caller during discovery.
+    /// @details The first snapshot is enumerated in the background. Native device notifications trigger later snapshots. Discovery does not
+    /// periodically scan when a notification source is unavailable.
+    class DeviceMonitor final
+    {
+    public:
+        // Monitor lifetime
+        DeviceMonitor() noexcept;
+        ~DeviceMonitor();
+        DeviceMonitor(const DeviceMonitor &) = delete;
+        DeviceMonitor &operator=(const DeviceMonitor &) = delete;
+        /// @brief Transfers the monitor and its worker state from another instance.
+        DeviceMonitor(DeviceMonitor &&) noexcept;
+        /// @brief Replaces this monitor with the worker state owned by another instance.
+        DeviceMonitor &operator=(DeviceMonitor &&) noexcept;
+
+        /// @brief Starts asynchronous discovery and device-change monitoring.
+        [[nodiscard]] GameWIP::Status::Types::Result<void> open() noexcept;
+
+        /// @brief Stops discovery and joins its worker.
+        void close() noexcept;
+
+        /// @brief Takes a completed device snapshot without waiting.
+        /// @details Returns `false` when no snapshot is ready. A successful update replaces `destination`.
+        [[nodiscard]] GameWIP::Status::Types::Result<bool> poll(std::vector<DeviceInfo> &destination) noexcept;
+
+        /// @brief Reports whether the monitor is open.
+        [[nodiscard]] bool isOpen() const noexcept;
+
+    private:
+        std::unique_ptr<Internal::DeviceMonitorState> state_{};
+    };
 } // namespace GameWIP::HID

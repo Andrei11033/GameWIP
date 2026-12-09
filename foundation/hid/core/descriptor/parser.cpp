@@ -18,8 +18,8 @@ namespace GameWIP::HID
 
     namespace
     {
-        using Code = GameWIP::Status::Types::Code;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Code;
+        using GameWIP::Status::Types::Status;
         using DescriptorResult = GameWIP::Status::Types::Result<Types::Descriptor>;
 
         struct GlobalState
@@ -367,6 +367,11 @@ namespace GameWIP::HID
             field.unit = global.unit;
             field.reportId = global.reportId;
             field.reportType = type;
+            field.button = type == Types::ReportType::Input && !local.usages.empty();
+            for(const Types::UsageRange &usage : local.usages)
+            {
+                field.button = field.button && usage.first.page == 0x09 && usage.last.page == 0x09;
+            }
             field.rawFlags = flags;
             field.flags = {
                 (flags & 0x01U) != 0,
@@ -443,10 +448,11 @@ namespace GameWIP::HID
                     continue;
                 }
 
-                const std::size_t sizeCode = prefix & 0x03U;
+                const std::uint32_t prefixBits = prefix;
+                const std::size_t sizeCode = prefixBits & 0x03U;
                 const std::size_t dataLength = sizeCode == 3 ? 4 : sizeCode;
-                const std::uint8_t type = static_cast<std::uint8_t>((prefix >> 2U) & 0x03U);
-                const std::uint8_t tag = static_cast<std::uint8_t>((prefix >> 4U) & 0x0FU);
+                const std::uint8_t type = static_cast<std::uint8_t>((prefixBits >> 2U) & 0x03U);
+                const std::uint8_t tag = static_cast<std::uint8_t>((prefixBits >> 4U) & 0x0FU);
                 if(!validItemDataLength(type, tag, dataLength))
                 {
                     return failure(Code::InvalidData, "A known HID item has an invalid data length.");
@@ -796,5 +802,46 @@ namespace GameWIP::HID
             remaining -= length;
         }
         return nullptr;
+    }
+
+    std::optional<Types::Usage> usageAt(const Types::Descriptor &descriptor, const Types::Field &field, std::size_t usageIndex) noexcept
+    {
+        const bool nativeButtonStates =
+            descriptor.source == Types::DescriptorSource::NativeCapabilities && field.reportType == Types::ReportType::Input && field.button;
+        if((!field.flags.variable && !nativeButtonStates) || usageIndex >= field.reportCount || field.usageCount == 0 ||
+           field.usageOffset > descriptor.usageRanges.size() || field.usageCount > descriptor.usageRanges.size() - field.usageOffset)
+        {
+            return std::nullopt;
+        }
+
+        std::size_t remaining = usageIndex;
+        std::optional<Types::Usage> lastUsage;
+        const std::size_t end = static_cast<std::size_t>(field.usageOffset) + field.usageCount;
+        for(std::size_t index = field.usageOffset; index < end; ++index)
+        {
+            const Types::UsageRange &range = descriptor.usageRanges[index];
+            if(range.delimiterSet != 0)
+            {
+                continue;
+            }
+            if(range.first.page != range.last.page || range.last.id < range.first.id)
+            {
+                return std::nullopt;
+            }
+
+            const std::size_t count = static_cast<std::size_t>(range.last.id - range.first.id) + 1U;
+            lastUsage = range.last;
+            if(remaining < count)
+            {
+                return Types::Usage{range.first.page, static_cast<std::uint16_t>(range.first.id + remaining)};
+            }
+            remaining -= count;
+        }
+
+        if(field.flags.variable)
+        {
+            return lastUsage;
+        }
+        return std::nullopt;
     }
 } // namespace GameWIP::HID

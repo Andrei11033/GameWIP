@@ -5,5 +5,5 @@ gamewip_add_test_module(
         module.cpp
         hid_test.cpp
         hid_test.h
-    LINK_LIBRARIES HID TestSupport
+    LINK_LIBRARIES HID HIDDevice TestSupport
 )

@@ -35,8 +35,8 @@ namespace GameWIP::HID::Platform
 
     namespace
     {
-        using Code = GameWIP::Status::Types::Code;
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Code;
+        using GameWIP::Status::Types::Status;
         using InfoResult = GameWIP::Status::Types::Result<std::vector<DeviceInfo>>;
         using OpenResult = GameWIP::Status::Types::Result<OpenedDevice>;
         using SizeResult = GameWIP::Status::Types::Result<std::size_t>;

@@ -169,6 +169,7 @@ namespace GameWIP::HID::Types
         // Report interpretation
         std::uint8_t reportId = 0;                 ///< Report ID, or zero when IDs are not used.
         ReportType reportType = ReportType::Input; ///< Report containing this field.
+        bool button = false;                       ///< Whether the field uses usages from the HID Button page.
         FieldFlags flags{};                        ///< Main-item data and state flags.
         std::uint32_t rawFlags = 0;                ///< Complete Main-item flag value.
     };
@@ -191,6 +192,27 @@ namespace GameWIP::HID::Types
         {
             return static_cast<std::size_t>(bitLength / 8U + (bitLength % 8U != 0 ? 1U : 0U));
         }
+    };
+
+    /// @brief Numeric representation of one decoded Input value.
+    enum class InputValueKind : std::uint8_t
+    {
+        Boolean,        ///< A one-bit logical state encoded as zero or one.
+        Null,           ///< A null state outside the field's logical range.
+        SignedInteger,  ///< A signed logical value stored in two's-complement form.
+        UnsignedInteger ///< An unsigned logical value.
+    };
+
+    /// @brief One scalar decoded from an Input report.
+    struct DecodedInputValue
+    {
+        // Descriptor identity
+        std::uint32_t fieldIndex = 0; ///< Field index in the parsed descriptor.
+        std::uint32_t valueIndex = 0; ///< Zero-based value within the field.
+
+        // Logical value
+        std::uint64_t rawValue = 0;                            ///< Unsigned value or two's-complement signed bits.
+        InputValueKind kind = InputValueKind::UnsignedInteger; ///< Interpretation of rawValue.
     };
 
     /// @brief Opaque descriptor item retained for inspection.

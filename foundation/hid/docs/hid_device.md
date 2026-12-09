@@ -1,13 +1,139 @@
 @page hid_device HID device transport
 
-`GameWIP::HID::DeviceConnection` is built separately as `GameWIP::HIDDevice`.
-It enumerates native interfaces and provides checked Input, Output, and bounded
-asynchronous Feature-report access. The portable parser and codecs do not open
-devices or depend on a transport backend.
+`GameWIP::HID::DeviceConnection` and `GameWIP::HID::DeviceMonitor` are built
+separately as `GameWIP::HIDDevice`. They provide native interface discovery,
+checked Input and Output access, and bounded asynchronous Feature-report access.
+The portable parser and codecs do not open devices or depend on a transport
+backend.
 
-Transport methods use report bytes without a report-ID prefix when the descriptor
-does not use report IDs. Native backends add or remove any required transport
+`enumerateDevices()` performs a synchronous scan. Use `DeviceMonitor` when
+discovery must not block a frame or other latency-sensitive thread. `open()`
+starts a worker and returns without waiting for its initial scan. `poll()` is
+nonblocking: it returns `success(false)` when no new snapshot is ready, or
+replaces the caller's vector with the latest completed snapshot and returns
+`success(true)`. If multiple scans complete before a poll, only the newest
+snapshot is retained. The monitor responds to native HID arrival and removal
+notifications and does not periodically scan. Notification queue overflow
+triggers a fresh scan. If the native notification source cannot start or stops
+working, the worker publishes the error and one final snapshot, then stops;
+reopen the monitor to retry notification setup or use `enumerateDevices()` for
+an explicit scan.
+
+```cpp
+#include "hid/device.h"
+
+GameWIP::HID::DeviceMonitor monitor;
+if(!monitor.open().ok())
+{
+    return;
+}
+
+std::vector<GameWIP::HID::DeviceInfo> devices;
+for(;;)
+{
+    const auto updated = monitor.poll(devices);
+    if(!updated.ok())
+    {
+        break;
+    }
+    if(updated.value())
+    {
+        // This is a complete replacement snapshot. `accessible` reports
+        // whether enumeration could open a probe handle, not guaranteed I/O.
+        break;
+    }
+    // Continue the app loop; poll never waits for the worker.
+}
+monitor.close();
+```
+
+Use the UTF-8 `DeviceInfo::path` from a snapshot to open a connection. Names,
+serial numbers, and vendor/product IDs can be unavailable; the path is the
+transport locator for the current enumeration and should not be treated as a
+portable persistent identity. `accessible` indicates the probe result only;
+permissions or another process may still prevent the requested open.
+
+`DeviceConnection::descriptor()` returns the opened interface's report layout.
+`readInput()` returns one complete Input report into caller storage; pass those
+bytes to `decodeInputReport()` or the portable HID codec. `writeOutput()` takes
+one complete Output report, including its report-ID byte when the descriptor
+uses IDs. Native backends add or remove any platform-specific transport
 prefixes. Interfaces with only Output or Feature reports can still be opened.
+Passing a zero timeout to `readInput()` polls without waiting and returns
+`WouldBlock` when no report is ready. It returns `ResourceBusy` when another
+operation owns the connection's I/O path. Serialize connection operations from
+the caller; do not read and close or issue concurrent writes through the same
+connection.
+
+```cpp
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <span>
+#include <vector>
+
+#include "hid/device.h"
+#include "hid/report.h"
+
+GameWIP::HID::DeviceConnection connection;
+if(!connection.open(device).ok())
+{
+    return;
+}
+
+const GameWIP::HID::Types::Descriptor *descriptor = connection.descriptor();
+if(descriptor != nullptr)
+{
+    const auto capacity = GameWIP::HID::maximumDecodedInputValues(*descriptor);
+    std::size_t maximumReportBytes = 0;
+    for(const GameWIP::HID::Types::ReportLayout &layout : descriptor->reports)
+    {
+        if(layout.type == GameWIP::HID::Types::ReportType::Input)
+        {
+            const std::size_t reportIdBytes = descriptor->usesReportIds ? 1U : 0U;
+            maximumReportBytes = std::max(maximumReportBytes, layout.byteLength() + reportIdBytes);
+        }
+    }
+
+    if(capacity.ok() && maximumReportBytes != 0)
+    {
+        std::vector<std::byte> report(maximumReportBytes);
+        std::vector<GameWIP::HID::Types::DecodedInputValue> values(capacity.value());
+        const auto read = connection.readInput(report, std::chrono::milliseconds::zero());
+        if(read.ok())
+        {
+            const auto decoded = connection.decodeInputReport(
+                std::span<const std::byte>{report}.first(read.value()), values);
+            if(decoded.ok())
+            {
+                for(const GameWIP::HID::Types::DecodedInputValue &value :
+                    std::span<const GameWIP::HID::Types::DecodedInputValue>{values}.first(decoded.value()))
+                {
+                    // Inspect value.fieldIndex, value.valueIndex, value.kind, and value.rawValue.
+                }
+            }
+        }
+        // WouldBlock is the normal result when a nonblocking read has no report.
+    }
+}
+connection.close();
+```
+
+Reuse the buffers in a hot path. Check every returned status; an opened
+interface may expose reports unsupported by a given native transport operation.
+
+Feature-report requests allocate their bounded queues and start one worker only
+when the first request is accepted. A successful request is delivered through
+`pollFeatureReport`; queue saturation returns `ResourceBusy`, and queue or
+worker creation failures are returned by `requestFeatureReport`. `close` stops
+the worker, waits for any active native request to finish, and discards queued
+requests and unread completions.
+
+`pollFeatureReport()` returns a completion record for the oldest completed
+request. The outer result reports whether polling succeeded; inspect
+`completion.operationStatus` for the native request result and use
+`completion.bytesWritten` to bound the returned bytes. A report completion may
+fail even when the poll itself succeeds.
 
 Windows user-mode HID APIs expose preparsed capabilities rather than the raw
 report descriptor. Native capability layouts retain field metadata but do not

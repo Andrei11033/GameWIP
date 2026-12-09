@@ -15,6 +15,7 @@ namespace GameWIP::TestSupport::Internal
 
     using GameWIP::Status::Types::Code;
     using GameWIP::Status::Types::NativeCode;
+    using GameWIP::Status::Types::NativeCodeDomain;
     using GameWIP::Status::Types::Status;
 
     Status failureStatus(Code code, std::optional<NativeCode> nativeCode) noexcept

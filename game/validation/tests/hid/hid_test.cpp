@@ -5,6 +5,7 @@
 
 #include "hid/builder.h"
 #include "hid/descriptor.h"
+#include "hid/device.h"
 #include "hid/report.h"
 #include "hid/usage.h"
 #include "hid/version.h"
@@ -12,11 +13,13 @@
 #include "validation/tests/internal/helpers/runner_helpers.h"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <span>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace
@@ -44,6 +47,65 @@ namespace
         std::byte{0xC0},                  // End Collection
     };
 
+    constexpr std::array kNullStateDescriptor{
+        std::byte{0x05}, std::byte{0x01}, // Usage Page (Generic Desktop)
+        std::byte{0x09}, std::byte{0x05}, // Usage (Game Pad)
+        std::byte{0xA1}, std::byte{0x01}, // Collection (Application)
+        std::byte{0x15}, std::byte{0x00}, // Logical Minimum (0)
+        std::byte{0x25}, std::byte{0x02}, // Logical Maximum (2)
+        std::byte{0x75}, std::byte{0x02}, // Report Size (2)
+        std::byte{0x95}, std::byte{0x01}, // Report Count (1)
+        std::byte{0x09}, std::byte{0x30}, // Usage (X)
+        std::byte{0x81}, std::byte{0x42}, // Input (Data, Variable, Null State)
+        std::byte{0x75}, std::byte{0x06}, // Report Size (6)
+        std::byte{0x95}, std::byte{0x01}, // Report Count (1)
+        std::byte{0x81}, std::byte{0x03}, // Input (Constant, Variable)
+        std::byte{0xC0},                  // End Collection
+    };
+
+    constexpr std::array kButtonArrayDescriptor{
+        std::byte{0x05}, std::byte{0x01}, // Usage Page (Generic Desktop)
+        std::byte{0x09}, std::byte{0x05}, // Usage (Game Pad)
+        std::byte{0xA1}, std::byte{0x01}, // Collection (Application)
+        std::byte{0x05}, std::byte{0x09}, // Usage Page (Button)
+        std::byte{0x19}, std::byte{0x01}, // Usage Minimum (Button 1)
+        std::byte{0x29}, std::byte{0x05}, // Usage Maximum (Button 5)
+        std::byte{0x15}, std::byte{0x00}, // Logical Minimum (0)
+        std::byte{0x25}, std::byte{0x05}, // Logical Maximum (5)
+        std::byte{0x75}, std::byte{0x03}, // Report Size (3)
+        std::byte{0x95}, std::byte{0x02}, // Report Count (2)
+        std::byte{0x81}, std::byte{0x00}, // Input (Data, Array, Absolute)
+        std::byte{0xC0},                  // End Collection
+    };
+
+    constexpr std::array kSurplusVariableUsagesDescriptor{
+        std::byte{0x05}, std::byte{0x01}, // Usage Page (Generic Desktop)
+        std::byte{0x09}, std::byte{0x05}, // Usage (Game Pad)
+        std::byte{0xA1}, std::byte{0x01}, // Collection (Application)
+        std::byte{0x15}, std::byte{0x00}, // Logical Minimum (0)
+        std::byte{0x25}, std::byte{0xFF}, // Logical Maximum (255)
+        std::byte{0x75}, std::byte{0x08}, // Report Size (8)
+        std::byte{0x95}, std::byte{0x03}, // Report Count (3)
+        std::byte{0x19}, std::byte{0x30}, // Usage Minimum (X)
+        std::byte{0x29}, std::byte{0x31}, // Usage Maximum (Y)
+        std::byte{0x81}, std::byte{0x02}, // Input (Data, Variable, Absolute)
+        std::byte{0xC0},                  // End Collection
+    };
+
+    constexpr std::array kSurplusArrayUsagesDescriptor{
+        std::byte{0x05}, std::byte{0x01}, // Usage Page (Generic Desktop)
+        std::byte{0x09}, std::byte{0x05}, // Usage (Game Pad)
+        std::byte{0xA1}, std::byte{0x01}, // Collection (Application)
+        std::byte{0x15}, std::byte{0x00}, // Logical Minimum (0)
+        std::byte{0x25}, std::byte{0xFF}, // Logical Maximum (255)
+        std::byte{0x75}, std::byte{0x08}, // Report Size (8)
+        std::byte{0x95}, std::byte{0x03}, // Report Count (3)
+        std::byte{0x19}, std::byte{0x30}, // Usage Minimum (X)
+        std::byte{0x29}, std::byte{0x31}, // Usage Maximum (Y)
+        std::byte{0x81}, std::byte{0x00}, // Input (Data, Array, Absolute)
+        std::byte{0xC0},                  // End Collection
+    };
+
     /// ------------------------------------------------------------
     /// Standards and descriptor parsing
     /// ------------------------------------------------------------
@@ -58,6 +120,41 @@ namespace
         static_cast<void>(context.expectTrue("Generic Desktop usage page has a name", !HID::usagePageName(0x01).empty()));
         static_cast<void>(context.expectTrue("X axis usage has a name", !HID::usageInfo({.page = 0x01, .id = 0x30}).name.empty()));
         static_cast<void>(context.expectTrue("unknown usage remains numeric", HID::usageInfo({.page = 0xFF00, .id = 0x1234}).name.empty()));
+    }
+
+    void testDeviceMonitor(TestSupport::Context &context)
+    {
+        HID::DeviceMonitor monitor{};
+        const auto opened = monitor.open();
+        if(!context.expectTrue("HID device monitor opens", opened.ok()))
+        {
+            return;
+        }
+
+        std::vector<HID::DeviceInfo> devices{};
+        bool receivedSnapshot = false;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+        while(std::chrono::steady_clock::now() < deadline)
+        {
+            const auto update = monitor.poll(devices);
+            if(!context.expectTrue("HID monitor polling succeeds", update.ok()))
+            {
+                monitor.close();
+                return;
+            }
+            if(update.value())
+            {
+                receivedSnapshot = true;
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds{5});
+        }
+
+        static_cast<void>(context.expectTrue("HID monitor publishes its initial snapshot", receivedSnapshot));
+        static_cast<void>(context.expectTrue("HID monitor remains open after publishing", monitor.isOpen()));
+        monitor.close();
+        static_cast<void>(context.expectFalse("HID monitor closes", monitor.isOpen()));
+        static_cast<void>(context.expectEq("closed HID monitor rejects polling", Status::Code::NotOpen, monitor.poll(devices).status().code()));
     }
 
     void testDescriptorParsing(TestSupport::Context &context)
@@ -138,6 +235,41 @@ namespace
         }
     }
 
+    void testUsageResolution(TestSupport::Context &context)
+    {
+        const auto variable = HID::parseReportDescriptor(kSurplusVariableUsagesDescriptor);
+        if(!context.expectTrue("variable field with fewer usages than values parses", variable.ok()))
+        {
+            return;
+        }
+
+        const HID::Types::Field &variableField = variable.value().fields.front();
+        const auto firstUsage = HID::usageAt(variable.value(), variableField, 0);
+        const auto secondUsage = HID::usageAt(variable.value(), variableField, 1);
+        const auto surplusUsage = HID::usageAt(variable.value(), variableField, 2);
+        static_cast<void>(
+            context.expectTrue("first variable value resolves to X", firstUsage.has_value() && *firstUsage == HID::Types::Usage{0x01, 0x30}));
+        static_cast<void>(
+            context.expectTrue("second variable value resolves to Y", secondUsage.has_value() && *secondUsage == HID::Types::Usage{0x01, 0x31}));
+        static_cast<void>(context.expectTrue(
+            "surplus variable value repeats final usage Y",
+            surplusUsage.has_value() && *surplusUsage == HID::Types::Usage{0x01, 0x31}));
+        static_cast<void>(
+            context.expectFalse("value index past report count has no usage", HID::usageAt(variable.value(), variableField, 3).has_value()));
+
+        const auto array = HID::parseReportDescriptor(kSurplusArrayUsagesDescriptor);
+        if(!context.expectTrue("array field with fewer usages than values parses", array.ok()))
+        {
+            return;
+        }
+
+        const HID::Types::Field &arrayField = array.value().fields.front();
+        static_cast<void>(
+            context.expectFalse("array selector index does not resolve to a usage", HID::usageAt(array.value(), arrayField, 0).has_value()));
+        static_cast<void>(
+            context.expectFalse("surplus array selector index does not resolve to a usage", HID::usageAt(array.value(), arrayField, 2).has_value()));
+    }
+
     /// ------------------------------------------------------------
     /// Checked report reading and writing
     /// ------------------------------------------------------------
@@ -163,6 +295,29 @@ namespace
         static_cast<void>(context.expectEq("first button is pressed", std::uint64_t{1}, reader.readUnsigned(0, 0).value()));
         static_cast<void>(context.expectEq("second button is released", std::uint64_t{0}, reader.readUnsigned(0, 1).value()));
         static_cast<void>(context.expectEq("third button is pressed", std::uint64_t{1}, reader.readUnsigned(0, 2).value()));
+
+        std::array<HID::Types::DecodedInputValue, 3> decoded{};
+        const auto maximumValues = HID::maximumDecodedInputValues(descriptor);
+        static_cast<void>(context.expectTrue("maximum decoded input capacity is available", maximumValues.ok()));
+        if(maximumValues.ok())
+        {
+            static_cast<void>(context.expectEq("padding is excluded from decoded input capacity", std::size_t{3}, maximumValues.value()));
+        }
+        const auto decodedValues = HID::decodeInputReport(descriptor, reportBytes, decoded);
+        static_cast<void>(context.expectTrue("generic input report decoding succeeds", decodedValues.ok()));
+        if(decodedValues.ok())
+        {
+            static_cast<void>(context.expectEq("three button values are decoded", std::size_t{3}, decodedValues.value()));
+            static_cast<void>(context.expectEq("decoded values retain their field index", std::uint32_t{0}, decoded[0].fieldIndex));
+            static_cast<void>(context.expectEq("decoded values retain their component index", std::uint32_t{2}, decoded[2].valueIndex));
+            static_cast<void>(context.expectEq("one-bit controls use the boolean kind", HID::Types::InputValueKind::Boolean, decoded[0].kind));
+            static_cast<void>(context.expectEq("decoded button state matches the report", std::uint64_t{1}, decoded[0].rawValue));
+            static_cast<void>(context.expectEq("decoded released button remains visible", std::uint64_t{0}, decoded[1].rawValue));
+        }
+        static_cast<void>(context.expectEq(
+            "generic decoder rejects undersized output storage",
+            Status::Code::DestinationTooSmall,
+            HID::decodeInputReport(descriptor, reportBytes, std::span<HID::Types::DecodedInputValue>{decoded}.first(2)).status().code()));
         static_cast<void>(context.expectEq(
             "invalid report ID is rejected",
             Status::Code::NotFound,
@@ -181,6 +336,119 @@ namespace
         static_cast<void>(context.expectEq("writer preserves the exact bit layout", std::byte{0x05}, payload[0]));
         static_cast<void>(
             context.expectEq("out-of-range field value is rejected", Status::Code::InvalidArgument, writer.writeUnsigned(0, 2, 0).code()));
+    }
+
+    void testNullStateDecoding(TestSupport::Context &context)
+    {
+        const auto parsed = HID::parseReportDescriptor(kNullStateDescriptor);
+        if(!context.expectTrue("Null State descriptor parses", parsed.ok()))
+        {
+            return;
+        }
+
+        const std::array reportBytes{std::byte{0x03}};
+        std::array<HID::Types::DecodedInputValue, 1> decoded{};
+        const auto result = HID::decodeInputReport(parsed.value(), reportBytes, decoded);
+        if(!context.expectTrue("Null State Input report decodes", result.ok()))
+        {
+            return;
+        }
+
+        static_cast<void>(context.expectEq("one scalar value is decoded", std::size_t{1}, result.value()));
+        static_cast<void>(context.expectEq("out-of-range Null State value is retained", std::uint64_t{3}, decoded[0].rawValue));
+        static_cast<void>(context.expectEq("out-of-range value is marked unavailable", HID::Types::InputValueKind::Null, decoded[0].kind));
+    }
+
+    void testBufferedInputHasNoScalarValues(TestSupport::Context &context)
+    {
+        const std::array usages{HID::Types::UsageRange{.first = {.page = 0xFF00, .id = 0x01}, .last = {.page = 0xFF00, .id = 0x01}}};
+        HID::DescriptorBuilder builder;
+        static_cast<void>(context.expectTrue(
+            "builder opens vendor application collection",
+            builder.beginCollection({.usages = usages, .type = HID::Types::CollectionType::Application}).ok()));
+
+        const HID::FieldDefinition field{
+            .usages = usages,
+            .flags = {.bufferedBytes = true},
+            .logicalMaximum = 255,
+            .bitSize = 8,
+            .reportCount = 4,
+            .reportType = HID::Types::ReportType::Input,
+        };
+        static_cast<void>(context.expectTrue("builder adds buffered Input field", builder.addField(field).ok()));
+        static_cast<void>(context.expectTrue("builder closes vendor collection", builder.endCollection().ok()));
+
+        auto built = std::move(builder).finish();
+        if(!context.expectTrue("builder emits buffered Input layout", built.ok()))
+        {
+            return;
+        }
+
+        const auto parsed = HID::parseReportDescriptor(built.value());
+        if(!context.expectTrue("buffered Input descriptor parses", parsed.ok()))
+        {
+            return;
+        }
+
+        const auto maximumValues = HID::maximumDecodedInputValues(parsed.value());
+        static_cast<void>(context.expectTrue("buffered Input scalar capacity is available", maximumValues.ok()));
+        if(maximumValues.ok())
+        {
+            static_cast<void>(context.expectEq("buffered Input fields need no scalar slots", std::size_t{0}, maximumValues.value()));
+        }
+
+        const std::array reportBytes{std::byte{0x11}, std::byte{0x22}, std::byte{0x33}, std::byte{0x44}};
+        const auto decoded = HID::decodeInputReport(parsed.value(), reportBytes, std::span<HID::Types::DecodedInputValue>{});
+        static_cast<void>(context.expectTrue("buffered Input report decodes without scalar storage", decoded.ok()));
+        if(decoded.ok())
+        {
+            static_cast<void>(context.expectEq("buffered Input report produces no scalar values", std::size_t{0}, decoded.value()));
+        }
+    }
+
+    void testButtonArrayDecoding(TestSupport::Context &context)
+    {
+        const auto parsed = HID::parseReportDescriptor(kButtonArrayDescriptor);
+        if(!context.expectTrue("Button Array descriptor parses", parsed.ok()))
+        {
+            return;
+        }
+
+        const HID::Types::Field &field = parsed.value().fields.front();
+        static_cast<void>(context.expectTrue("Button Array metadata retains its usage page", field.button));
+        static_cast<void>(context.expectTrue("Button Array metadata retains selector semantics", !field.flags.variable));
+        static_cast<void>(context.expectEq(
+            "Button Array fields use numeric Input values",
+            HID::Types::InputValueKind::UnsignedInteger,
+            HID::decodedInputKind(field)));
+
+        std::array<HID::Types::DecodedInputValue, 2> decoded{};
+        const auto result = HID::decodeInputReport(parsed.value(), std::array{std::byte{0x23}}, decoded);
+        if(!context.expectTrue("Button Array selectors decode", result.ok()))
+        {
+            return;
+        }
+
+        static_cast<void>(context.expectEq("two selectors are decoded", std::size_t{2}, result.value()));
+        static_cast<void>(context.expectEq("first selector preserves its usage value", std::uint64_t{3}, decoded[0].rawValue));
+        static_cast<void>(context.expectEq("second selector preserves its usage value", std::uint64_t{4}, decoded[1].rawValue));
+        static_cast<void>(context.expectEq("Button Array selector remains numeric", HID::Types::InputValueKind::UnsignedInteger, decoded[0].kind));
+        static_cast<void>(context.expectEq("Button Array selector remains numeric", HID::Types::InputValueKind::UnsignedInteger, decoded[1].kind));
+
+        HID::Types::Descriptor nativeCapabilities = parsed.value();
+        nativeCapabilities.source = HID::Types::DescriptorSource::NativeCapabilities;
+        const HID::Types::Field &nativeButtonField = nativeCapabilities.fields.front();
+        static_cast<void>(context.expectTrue("native Button Array retains its source flags", !nativeButtonField.flags.variable));
+        static_cast<void>(context.expectTrue(
+            "native button values resolve to individual usages",
+            HID::decodedInputUsesPerUsageValues(nativeCapabilities, nativeButtonField)));
+        static_cast<void>(context.expectEq(
+            "native button values are Boolean states",
+            HID::Types::InputValueKind::Boolean,
+            HID::decodedInputKind(nativeCapabilities, nativeButtonField)));
+        static_cast<void>(context.expectTrue(
+            "report-descriptor array selectors do not resolve per usage",
+            !HID::decodedInputUsesPerUsageValues(parsed.value(), field)));
     }
 
     void testBuilderAndBufferedFields(TestSupport::Context &context)
@@ -279,8 +547,13 @@ namespace GameWIP::Test
         TestSupport::Runner runner(reportOptions);
 
         runner.runSuite("HID standards and usage names", testStandardsVersion);
+        runner.runSuite("HID asynchronous device monitor", testDeviceMonitor);
         runner.runSuite("HID descriptor parsing", testDescriptorParsing);
+        runner.runSuite("HID usage resolution", testUsageResolution);
         runner.runSuite("HID report codec", testReportCodec);
+        runner.runSuite("HID Null State decoding", testNullStateDecoding);
+        runner.runSuite("HID buffered Input without scalar values", testBufferedInputHasNoScalarValues);
+        runner.runSuite("HID Button Array decoding", testButtonArrayDecoding);
         runner.runSuite("HID descriptor builder", testBuilderAndBufferedFields);
 
         const TestSupport::Types::Reporting::Summary result = runner.result();

@@ -1,1 +1,1 @@
-target_sources(HIDDevice PRIVATE transport.cpp)
+target_sources(HIDDevice PRIVATE monitor.cpp transport.cpp)
