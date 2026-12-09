@@ -31,6 +31,73 @@ function Initialize-GameWipTestPresetBuild
     Invoke-GameWipBuildPreset -Name $Name -Fresh:$Fresh
 }
 
+function Read-GameWipSanitizerGameBuildChoice
+{
+    $answer = Read-Host 'Also build the GameWIP executable with sanitizer instrumentation? [y/N]'
+    return $answer -match '^(y|yes)$'
+}
+
+function Get-GameWipSanitizerValidationOperation
+{
+    param(
+        [Parameter(Mandatory = $true)][ValidateSet('asan', 'ubsan')][string]$Name,
+        [switch]$BuildGame
+    )
+
+    $sanitizerName = switch ($Name)
+    {
+        'asan'
+        {
+            'AddressSanitizer'
+        }
+        'ubsan'
+        {
+            'UndefinedBehaviorSanitizer'
+        }
+    }
+    $buildDirectory = Get-GameWipRepositoryRelativePath -Path (Get-GameWipBuildDirectory -PresetName $Name)
+    $summary = if ($BuildGame)
+    {
+        "Build the game and run $sanitizerName validation from a clean build tree."
+    }
+    else
+    {
+        "Run $sanitizerName validation from a clean build tree."
+    }
+
+    $plan = @(
+        "Remove '$buildDirectory' completely."
+        "Configure/build $sanitizerName tests."
+    )
+    if ($BuildGame)
+    {
+        $plan += "Build the GameWIP executable with $sanitizerName."
+    }
+    $plan += 'Run CTest.'
+
+    return [pscustomobject]@{
+        Summary = $summary
+        Plan = $plan
+    }
+}
+
+function Invoke-GameWipSanitizerValidation
+{
+    param(
+        [Parameter(Mandatory = $true)][ValidateSet('asan', 'ubsan')][string]$Name,
+        [switch]$BuildGame
+    )
+
+    # Keep tests-only as the preset default; opt into the runtime target when requested.
+    Invoke-GameWipConfigurePreset -Name $Name -Fresh -BuildGame:$BuildGame
+    Invoke-GameWipBuildPreset -Name $Name
+    if ($BuildGame)
+    {
+        Invoke-GameWipBuildTarget -Name $Name -Target GameWIP
+    }
+    Invoke-GameWipTestPreset -Name $Name -UseWorkspaceTemp -NoBuild
+}
+
 function Invoke-GameWipTestPreset
 {
     param([Parameter(Mandatory = $true)][string]$Name, [switch]$UseWorkspaceTemp, [switch]$NoBuild, [switch]$Fresh)

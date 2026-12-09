@@ -257,7 +257,7 @@ function Show-GameWipHelp
     Write-Host '      [-InputBackends <list>]'
     Write-Host '  runtime [-SkipBuild]'
     Write-Host '  bundle [id] [-SkipBuild] [-CleanBuild]'
-    Write-Host '  doc [-CleanBuild] | analyze [-CleanBuild] | cov | asan | ubsan | links'
+    Write-Host '  doc [-CleanBuild] | analyze [-CleanBuild] | cov | asan [-BuildGame] | ubsan [-BuildGame] | links'
     Write-Host '  bench <run|dry-run|list|compare> [options]'
     Write-Host '  history list [all] | history show [latest|run-name] | history clean [run-name|all]'
     Write-Host '  list | help'

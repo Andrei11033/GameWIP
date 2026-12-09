@@ -188,8 +188,8 @@ keeps each target in a separate build tree. `GAMEWIP_LLVM_MINGW_ROOT` and
 | `profile` | `RelWithDebInfo` | `GameWIP` | Tracy game build; `--startup-tests` profiles embedded validation. |
 | `release` | `Release` with interprocedural optimization | `GameWIP` | Distributable game without validation, profiling, or assertions. |
 | `coverage` | `Debug` | `GameWIPTests`, coverage target | Correctness tests with coverage instrumentation. |
-| `asan` | `Debug` | `GameWIPTests` | AddressSanitizer validation build. |
-| `ubsan` | `Debug` | `GameWIPTests` | UndefinedBehaviorSanitizer validation build. |
+| `asan` | `Debug` | `GameWIPTests` (optionally `GameWIP`) | AddressSanitizer validation build. |
+| `ubsan` | `Debug` | `GameWIPTests` (optionally `GameWIP`) | UndefinedBehaviorSanitizer validation build. |
 | `analyze` | `RelWithDebInfo` | `static-analysis` target | clang-tidy and clang-format checks for maintained C++ sources. |
 | `docs` | `Release` | `docs` target | Doxygen documentation only. |
 
@@ -238,6 +238,17 @@ a fresh build. AddressSanitizer supports AMD64 only:
 .\gamewip.bat asan
 ```
 
+The helper builds and tests only `GameWIPTests` by default. Add `-BuildGame` to
+also compile the runtime executable with AddressSanitizer instrumentation:
+
+```powershell
+.\gamewip.bat asan -BuildGame
+```
+
+The executable is written to `build/windows-amd64/asan/GameWIP.exe` for the
+default Windows AMD64 target and can be run to reproduce runtime issues under
+AddressSanitizer.
+
 ### Configure UndefinedBehaviorSanitizer
 
 ```powershell
@@ -262,6 +273,12 @@ a fresh build:
 
 ```powershell
 .\gamewip.bat ubsan
+```
+
+Use the same opt-in to build the runtime executable with UBSan:
+
+```powershell
+.\gamewip.bat ubsan -BuildGame
 ```
 
 ## Project options

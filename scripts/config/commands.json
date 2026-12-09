@@ -178,6 +178,11 @@
       "description": "Build the selected preset before running its project command."
     },
     {
+      "id": "BuildGame",
+      "kind": "switch",
+      "description": "Also build the GameWIP executable with AddressSanitizer or UndefinedBehaviorSanitizer instrumentation."
+    },
+    {
       "id": "LogLevel",
       "kind": "choice",
       "valueName": "level",
@@ -298,8 +303,8 @@
     "doc": ["PythonPath", "CleanBuild"],
     "analyze": ["CleanBuild"],
     "cov": [],
-    "asan": [],
-    "ubsan": [],
+    "asan": ["BuildGame"],
+    "ubsan": ["BuildGame"],
     "bench": [
       "BenchmarkProfile",
       "NameFilter",
@@ -562,7 +567,7 @@
     {
       "id": "asan",
       "title": "AddressSanitizer",
-      "description": "Recreate the selected target tree, then run AddressSanitizer validation.",
+      "description": "Recreate the selected target tree and run AddressSanitizer tests; -BuildGame also builds the runtime executable.",
       "group": "quality",
       "visible": true,
       "network": false,
@@ -572,7 +577,7 @@
     {
       "id": "ubsan",
       "title": "UndefinedBehaviorSanitizer",
-      "description": "Recreate the selected target tree, then run UndefinedBehaviorSanitizer validation.",
+      "description": "Recreate the selected target tree and run UndefinedBehaviorSanitizer tests; -BuildGame also builds the runtime executable.",
       "group": "quality",
       "visible": true,
       "network": false,

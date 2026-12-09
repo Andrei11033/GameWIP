@@ -38,6 +38,7 @@ param(
     [switch]$WindowEvents,
     [string]$InputBackends,
     [switch]$BuildBeforeRun,
+    [switch]$BuildGame,
     [switch]$SkipBuild,
     [switch]$CleanBuild,
     [switch]$Offline,
@@ -847,37 +848,27 @@ $result = Invoke-GameWipOperation `
 
         'asan'
         {
-            $relativeBuildDirectory = Get-GameWipRepositoryRelativePath -Path (Get-GameWipBuildDirectory -PresetName asan)
+            $operation = Get-GameWipSanitizerValidationOperation -Name asan -BuildGame:$BuildGame
+
             Invoke-GameWipMutation `
-                -Summary 'Run AddressSanitizer validation from a clean build tree.' `
+                -Summary $operation.Summary `
                 -Risk local `
-                -Plan @(
-                "Remove '$relativeBuildDirectory' completely.",
-                'Configure/build asan.',
-                'Run CTest.'
-            ) `
+                -Plan $operation.Plan `
                 -Body {
-                Invoke-GameWipConfigurePreset -Name asan -Fresh
-                Invoke-GameWipBuildPreset -Name asan
-                Invoke-GameWipTestPreset -Name asan -UseWorkspaceTemp -NoBuild
+                Invoke-GameWipSanitizerValidation -Name asan -BuildGame:$BuildGame
             } | Out-Null
         }
 
         'ubsan'
         {
-            $relativeBuildDirectory = Get-GameWipRepositoryRelativePath -Path (Get-GameWipBuildDirectory -PresetName ubsan)
+            $operation = Get-GameWipSanitizerValidationOperation -Name ubsan -BuildGame:$BuildGame
+
             Invoke-GameWipMutation `
-                -Summary 'Run UndefinedBehaviorSanitizer validation from a clean build tree.' `
+                -Summary $operation.Summary `
                 -Risk local `
-                -Plan @(
-                "Remove '$relativeBuildDirectory' completely.",
-                'Configure/build ubsan.',
-                'Run CTest.'
-            ) `
+                -Plan $operation.Plan `
                 -Body {
-                Invoke-GameWipConfigurePreset -Name ubsan -Fresh
-                Invoke-GameWipBuildPreset -Name ubsan
-                Invoke-GameWipTestPreset -Name ubsan -UseWorkspaceTemp -NoBuild
+                Invoke-GameWipSanitizerValidation -Name ubsan -BuildGame:$BuildGame
             } | Out-Null
         }
 

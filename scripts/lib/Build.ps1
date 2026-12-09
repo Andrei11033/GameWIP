@@ -131,7 +131,8 @@ function Invoke-GameWipConfigurePreset
     param(
         [Parameter(Mandatory = $true)][string]$Name,
         [switch]$Fresh,
-        [switch]$Offline
+        [switch]$Offline,
+        [switch]$BuildGame
     )
 
     # Build target-specific CMake arguments and output paths.
@@ -157,6 +158,12 @@ function Invoke-GameWipConfigurePreset
         $toolchainRoot = Get-GameWipBuildTargetToolchainRoot -Target $target
         $arguments += "-D$toolchainRootVariable=$toolchainRoot"
     }
+
+    if ($BuildGame)
+    {
+        $arguments += '-DGAMEWIP_BUILD_GAME=ON'
+    }
+
     $offlineValue = if ($Offline)
     {
         'ON'

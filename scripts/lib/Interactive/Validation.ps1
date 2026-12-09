@@ -215,21 +215,18 @@ function Show-GameWipValidationMenu
 
             'asan'
             {
+                $buildGame = Read-GameWipSanitizerGameBuildChoice
+                $operation = Get-GameWipSanitizerValidationOperation -Name asan -BuildGame:$buildGame
+
                 Invoke-GameWipInteractiveOperation `
                     -Label 'asan' `
                     -Body {
                     Invoke-GameWipMutation `
-                        -Summary 'Run AddressSanitizer validation from a clean build tree.' `
+                        -Summary $operation.Summary `
                         -Risk local `
-                        -Plan @(
-                        "Remove '$(Get-GameWipRepositoryRelativePath -Path (Get-GameWipBuildDirectory -PresetName asan))' completely."
-                        'Configure/build asan.'
-                        'Run CTest.'
-                    ) `
+                        -Plan $operation.Plan `
                         -Body {
-                        Invoke-GameWipConfigurePreset -Name asan -Fresh
-                        Invoke-GameWipBuildPreset -Name asan
-                        Invoke-GameWipTestPreset -Name asan -UseWorkspaceTemp -NoBuild
+                        Invoke-GameWipSanitizerValidation -Name asan -BuildGame:$buildGame
                     } |
                         Out-Null
                     } |
@@ -238,21 +235,18 @@ function Show-GameWipValidationMenu
 
             'ubsan'
             {
+                $buildGame = Read-GameWipSanitizerGameBuildChoice
+                $operation = Get-GameWipSanitizerValidationOperation -Name ubsan -BuildGame:$buildGame
+
                 Invoke-GameWipInteractiveOperation `
                     -Label 'ubsan' `
                     -Body {
                     Invoke-GameWipMutation `
-                        -Summary 'Run UndefinedBehaviorSanitizer validation from a clean build tree.' `
+                        -Summary $operation.Summary `
                         -Risk local `
-                        -Plan @(
-                        "Remove '$(Get-GameWipRepositoryRelativePath -Path (Get-GameWipBuildDirectory -PresetName ubsan))' completely."
-                        'Configure/build ubsan.'
-                        'Run CTest.'
-                    ) `
+                        -Plan $operation.Plan `
                         -Body {
-                        Invoke-GameWipConfigurePreset -Name ubsan -Fresh
-                        Invoke-GameWipBuildPreset -Name ubsan
-                        Invoke-GameWipTestPreset -Name ubsan -UseWorkspaceTemp -NoBuild
+                        Invoke-GameWipSanitizerValidation -Name ubsan -BuildGame:$buildGame
                     } |
                         Out-Null
                     } |

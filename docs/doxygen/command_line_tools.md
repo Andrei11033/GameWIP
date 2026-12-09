@@ -78,8 +78,8 @@ policy.
 | `doc` | Build generated documentation. |
 | `analyze` | Run the supported C++ static-analysis preset. |
 | `cov` | Run the coverage validation workflow. |
-| `asan` | Run AddressSanitizer for the selected Windows target; AMD64 only. |
-| `ubsan` | Run UndefinedBehaviorSanitizer for the selected Windows target. |
+| `asan` | Run AddressSanitizer tests for the selected Windows target; `-BuildGame` also builds the runtime executable. AMD64 only. |
+| `ubsan` | Run UndefinedBehaviorSanitizer tests for the selected Windows target; `-BuildGame` also builds the runtime executable. |
 | `bench` | Measure, dry-run, list, or compare benchmarks. |
 | `history` | List, inspect, or clean owned helper run history. |
 | `list` | Print the current action/catalog values. |
@@ -183,6 +183,7 @@ module implementation.
 | `-WorkerCount <count>` | Select stress worker count. |
 | `-PassThroughArgs <arguments>` | Forward arguments only where the selected declarative command permits them. |
 | `-BuildBeforeRun` | Configure and build the selected project command's preset before running it. Cannot be combined with `-SkipBuild`. |
+| `-BuildGame` | With `asan` or `ubsan`, also build the sanitizer-instrumented GameWIP runtime executable; tests remain enabled. |
 | `-LogLevel <default\|trace\|debug\|info\|warn\|error\|fatal>` | Set the game runtime log level. Omit it or choose `default` to use the build-selected level. |
 | `-InputDebug` | Enable live non-sensor Input change reports for a game command. |
 | `-SensorDebug` | Enable sensor-control reports at Debug and Trace for a game command. |
