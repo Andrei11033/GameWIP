@@ -27,10 +27,11 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
         /// Debug control changes
         /// ------------------------------------------------------------
 
-        void logAggregateControlChange(const Types::Event &event, const Types::ControlEvent &controlEvent)
+        void logAggregateControlChange(const GameWIP::Input::System &input, const Types::Event &event, const Types::ControlEvent &controlEvent)
         {
-            const std::string name = Format::controlName(controlEvent.identity);
-            const std::string_view category = Helpers::controlCategory(controlEvent.identity);
+            const Types::DeviceInfo *device = Helpers::findDevice(input, controlEvent.device);
+            const std::string name = Helpers::controlName(device, controlEvent.identity);
+            const std::string_view category = Helpers::controlCategory(device, controlEvent.identity);
             const std::string_view action = controlEvent.active ? "pressed" : "released";
 
             Logger::Record record = Logger::record().field("event_sequence", event.sequence).field("cause", Format::eventCause(event.cause));
@@ -49,11 +50,11 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
         void logAggregateValueChange(const GameWIP::Input::System &input, const Types::Event &event, const Types::ControlValueEvent &valueEvent)
         {
             const bool sensorControl = Helpers::isSensorControl(valueEvent.identity);
-            const std::string name = Format::controlName(valueEvent.identity);
             const std::string currentValue = Format::value(valueEvent.value);
             const std::string previousValue = Format::value(valueEvent.previousValue);
-            const std::string_view category = sensorControl ? std::string_view{"sensor value"} : std::string_view{"value"};
             const Types::DeviceInfo *device = Helpers::findDevice(input, valueEvent.device);
+            const std::string name = Helpers::controlName(device, valueEvent.identity);
+            const std::string_view category = sensorControl ? std::string_view{"sensor value"} : Helpers::controlCategory(device, valueEvent.identity);
 
             Logger::Record record = Logger::record()
                                         .field("event_sequence", event.sequence)
@@ -256,7 +257,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
             const bool sensorControl = Helpers::isSensorControl(controlEvent->identity);
             if((sensorControl && includeSensorEvents) || (!sensorControl && includeControlEvents))
             {
-                logAggregateControlChange(event, *controlEvent);
+                logAggregateControlChange(input, event, *controlEvent);
             }
             return;
         }

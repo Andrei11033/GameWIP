@@ -93,7 +93,8 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                 }
 
                 const Types::DeviceInfo *device = Helpers::findDevice(input, controlEvent->device);
-                const std::string name = Format::controlName(controlEvent->identity);
+                const std::string name = Helpers::controlName(device, controlEvent->identity);
+                const std::string_view category = Helpers::controlCategory(device, controlEvent->identity);
                 Helpers::addDeviceFields(record, device, controlEvent->device);
                 Helpers::addIdentityFields(record, controlEvent->identity);
                 record.field("previous_active", controlEvent->previousActive).field("active", controlEvent->active);
@@ -102,7 +103,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                     LogArea::Input,
                     record,
                     "{} \"{}\": {} -> {} [device #{}]",
-                    Logger::code(Helpers::controlCategory(controlEvent->identity)),
+                    Logger::code(category),
                     Logger::quoted(name),
                     controlEvent->previousActive,
                     controlEvent->active,
@@ -119,7 +120,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                 }
 
                 const Types::DeviceInfo *device = Helpers::findDevice(input, valueEvent->device);
-                const std::string name = Format::controlName(valueEvent->identity);
+                const std::string name = Helpers::controlName(device, valueEvent->identity);
                 const std::string value = Format::value(valueEvent->value);
                 Helpers::addDeviceFields(record, device, valueEvent->device);
                 Helpers::addIdentityFields(record, valueEvent->identity);

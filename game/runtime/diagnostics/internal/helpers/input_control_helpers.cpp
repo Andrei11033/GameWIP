@@ -48,6 +48,11 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal
 
     [[nodiscard]] std::string controlName(const Types::ElementInfo *element, Types::ElementId id)
     {
+        if(element != nullptr && element->provenance == Types::ValueProvenance::DecoderAuthored && !element->name.empty())
+        {
+            return element->name;
+        }
+
         if(element != nullptr && element->identity.standard.has_value())
         {
             if(std::string name = Format::controlName(*element->identity.standard); !name.empty())
@@ -66,6 +71,26 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal
             return element->name;
         }
         return std::format("Element {}", id.slot);
+    }
+
+    [[nodiscard]] std::string controlName(const Types::DeviceInfo *device, Types::ControlIdentity identity)
+    {
+        if(device != nullptr)
+        {
+            const auto found = std::find_if(
+                device->elements.begin(),
+                device->elements.end(),
+                [identity](const Types::ElementInfo &candidate)
+                {
+                    return candidate.provenance == Types::ValueProvenance::DecoderAuthored && candidate.identity == identity &&
+                           !candidate.name.empty();
+                });
+            if(found != device->elements.end())
+            {
+                return found->name;
+            }
+        }
+        return Format::controlName(identity);
     }
 
     [[nodiscard]] std::string_view controlCategory(Types::ControlIdentity identity) noexcept
@@ -181,6 +206,25 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal
             }
         }
         return element != nullptr && element->kind == Types::ValueKind::Boolean ? "button" : "value";
+    }
+
+    [[nodiscard]] std::string_view controlCategory(const Types::DeviceInfo *device, Types::ControlIdentity identity)
+    {
+        if(device != nullptr)
+        {
+            const auto found = std::find_if(
+                device->elements.begin(),
+                device->elements.end(),
+                [identity](const Types::ElementInfo &candidate)
+                {
+                    return candidate.provenance == Types::ValueProvenance::DecoderAuthored && candidate.identity == identity;
+                });
+            if(found != device->elements.end())
+            {
+                return controlCategory(&*found);
+            }
+        }
+        return controlCategory(identity);
     }
 
     [[nodiscard]] bool isSensorControl(const Types::ElementInfo *element) noexcept
