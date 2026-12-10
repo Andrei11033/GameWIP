@@ -476,18 +476,20 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             bool owned = false;
             if(hasDigitizer)
             {
-                switch(field.kind)
+                if(field.kind == FieldKind::X)
                 {
-                case FieldKind::X:
                     owned = positionKind != Types::ValueKind::None && x == &field;
-                    break;
-                case FieldKind::Y:
+                }
+                else if(field.kind == FieldKind::Y)
+                {
                     owned = positionKind != Types::ValueKind::None && y == &field;
-                    break;
-                case FieldKind::TipSwitch:
+                }
+                else if(field.kind == FieldKind::TipSwitch)
+                {
                     owned = active == &field;
-                    break;
-                default:
+                }
+                else
+                {
                     for(std::size_t index = 0; index < contact.outputs.size(); ++index)
                     {
                         const OutputKind output = static_cast<OutputKind>(index);
@@ -498,7 +500,6 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                             break;
                         }
                     }
-                    break;
                 }
             }
 

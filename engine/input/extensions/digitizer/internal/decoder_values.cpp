@@ -127,13 +127,13 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                         const ContactKey outputContactKey{field->identity.collection, field->identity.component};
                         if(hasContactMarker(*source, outputContactKey))
                         {
-                            ContactState contact{};
-                            contact.key = outputContactKey;
+                            ContactState contactState{};
+                            contactState.key = outputContactKey;
                             for(std::size_t index = 0; index < static_cast<std::size_t>(OutputKind::Count); ++index)
                             {
                                 const OutputKind output = static_cast<OutputKind>(index);
                                 if(output == OutputKind::Active || output == OutputKind::Position ||
-                                   fieldForOutput(*source, contact, output) != field)
+                                   fieldForOutput(*source, contactState, output) != field)
                                 {
                                     continue;
                                 }
