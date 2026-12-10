@@ -1,5 +1,5 @@
 /// @file decoder_descriptors.cpp
-/// @brief Tracks HID Digitizer fields and publishes contact descriptors.
+/// @brief Tracks HID Digitizer fields and publishes decoded descriptors.
 #include "input/extensions/digitizer/internal/decoder_impl.h"
 
 #include <algorithm>

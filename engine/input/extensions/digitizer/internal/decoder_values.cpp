@@ -1,5 +1,5 @@
 /// @file decoder_values.cpp
-/// @brief Tracks HID Digitizer values and publishes contact observations.
+/// @brief Publishes decoded HID Digitizer values from captured observations.
 #include "input/extensions/digitizer/internal/decoder_impl.h"
 
 #include <cmath>
@@ -73,10 +73,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
 
     } // namespace
 
-    OperationResult DigitizerDecoder::updateObservations(
-        std::span<const ObservationView> observations,
-        DecoderWriter &writer,
-        bool immediate)
+    OperationResult DigitizerDecoder::updateObservations(std::span<const ObservationView> observations, DecoderWriter &writer, bool immediate)
     {
         for(const ObservationView &observation : observations)
         {
@@ -111,11 +108,8 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                     {
                         if(const std::optional<SourceOutputKind> kind = sourceOutputKind(field->kind); kind.has_value())
                         {
-                            const auto reported = writer.report(
-                                source->source,
-                                sourceOutputKey(field->identity),
-                                observation.value,
-                                observation.timestamp);
+                            const auto reported =
+                                writer.report(source->source, sourceOutputKey(field->identity), observation.value, observation.timestamp);
                             if(!reported.ok())
                             {
                                 return OperationResult::failure(reported.status());
@@ -138,11 +132,8 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                                     continue;
                                 }
 
-                                const auto reported = writer.report(
-                                    source->source,
-                                    contactKey(outputContactKey, output),
-                                    observation.value,
-                                    observation.timestamp);
+                                const auto reported =
+                                    writer.report(source->source, contactKey(outputContactKey, output), observation.value, observation.timestamp);
                                 if(!reported.ok())
                                 {
                                     return OperationResult::failure(reported.status());

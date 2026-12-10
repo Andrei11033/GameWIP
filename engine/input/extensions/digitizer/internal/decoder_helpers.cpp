@@ -18,8 +18,8 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             source.fields.end(),
             [key](const FieldState &field)
             {
-                return field.identity.collection == key.collection && field.identity.component == key.component &&
-                       isContactField(field.kind) && isDigitizerMarker(field.kind);
+                return field.identity.collection == key.collection && field.identity.component == key.component && isContactField(field.kind) &&
+                       isDigitizerMarker(field.kind);
             });
     }
 
@@ -164,8 +164,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         case OutputKind::Active:
         {
             const FieldState *tipSwitch = selectField(source, contact.key, FieldKind::TipSwitch);
-            if(tipSwitch != nullptr && tipSwitch->valueKind == Types::ValueKind::Boolean &&
-               tipSwitch->reporting == Types::ReportingMode::Absolute)
+            if(tipSwitch != nullptr && tipSwitch->valueKind == Types::ValueKind::Boolean && tipSwitch->reporting == Types::ReportingMode::Absolute)
             {
                 return tipSwitch;
             }

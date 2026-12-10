@@ -101,8 +101,8 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
 
     std::string sourceOutputKey(Types::HidControlId identity)
     {
-        return "report:" + std::to_string(identity.usagePage) + ":" + std::to_string(identity.usage) + ":" +
-               std::to_string(identity.collection) + ":" + std::to_string(identity.reportId) + ":" + std::to_string(identity.component);
+        return "report:" + std::to_string(identity.usagePage) + ":" + std::to_string(identity.usage) + ":" + std::to_string(identity.collection) +
+               ":" + std::to_string(identity.reportId) + ":" + std::to_string(identity.component);
     }
 
     std::string sourceOutputLabel(SourceOutputKind output, Types::HidControlId identity)
@@ -227,10 +227,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         return false;
     }
 
-    std::vector<Types::ComponentInfo> outputComponents(
-        const FieldState &field,
-        bool preserveDiscreteValue,
-        std::optional<Types::Unit> unitOverride)
+    std::vector<Types::ComponentInfo> outputComponents(const FieldState &field, bool preserveDiscreteValue, std::optional<Types::Unit> unitOverride)
     {
         std::vector<Types::ComponentInfo> components(field.components.begin(), field.components.end());
         if(components.empty() && field.valueKind != Types::ValueKind::None && field.valueKind != Types::ValueKind::Boolean)
