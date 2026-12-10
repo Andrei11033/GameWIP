@@ -7,7 +7,7 @@ function Get-GameWipWindowsCrashDumpRegistryPath
 
 function Get-GameWipWindowsCrashDumpRegistryKey
 {
-    param([Parameter(Mandatory = $true)][string]$RelativePath)
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$RelativePath)
 
     $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey(
         [Microsoft.Win32.RegistryHive]::LocalMachine,
@@ -35,7 +35,7 @@ function Get-GameWipWindowsCrashDumpRegistryKey
 
 function Get-GameWipWindowsCrashDumpRegistryValues
 {
-    param([Parameter(Mandatory = $true)][string]$RelativePath)
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$RelativePath)
 
     $key = Get-GameWipWindowsCrashDumpRegistryKey -RelativePath $RelativePath
 
