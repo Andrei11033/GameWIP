@@ -103,7 +103,7 @@ try
         throw 'Crash-dump initialization claimed or modified a non-empty unmarked directory.'
     }
 
-    Remove-Item -LiteralPath $sentinelPath -Force
+    Remove-Item -LiteralPath $sentinelPath -Force -ProgressAction SilentlyContinue
     $null = Initialize-GameWipCrashDumpDirectory
     if (-not (Test-GameWipCrashDumpOwnershipMarker -Directory $ownershipDirectory))
     {
@@ -459,7 +459,7 @@ if (Test-GameWipWindowsHost)
 
         finally
         {
-            Remove-Item Function:\Start-Process -ErrorAction SilentlyContinue
+            Remove-Item Function:\Start-Process -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
             if ($null -ne $originalStartProcessFunction)
             {
                 Set-Item Function:\Start-Process -Value $originalStartProcessFunction.ScriptBlock

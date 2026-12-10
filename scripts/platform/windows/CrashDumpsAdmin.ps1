@@ -292,7 +292,10 @@ try
                 }
                 finally
                 {
-                    if ($null -ne $key) { $key.Dispose() }
+                    if ($null -ne $key)
+                    {
+                        $key.Dispose()
+                    }
                 }
                 $originalSettings[$executableName] = $values
             }

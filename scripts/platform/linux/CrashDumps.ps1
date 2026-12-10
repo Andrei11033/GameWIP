@@ -58,7 +58,14 @@ function Get-GameWipLinuxCrashDumpExecutablePaths
 function Show-GameWipLinuxCrashDumpStatus
 {
     $state = Get-GameWipCrashDumpState
-    $status = if ([bool]$state.enabled) { 'enabled' } else { 'disabled' }
+    $status = if ([bool]$state.enabled)
+    {
+        'enabled'
+    }
+    else
+    {
+        'disabled'
+    }
     Write-GameWipSection 'Linux project crash dumps'
     Write-Host "Helper-launched project process core-limit opt-in: $status"
     Write-Host "Project-owned exported dumps: $(Get-GameWipCrashDumpDirectory)"

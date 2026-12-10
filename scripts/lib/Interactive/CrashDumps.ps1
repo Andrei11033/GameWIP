@@ -55,7 +55,14 @@ function Show-GameWipCrashDumpMenu
 
             'crash-dumps-enable'
             {
-                $risk = if (Test-GameWipWindowsHost) { 'machine' } else { 'local' }
+                $risk = if (Test-GameWipWindowsHost)
+                {
+                    'machine'
+                }
+                else
+                {
+                    'local'
+                }
                 Invoke-GameWipInteractiveOperation `
                     -Label 'crash-dumps-enable' `
                     -Body {
@@ -75,7 +82,14 @@ function Show-GameWipCrashDumpMenu
 
             'crash-dumps-disable'
             {
-                $risk = if (Test-GameWipWindowsHost) { 'machine' } else { 'local' }
+                $risk = if (Test-GameWipWindowsHost)
+                {
+                    'machine'
+                }
+                else
+                {
+                    'local'
+                }
                 Invoke-GameWipInteractiveOperation `
                     -Label 'crash-dumps-disable' `
                     -Body {

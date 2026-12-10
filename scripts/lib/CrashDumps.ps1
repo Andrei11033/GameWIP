@@ -178,7 +178,14 @@ function New-GameWipCrashDumpExportPath
 function Get-GameWipCrashDumpBuildExecutables
 {
     $target = Get-GameWipSelectedBuildTarget
-    $suffix = if ($target.platform -eq 'windows') { '.exe' } else { '' }
+    $suffix = if ($target.platform -eq 'windows')
+    {
+        '.exe'
+    }
+    else
+    {
+        ''
+    }
     $names = if ($target.platform -eq 'windows')
     {
         @('GameWIP', 'GameWIPTests', 'GameWIPBenchmarks', 'GameWIPInstalledConsumer', 'GameWIPIsolatedConsumer', 'first-app', 'first_app')

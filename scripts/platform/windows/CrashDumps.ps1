@@ -155,7 +155,14 @@ function Show-GameWipWindowsCrashDumpStatus
 {
     $state = Get-GameWipCrashDumpState
     $globalValues = Get-GameWipWindowsCrashDumpRegistryValues -RelativePath ''
-    $status = if ([bool]$state.enabled) { 'enabled by helper' } else { 'disabled by helper' }
+    $status = if ([bool]$state.enabled)
+    {
+        'enabled by helper'
+    }
+    else
+    {
+        'disabled by helper'
+    }
     Write-GameWipSection 'Windows project crash dumps'
     Write-Host "Per-executable project policy: $status"
 
