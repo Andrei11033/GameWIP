@@ -54,7 +54,8 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
             const std::string previousValue = Format::value(valueEvent.previousValue);
             const Types::DeviceInfo *device = Helpers::findDevice(input, valueEvent.device);
             const std::string name = Helpers::controlName(device, valueEvent.identity);
-            const std::string_view category = sensorControl ? std::string_view{"sensor value"} : Helpers::controlCategory(device, valueEvent.identity);
+            const std::string_view category =
+                sensorControl ? std::string_view{"sensor value"} : Helpers::controlCategory(device, valueEvent.identity);
 
             Logger::Record record = Logger::record()
                                         .field("event_sequence", event.sequence)
