@@ -101,7 +101,8 @@ namespace GameWIP::Input::Internal::Backends::Hid::Win32
         static constexpr std::size_t kMaximumElementsPerDevice = 4096;
         static constexpr std::size_t kMaximumReportBytes = 65536;
         static constexpr std::size_t kMaximumPendingOpenRequests = 64;
-        static constexpr std::size_t kMaximumPendingRawInputReports = 64;
+        static constexpr std::size_t kMaximumPendingRawInputReports = 2048; ///< Bounds reports queued during asynchronous interface setup.
+        static constexpr std::size_t kMaximumPendingRawInputBytes = 16U * 1024U * 1024U; ///< Bounds queued report payload storage.
 
         ::GameWIP::Input::Internal::SystemState *systemState = nullptr;
         GameWIP::HID::DeviceMonitor monitor{};
@@ -112,6 +113,7 @@ namespace GameWIP::Input::Internal::Backends::Hid::Win32
         std::vector<std::string> rawInputFailedPaths{};
         std::vector<PendingOpen> pendingOpenRequests{};
         std::vector<PendingRawInputReport> pendingRawInputReports{};
+        std::size_t pendingRawInputBytes = 0;
         std::mutex openMutex{};
         std::condition_variable_any openCondition{};
         std::deque<OpenRequest> openRequests{};

@@ -270,6 +270,22 @@ namespace GameWIP::Input::Platform::Win32
             return Status(code);
         }
 
+        void recordDroppedRawInputObservations(
+            Internal::BackendWriter &writer,
+            std::string_view path,
+            std::uint64_t count,
+            std::string_view context,
+            const Status &cause) noexcept
+        {
+            if(count == 0)
+            {
+                return;
+            }
+
+            writer.recordDroppedObservations(count);
+            writer.recordBackendFailure(Types::BackendKind::Win32Hid, withInterfacePath(cause, path), context);
+        }
+
         [[nodiscard]] TopLevelUsage topLevelUsage(const HidDescriptor &descriptor, const HidField &field) noexcept
         {
             if(field.collection >= descriptor.collections.size())
@@ -588,7 +604,7 @@ namespace GameWIP::Input::Platform::Win32
                 }
                 if(maximumReportBytes == 0)
                 {
-                    return failure(Code::Unsupported);
+                    return Status::withDiagnostic(Code::Unsupported, "The HID interface has no Input reports.");
                 }
                 binding.reportBuffer.resize(maximumReportBytes);
                 provider.decodedValues.resize(std::max(provider.decodedValues.size(), maximumValues.value()));
@@ -835,6 +851,7 @@ namespace GameWIP::Input::Platform::Win32
             provider.readyOpenResults.clear();
             provider.pendingOpenRequests.clear();
             provider.pendingRawInputReports.clear();
+            provider.pendingRawInputBytes = 0;
             provider.outstandingOpenRequests = 0;
         }
 
@@ -970,22 +987,38 @@ namespace GameWIP::Input::Platform::Win32
                        }) != provider.pendingRawInputReports.end();
         }
 
+        [[nodiscard]] std::vector<PendingRawInputReport>::iterator erasePendingRawInputReport(
+            HidProviderState &provider,
+            std::vector<PendingRawInputReport>::iterator pending) noexcept
+        {
+            provider.pendingRawInputBytes -= std::min(provider.pendingRawInputBytes, pending->bytes.size());
+            return provider.pendingRawInputReports.erase(pending);
+        }
+
         void discardPendingRawInputReports(
             HidProviderState &provider,
             Internal::BackendWriter &writer,
             std::string_view path,
-            bool reportDroppedObservations = true) noexcept
+            bool reportDroppedObservations = true,
+            std::string_view context = "Pending Raw Input HID reports were discarded during interface setup",
+            Code cause = Code::Unknown) noexcept
         {
+            std::size_t removedBytes = 0;
             const std::size_t removed = std::erase_if(
                 provider.pendingRawInputReports,
-                [path](const PendingRawInputReport &pending)
+                [path, &removedBytes](const PendingRawInputReport &pending)
                 {
-                    return pending.path == path;
+                    if(pending.path != path)
+                    {
+                        return false;
+                    }
+                    removedBytes += pending.bytes.size();
+                    return true;
                 });
+            provider.pendingRawInputBytes -= std::min(provider.pendingRawInputBytes, removedBytes);
             if(removed > 0 && reportDroppedObservations)
             {
-                writer.recordDroppedObservations(removed);
-                writer.markDiscontinuity();
+                recordDroppedRawInputObservations(writer, path, removed, context, failure(cause));
             }
         }
 
@@ -998,16 +1031,29 @@ namespace GameWIP::Input::Platform::Win32
             if(report.size() > HidProviderState::kMaximumReportBytes)
             {
                 writer.recordInvalidReport(
-                    Code::SizeLimitExceeded,
+                    withInterfacePath(failure(Code::SizeLimitExceeded), path),
                     "The pending Raw Input HID report exceeds the configured byte limit.",
                     Types::BackendKind::Win32Hid);
                 writer.markDiscontinuity();
                 return {};
             }
-            if(provider.pendingRawInputReports.size() >= HidProviderState::kMaximumPendingRawInputReports)
+            const bool reportCountLimitReached =
+                provider.pendingRawInputReports.size() >= HidProviderState::kMaximumPendingRawInputReports;
+            const bool reportByteLimitReached = provider.pendingRawInputBytes > HidProviderState::kMaximumPendingRawInputBytes ||
+                                                report.size() > HidProviderState::kMaximumPendingRawInputBytes - provider.pendingRawInputBytes;
+            if(reportCountLimitReached || reportByteLimitReached)
             {
-                writer.recordDroppedObservations();
-                writer.markDiscontinuity();
+                const std::string_view reason =
+                    reportCountLimitReached && reportByteLimitReached
+                        ? "Pending Raw Input HID report queue reached both configured limits"
+                    : reportCountLimitReached ? "Pending Raw Input HID report queue reached its report-count limit"
+                                              : "Pending Raw Input HID report queue reached its byte limit";
+                recordDroppedRawInputObservations(
+                    writer,
+                    path,
+                    1,
+                    reason,
+                    failure(Code::SizeLimitExceeded));
                 return {};
             }
 
@@ -1016,7 +1062,9 @@ namespace GameWIP::Input::Platform::Win32
                 PendingRawInputReport pending{};
                 pending.path = path;
                 pending.bytes.assign(report.begin(), report.end());
+                const std::size_t pendingBytes = pending.bytes.size();
                 provider.pendingRawInputReports.push_back(std::move(pending));
+                provider.pendingRawInputBytes += pendingBytes;
                 return {};
             }
             catch(const std::bad_alloc &)
@@ -1031,7 +1079,6 @@ namespace GameWIP::Input::Platform::Win32
 
         void captureReadyPendingRawInputReports(HidProviderState &provider, Internal::BackendWriter &writer) noexcept
         {
-            std::size_t droppedReports = 0;
             while(!provider.pendingRawInputReports.empty())
             {
                 auto pending = provider.pendingRawInputReports.begin();
@@ -1046,37 +1093,44 @@ namespace GameWIP::Input::Platform::Win32
                 {
                     if(hasPendingHidOpen(provider, pending->path))
                     {
+                        // Keep global report arrival order until this interface is ready.
                         break;
                     }
-                    provider.pendingRawInputReports.erase(pending);
-                    ++droppedReports;
+                    recordDroppedRawInputObservations(
+                        writer,
+                        pending->path,
+                        1,
+                        "Pending Raw Input HID report discarded because its interface was no longer discovered",
+                        failure(Code::NotFound));
+                    static_cast<void>(erasePendingRawInputReport(provider, pending));
                     continue;
                 }
 
                 if(device->connection.isOpen())
                 {
                     // Direct HID owns this interface; buffered Raw Input copies are redundant.
-                    provider.pendingRawInputReports.erase(pending);
+                    static_cast<void>(erasePendingRawInputReport(provider, pending));
                     continue;
                 }
                 if(!device->rawInputActive)
                 {
                     if(hasPendingHidOpen(provider, pending->path))
                     {
+                        // Do not reorder later reports while the current interface is opening.
                         break;
                     }
-                    provider.pendingRawInputReports.erase(pending);
-                    ++droppedReports;
+                    recordDroppedRawInputObservations(
+                        writer,
+                        pending->path,
+                        1,
+                        "Pending Raw Input HID report discarded because its decoder was inactive",
+                        failure(Code::NotOpen));
+                    static_cast<void>(erasePendingRawInputReport(provider, pending));
                     continue;
                 }
 
                 captureDeviceReport(*device, provider, writer, pending->bytes);
-                provider.pendingRawInputReports.erase(pending);
-            }
-            if(droppedReports > 0)
-            {
-                writer.recordDroppedObservations(droppedReports);
-                writer.markDiscontinuity();
+                static_cast<void>(erasePendingRawInputReport(provider, pending));
             }
         }
 
@@ -1108,9 +1162,19 @@ namespace GameWIP::Input::Platform::Win32
                 return status;
             }
 
-            writer.recordDroppedObservations();
-            writer.markDiscontinuity();
-            discardPendingRawInputReports(provider, writer, device.path);
+            recordDroppedRawInputObservations(
+                writer,
+                device.path,
+                1,
+                "HID interface setup could not be queued",
+                status);
+            discardPendingRawInputReports(
+                provider,
+                writer,
+                device.path,
+                true,
+                "Pending Raw Input HID reports discarded after interface setup could not be queued",
+                status.code());
             return {};
         }
 
@@ -1130,22 +1194,60 @@ namespace GameWIP::Input::Platform::Win32
                 const Status registered = registerHidDevice(provider, nativeInfo, writer, &result.connection, nullptr, result.logicalPersistentKey);
                 if(!registered.ok())
                 {
-                    if(registered.code() == Code::Unsupported || registered.code() == Code::SizeLimitExceeded)
+                    if(registered.code() == Code::Unsupported)
                     {
-                        writer.recordDroppedObservations();
-                        discardPendingRawInputReports(provider, writer, result.device.path);
+                        writer.recordBackendFailure(
+                            Types::BackendKind::Win32Hid,
+                            withInterfacePath(registered, result.device.path),
+                            "HID interface is unsupported for input capture");
+                        discardPendingRawInputReports(
+                            provider,
+                            writer,
+                            result.device.path,
+                            true,
+                            "Pending Raw Input HID reports discarded after the interface was found to have no Input reports",
+                            registered.code());
+                        return {};
+                    }
+                    if(registered.code() == Code::SizeLimitExceeded)
+                    {
+                        recordDroppedRawInputObservations(
+                            writer,
+                            result.device.path,
+                            1,
+                            "HID interface exceeded a configured device or descriptor limit during registration",
+                            registered);
+                        discardPendingRawInputReports(
+                            provider,
+                            writer,
+                            result.device.path,
+                            true,
+                            "Pending Raw Input HID reports discarded after device registration was rejected",
+                            registered.code());
                         return {};
                     }
                     if(registered.code() == Code::OutOfMemory)
                     {
-                        discardPendingRawInputReports(provider, writer, result.device.path);
+                        discardPendingRawInputReports(
+                            provider,
+                            writer,
+                            result.device.path,
+                            true,
+                            "Pending Raw Input HID reports discarded after device registration ran out of memory",
+                            registered.code());
                         return registered;
                     }
                     writer.recordBackendFailure(
                         Types::BackendKind::Win32Hid,
                         withInterfacePath(registered, result.device.path),
                         "Failed to register the prepared HID interface");
-                    discardPendingRawInputReports(provider, writer, result.device.path);
+                    discardPendingRawInputReports(
+                        provider,
+                        writer,
+                        result.device.path,
+                        true,
+                        "Pending Raw Input HID reports discarded after device registration failed",
+                        registered.code());
                     return {};
                 }
             }
@@ -1163,7 +1265,13 @@ namespace GameWIP::Input::Platform::Win32
                 {
                     if(reopened.code() == Code::OutOfMemory)
                     {
-                        discardPendingRawInputReports(provider, writer, result.device.path);
+                        discardPendingRawInputReports(
+                            provider,
+                            writer,
+                            result.device.path,
+                            true,
+                            "Pending Raw Input HID reports discarded after interface reopen ran out of memory",
+                            reopened.code());
                         return reopened;
                     }
                     if(wasConnected)
@@ -1199,7 +1307,13 @@ namespace GameWIP::Input::Platform::Win32
             const HidDescriptor *descriptor = result.rawInputDecoder.descriptor();
             if(descriptor == nullptr)
             {
-                discardPendingRawInputReports(provider, writer, result.device.path);
+                discardPendingRawInputReports(
+                    provider,
+                    writer,
+                    result.device.path,
+                    true,
+                    "Pending Raw Input HID reports discarded because no parsed descriptor was available",
+                    Code::InvalidData);
                 return failure(Code::InvalidData);
             }
             if(existing != provider.devices.end())
@@ -1231,7 +1345,13 @@ namespace GameWIP::Input::Platform::Win32
                     {
                         existing->rawInputDecoder.close();
                         existing->rawInputActive = false;
-                        discardPendingRawInputReports(provider, writer, result.device.path);
+                        discardPendingRawInputReports(
+                            provider,
+                            writer,
+                            result.device.path,
+                            true,
+                            "Pending Raw Input HID reports discarded because the device could not be marked connected",
+                            connected.code());
                         return connected;
                     }
                 }
@@ -1245,14 +1365,26 @@ namespace GameWIP::Input::Platform::Win32
                 {
                     if(registered.code() == Code::OutOfMemory)
                     {
-                        discardPendingRawInputReports(provider, writer, result.device.path);
+                        discardPendingRawInputReports(
+                            provider,
+                            writer,
+                            result.device.path,
+                            true,
+                            "Pending Raw Input HID reports discarded after decoder registration ran out of memory",
+                            registered.code());
                         return registered;
                     }
                     writer.recordBackendFailure(
                         Types::BackendKind::Win32Hid,
                         withInterfacePath(registered, result.device.path),
                         "Failed to register the prepared Raw Input HID interface");
-                    discardPendingRawInputReports(provider, writer, result.device.path);
+                    discardPendingRawInputReports(
+                        provider,
+                        writer,
+                        result.device.path,
+                        true,
+                        "Pending Raw Input HID reports discarded after decoder registration failed",
+                        registered.code());
                     return {};
                 }
                 existing = std::find_if(
@@ -1289,18 +1421,41 @@ namespace GameWIP::Input::Platform::Win32
         {
             if(result.status.code() == Code::OutOfMemory)
             {
-                discardPendingRawInputReports(provider, writer, result.device.path);
+                discardPendingRawInputReports(
+                    provider,
+                    writer,
+                    result.device.path,
+                    true,
+                    "Pending Raw Input HID reports discarded after interface initialization ran out of memory",
+                    result.status.code());
                 return result.status;
             }
             if(result.kind == HidOpenKind::DeviceConnection && result.status.code() == Code::Unsupported)
             {
-                discardPendingRawInputReports(provider, writer, result.device.path);
+                discardPendingRawInputReports(
+                    provider,
+                    writer,
+                    result.device.path,
+                    true,
+                    "Pending Raw Input HID reports discarded because the interface was unsupported",
+                    result.status.code());
                 return {};
             }
             if(result.status.code() == Code::SizeLimitExceeded)
             {
-                writer.recordDroppedObservations();
-                discardPendingRawInputReports(provider, writer, result.device.path);
+                recordDroppedRawInputObservations(
+                    writer,
+                    result.device.path,
+                    1,
+                    "HID interface exceeded a configured device or descriptor limit",
+                    result.status);
+                discardPendingRawInputReports(
+                    provider,
+                    writer,
+                    result.device.path,
+                    true,
+                    "Pending Raw Input HID reports discarded because interface initialization exceeded a configured limit",
+                    result.status.code());
                 return {};
             }
 
@@ -1319,10 +1474,22 @@ namespace GameWIP::Input::Platform::Win32
                 }
                 catch(const std::bad_alloc &)
                 {
-                    discardPendingRawInputReports(provider, writer, result.device.path);
+                    discardPendingRawInputReports(
+                        provider,
+                        writer,
+                        result.device.path,
+                        true,
+                        "Pending Raw Input HID reports discarded after retaining a failed route ran out of memory",
+                        Code::OutOfMemory);
                     return failure(Code::OutOfMemory);
                 }
-                discardPendingRawInputReports(provider, writer, result.device.path);
+                discardPendingRawInputReports(
+                    provider,
+                    writer,
+                    result.device.path,
+                    true,
+                    "Pending Raw Input HID reports discarded because its decoder route failed to initialize",
+                    result.status.code());
                 return {};
             }
 
@@ -1372,7 +1539,13 @@ namespace GameWIP::Input::Platform::Win32
                 }
                 if(nativeInfo == nullptr)
                 {
-                    discardPendingRawInputReports(provider, writer, result.device.path);
+                    discardPendingRawInputReports(
+                        provider,
+                        writer,
+                        result.device.path,
+                        true,
+                        "Pending Raw Input HID reports discarded because the interface disappeared before setup completed",
+                        Code::NotFound);
                     continue;
                 }
 
@@ -1471,23 +1644,31 @@ namespace GameWIP::Input::Platform::Win32
                                    return candidate.path == pending.path;
                                }) == devices.end();
                 });
-            const std::size_t removedPendingReports = std::erase_if(
+            std::size_t removedPendingBytes = 0;
+            static_cast<void>(std::erase_if(
                 provider.pendingRawInputReports,
-                [&devices](const PendingRawInputReport &pending)
+                [&devices, &removedPendingBytes, &writer](const PendingRawInputReport &pending)
                 {
-                    return std::find_if(
-                               devices.begin(),
-                               devices.end(),
-                               [&pending](const GameWIP::HID::DeviceInfo &candidate)
-                               {
-                                   return candidate.path == pending.path;
-                               }) == devices.end();
-                });
-            if(removedPendingReports > 0)
-            {
-                writer.recordDroppedObservations(removedPendingReports);
-                writer.markDiscontinuity();
-            }
+                    const bool removed = std::find_if(
+                                             devices.begin(),
+                                             devices.end(),
+                                             [&pending](const GameWIP::HID::DeviceInfo &candidate)
+                                             {
+                                                 return candidate.path == pending.path;
+                                             }) == devices.end();
+                    if(removed)
+                    {
+                        removedPendingBytes += pending.bytes.size();
+                        recordDroppedRawInputObservations(
+                            writer,
+                            pending.path,
+                            1,
+                            "Pending Raw Input HID report discarded because its interface disappeared from enumeration",
+                            failure(Code::NotFound));
+                    }
+                    return removed;
+                }));
+            provider.pendingRawInputBytes -= std::min(provider.pendingRawInputBytes, removedPendingBytes);
 
             for(const GameWIP::HID::DeviceInfo &nativeInfo : devices)
             {
@@ -1508,7 +1689,12 @@ namespace GameWIP::Input::Platform::Win32
                     {
                         if(!provider.sizeLimitReported)
                         {
-                            writer.recordDroppedObservations();
+                            recordDroppedRawInputObservations(
+                                writer,
+                                nativeInfo.path,
+                                1,
+                                "HID device was not initialized because the provider device limit was reached",
+                                failure(Code::SizeLimitExceeded));
                             provider.sizeLimitReported = true;
                         }
                         continue;
@@ -1865,8 +2051,12 @@ namespace GameWIP::Input::Platform::Win32
                 {
                     return queuedOpen;
                 }
-                writer.recordDroppedObservations();
-                writer.markDiscontinuity();
+                recordDroppedRawInputObservations(
+                    writer,
+                    nativeInfo.path,
+                    1,
+                    "Raw Input HID report discarded because interface setup could not be queued",
+                    queuedOpen);
                 return {};
             }
         }
@@ -1889,7 +2079,13 @@ namespace GameWIP::Input::Platform::Win32
             {
                 return pending.path == path;
             });
-        discardPendingRawInputReports(provider, writer, path);
+        discardPendingRawInputReports(
+            provider,
+            writer,
+            path,
+            true,
+            "Pending Raw Input HID reports discarded because the interface disconnected",
+            Code::Cancelled);
 
         auto failedPath = std::find(provider.rawInputFailedPaths.begin(), provider.rawInputFailedPaths.end(), path);
         if(failedPath != provider.rawInputFailedPaths.end())
@@ -1942,13 +2138,17 @@ namespace GameWIP::Input::Platform::Win32
             {
                 return pending.kind == HidOpenKind::RawInputDecoder;
             });
-        const std::size_t droppedPendingReports = provider.pendingRawInputReports.size();
-        provider.pendingRawInputReports.clear();
-        if(droppedPendingReports > 0)
+        for(const PendingRawInputReport &pending : provider.pendingRawInputReports)
         {
-            writer.recordDroppedObservations(droppedPendingReports);
-            writer.markDiscontinuity();
+            recordDroppedRawInputObservations(
+                writer,
+                pending.path,
+                1,
+                "Pending Raw Input HID report discarded because its backend detached",
+                failure(Code::Cancelled));
         }
+        provider.pendingRawInputReports.clear();
+        provider.pendingRawInputBytes = 0;
         provider.rawInputFailedPaths.clear();
 
         const Types::BackendStatus status = provider.monitorEnabled ? Types::BackendStatus::Enabled : Types::BackendStatus::Unavailable;
@@ -2000,6 +2200,7 @@ namespace GameWIP::Input::Platform::Win32
         provider.hid.rawInputFailedPaths.clear();
         provider.hid.pendingOpenRequests.clear();
         provider.hid.pendingRawInputReports.clear();
+        provider.hid.pendingRawInputBytes = 0;
         provider.hid.systemState = nullptr;
         provider.hid.nextDeviceIndex = 0;
         provider.hid.sizeLimitReported = false;
