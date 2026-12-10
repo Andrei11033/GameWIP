@@ -51,7 +51,8 @@ namespace GameWIP::Test::DigitizerTests
             std::uint32_t usagePage,
             std::uint32_t usage,
             std::uint32_t collection,
-            std::vector<Input::Types::ComponentInfo> components = {})
+            std::vector<Input::Types::ComponentInfo> components = {},
+            std::uint32_t component = 0)
         {
             return {
                 .name = std::string{name},
@@ -64,7 +65,7 @@ namespace GameWIP::Test::DigitizerTests
                                 .usage = usage,
                                 .collection = collection,
                                 .reportId = 1,
-                                .component = 0,
+                                .component = component,
                             },
                     },
                 .kind = kind,
@@ -297,6 +298,161 @@ namespace GameWIP::Test::DigitizerTests
         positionValue = positionEvent == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&positionEvent->value);
         static_cast<void>(context.expectTrue("derived position recovers after both fields are known", positionValue != nullptr));
 
+        // Distinct HID components in one Digitizer collection represent separate contact slots.
+        Input::Synthetic::Source multipleContactSource;
+        if(!context.expectTrue("multi-contact synthetic source attaches", multipleContactSource.attach(input).ok()))
+        {
+            return;
+        }
+
+        Input::Types::SyntheticDeviceDescription multipleContactDescription{
+            .name = "Generic HID Multi-Contact Test",
+            .persistentKey = "test:generic-multi-contact-digitizer",
+        };
+        multipleContactDescription.elements.push_back(
+            hidElement("Contact 1 Tip Switch", "contact-1-tip", Input::Types::ValueKind::Boolean, 0x0D, 0x42, 4, {}, 0));
+        multipleContactDescription.elements.push_back(
+            hidElement("Contact 1 Identifier", "contact-1-id", Input::Types::ValueKind::UnsignedInteger, 0x0D, 0x51, 4, {}, 0));
+        multipleContactDescription.elements.push_back(hidElement(
+            "Contact 1 X",
+            "contact-1-x",
+            Input::Types::ValueKind::UnsignedInteger,
+            0x01,
+            0x30,
+            4,
+            {rangedComponent("X", Input::Types::NumericStorage::Unsigned16, 0, 1023)},
+            0));
+        multipleContactDescription.elements.push_back(hidElement(
+            "Contact 1 Y",
+            "contact-1-y",
+            Input::Types::ValueKind::UnsignedInteger,
+            0x01,
+            0x31,
+            4,
+            {rangedComponent("Y", Input::Types::NumericStorage::Unsigned16, 0, 1023)},
+            0));
+        multipleContactDescription.elements.push_back(
+            hidElement("Contact 2 Tip Switch", "contact-2-tip", Input::Types::ValueKind::Boolean, 0x0D, 0x42, 4, {}, 1));
+        multipleContactDescription.elements.push_back(
+            hidElement("Contact 2 Identifier", "contact-2-id", Input::Types::ValueKind::UnsignedInteger, 0x0D, 0x51, 4, {}, 1));
+        multipleContactDescription.elements.push_back(hidElement(
+            "Contact 2 X",
+            "contact-2-x",
+            Input::Types::ValueKind::UnsignedInteger,
+            0x01,
+            0x30,
+            4,
+            {rangedComponent("X", Input::Types::NumericStorage::Unsigned16, 0, 1023)},
+            1));
+        multipleContactDescription.elements.push_back(hidElement(
+            "Contact 2 Y",
+            "contact-2-y",
+            Input::Types::ValueKind::UnsignedInteger,
+            0x01,
+            0x31,
+            4,
+            {rangedComponent("Y", Input::Types::NumericStorage::Unsigned16, 0, 1023)},
+            1));
+
+        const auto multipleContactDeviceResult = multipleContactSource.addDevice(multipleContactDescription);
+        if(!context.expectTrue("multi-contact HID device adds", multipleContactDeviceResult.ok()))
+        {
+            return;
+        }
+        const Input::Types::DeviceId multipleContactDeviceId = multipleContactDeviceResult.value();
+
+        auto multipleContactDevicesResult = input.devices();
+        if(!context.expectTrue("multi-contact device descriptors query", multipleContactDevicesResult.ok()))
+        {
+            return;
+        }
+        const auto multipleContactDevice = std::find_if(
+            multipleContactDevicesResult.value().begin(),
+            multipleContactDevicesResult.value().end(),
+            [multipleContactDeviceId](const Input::Types::DeviceInfo &candidate)
+            {
+                return candidate.id == multipleContactDeviceId;
+            });
+        if(!context.expectTrue(
+               "multi-contact logical device resolves",
+               multipleContactDevice != multipleContactDevicesResult.value().end()))
+        {
+            return;
+        }
+
+        const Input::Types::ElementInfo *contact1Active = findElement(*multipleContactDevice, "Contact 1 Active");
+        const Input::Types::ElementInfo *contact1Position = findElement(*multipleContactDevice, "Contact 1 Position");
+        const Input::Types::ElementInfo *contact2Active = findElement(*multipleContactDevice, "Contact 2 Active");
+        const Input::Types::ElementInfo *contact2Position = findElement(*multipleContactDevice, "Contact 2 Position");
+        if(!context.expectTrue(
+               "distinct HID components publish two independent contacts",
+               contact1Active != nullptr && contact1Position != nullptr && contact2Active != nullptr && contact2Position != nullptr))
+        {
+            return;
+        }
+        const Input::Types::ControlIdentity contact1ActiveIdentity = contact1Active->identity;
+        const Input::Types::ElementId contact1PositionId = contact1Position->id;
+        const Input::Types::ControlIdentity contact2ActiveIdentity = contact2Active->identity;
+        const Input::Types::ElementId contact2PositionId = contact2Position->id;
+
+        const auto contact1TipId = multipleContactSource.findElement(multipleContactDeviceId, "contact-1-tip");
+        const auto contact1Id = multipleContactSource.findElement(multipleContactDeviceId, "contact-1-id");
+        const auto contact1XId = multipleContactSource.findElement(multipleContactDeviceId, "contact-1-x");
+        const auto contact1YId = multipleContactSource.findElement(multipleContactDeviceId, "contact-1-y");
+        const auto contact2TipId = multipleContactSource.findElement(multipleContactDeviceId, "contact-2-tip");
+        const auto contact2Id = multipleContactSource.findElement(multipleContactDeviceId, "contact-2-id");
+        const auto contact2XId = multipleContactSource.findElement(multipleContactDeviceId, "contact-2-x");
+        const auto contact2YId = multipleContactSource.findElement(multipleContactDeviceId, "contact-2-y");
+        if(!context.expectTrue(
+               "synthetic source resolves both contacts' native fields",
+               contact1TipId.ok() && contact1Id.ok() && contact1XId.ok() && contact1YId.ok() && contact2TipId.ok() &&
+                   contact2Id.ok() && contact2XId.ok() && contact2YId.ok()))
+        {
+            return;
+        }
+
+        const auto reportContactValue =
+            [&context, &multipleContactSource](
+                std::string_view message,
+                Input::Types::ElementId element,
+                Input::Types::Value value)
+        {
+            static_cast<void>(context.expectTrue(message, multipleContactSource.setAbsoluteValue(element, value).ok()));
+        };
+        reportContactValue("first contact becomes active", contact1TipId.value(), true);
+        reportContactValue("first contact identifier reports", contact1Id.value(), std::uint64_t{7});
+        reportContactValue("first contact X reports", contact1XId.value(), std::uint64_t{256});
+        reportContactValue("first contact Y reports", contact1YId.value(), std::uint64_t{768});
+        reportContactValue("second contact becomes active", contact2TipId.value(), true);
+        reportContactValue("second contact identifier reports", contact2Id.value(), std::uint64_t{8});
+        reportContactValue("second contact X reports", contact2XId.value(), std::uint64_t{512});
+        reportContactValue("second contact Y reports", contact2YId.value(), std::uint64_t{256});
+        if(!context.expectTrue("two-contact Digitizer frame captures", input.capture(frame).ok()))
+        {
+            return;
+        }
+
+        const auto contact1State = frame.findControlState(multipleContactDeviceId, contact1ActiveIdentity);
+        const auto contact2State = frame.findControlState(multipleContactDeviceId, contact2ActiveIdentity);
+        static_cast<void>(context.expectTrue(
+            "both decoded contacts are active",
+            contact1State != nullptr && contact1State->active && contact2State != nullptr && contact2State->active));
+
+        const Input::Types::ElementEvent *contact1PositionEvent = findElementEvent(frame, contact1PositionId);
+        const Input::Types::ElementEvent *contact2PositionEvent = findElementEvent(frame, contact2PositionId);
+        const auto *contact1PositionValue =
+            contact1PositionEvent == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&contact1PositionEvent->value);
+        const auto *contact2PositionValue =
+            contact2PositionEvent == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&contact2PositionEvent->value);
+        static_cast<void>(context.expectTrue(
+            "both decoded contacts retain their own normalized positions",
+            contact1PositionValue != nullptr && contact2PositionValue != nullptr &&
+                std::fabs(contact1PositionValue->x - (256.0 / 1023.0)) < 0.000001 &&
+                std::fabs(contact1PositionValue->y - (768.0 / 1023.0)) < 0.000001 &&
+                std::fabs(contact2PositionValue->x - (512.0 / 1023.0)) < 0.000001 &&
+                std::fabs(contact2PositionValue->y - (256.0 / 1023.0)) < 0.000001));
+
+        static_cast<void>(context.expectTrue("multi-contact source detaches", multipleContactSource.detach().ok()));
         static_cast<void>(context.expectTrue("Digitizer source detaches", source.detach().ok()));
         static_cast<void>(context.expectTrue("Digitizer system closes", input.close().ok()));
     }
