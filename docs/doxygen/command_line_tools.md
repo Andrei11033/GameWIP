@@ -308,8 +308,8 @@ for complete history, `gamewip history show latest`, and
 ## Crash dumps
 
 Open **Advanced > Crash dumps** to inspect the current policy, enable or disable
-automatic dumps, list project dumps, open a dump, export one, or clean the
-helper-owned dump folder. The helper-owned folder is
+automatic dumps, list project dumps, analyze a dump, export one, or clean
+GameWIP dumps. The helper-owned folder is
 `<storage-root>/crashdumps/<platform>` (default
 `build/gamewip/crashdumps/<platform>`).
 
@@ -322,22 +322,33 @@ helper originally replaced; it leaves unrelated values and the global
 LocalDumps policy unchanged. A global LocalDumps policy can therefore continue
 to capture project crashes after the helper's per-executable policy is
 disabled. Listing checks the helper folder, configured global and
-per-executable LocalDumps folders, and the standard
-`%LOCALAPPDATA%\CrashDumps` folder when no global folder is configured.
-Cleanup removes files inside the marked helper-owned folder while preserving
-its directory and ownership marker. Viewing opens a dump in WinDbg when it is
-available, otherwise through the Windows file association. Export copies a
-selected dump into the helper-owned folder.
+per-executable LocalDumps folders, and the standard `AppData\Local\CrashDumps`
+folder for Windows user profiles when no global folder is configured. Analyze
+uses CDB or WinDbg command-line options to run `!analyze -v`, inspect the
+exception context, and print stack frames. The complete debugger report is
+retained in the current helper run's logs. Symbol lookup uses local project
+build directories and Microsoft's public symbol server when network access is
+available. Cleanup requests administrator approval, then removes only
+recognized GameWIP dump files from discovered Windows LocalDumps folders for
+all Windows user profiles, plus items in the marked helper-owned folder; it
+preserves unrelated system dumps and the ownership marker. Export copies a
+selected dump into the helper-owned folder. Windows LocalDumps identifies
+images by executable basename, so a different application with the same
+basename cannot be distinguished by the dump filename alone.
 
 On Linux, the helper enables a soft `RLIMIT_CORE` increase only for project
 executables inside the selected build tree when they are launched through the
 GameWIP helper. It does not raise the hard limit or change kernel or systemd
 configuration. Whether a core is retained still depends on the hard limit and
 the host's `systemd-coredump` policy. `coredumpctl` is needed to list, inspect,
-debug, and export systemd-managed dumps. Viewing launches `coredumpctl debug`;
-exported cores go to the helper-owned folder. Cleanup removes files inside the
-marked helper-owned folder while preserving its directory and ownership marker.
-It never deletes journal or systemd-managed core files.
+debug, and export systemd-managed dumps. Analyze prints `coredumpctl info`
+details, then runs the configured debugger in batch mode to print every
+thread's stack; older versions fall back to the interactive debugger. Exported
+cores go to the helper-owned folder. Cleanup removes items inside the marked
+helper-owned folder while preserving its directory and ownership marker. It
+does not delete systemd-managed core files: `coredumpctl` has no safe
+per-executable removal command, and vacuuming the systemd store would also
+affect unrelated applications.
 
 ## Related pages
 

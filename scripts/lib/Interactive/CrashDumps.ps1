@@ -6,7 +6,7 @@ function Read-GameWipWindowsCrashDumpEntry
 
     if ($dumps.Count -eq 0)
     {
-        Write-Host 'No project .dmp files were found in the helper folder or the Windows LocalDumps folder.'
+        Write-Host 'No project .dmp files were found in the helper folder or the discovered Windows LocalDumps locations.'
         return $null
     }
 
@@ -137,17 +137,17 @@ function Show-GameWipCrashDumpMenu
                     Out-Null
             }
 
-            'crash-dumps-view'
+            'crash-dumps-analyze'
             {
                 Invoke-GameWipInteractiveOperation `
-                    -Label 'crash-dumps-view' `
+                    -Label 'crash-dumps-analyze' `
                     -Body {
                     if (Test-GameWipWindowsHost)
                     {
                         $dump = Read-GameWipWindowsCrashDumpEntry
                         if ($null -ne $dump)
                         {
-                            Open-GameWipCrashDump -Dump $dump
+                            Invoke-GameWipCrashDumpAnalysis -Dump $dump
                         }
                     }
                     else
@@ -155,28 +155,7 @@ function Show-GameWipCrashDumpMenu
                         $processId = Read-GameWipCrashDumpProcessId
                         if ($null -ne $processId)
                         {
-                            Open-GameWipCrashDump -Dump ([pscustomobject]@{ ProcessId = $processId })
-                        }
-                    }
-                } |
-                    Out-Null
-            }
-
-            'crash-dumps-info'
-            {
-                Invoke-GameWipInteractiveOperation `
-                    -Label 'crash-dumps-info' `
-                    -Body {
-                    if (Test-GameWipWindowsHost)
-                    {
-                        Write-Host 'Select View dump to open a Windows dump in WinDbg or its associated debugger.'
-                    }
-                    else
-                    {
-                        $processId = Read-GameWipCrashDumpProcessId
-                        if ($null -ne $processId)
-                        {
-                            Invoke-GameWipCrashDumpInfo -ProcessId $processId
+                            Invoke-GameWipCrashDumpAnalysis -Dump ([pscustomobject]@{ ProcessId = $processId })
                         }
                     }
                 } |
@@ -215,12 +194,15 @@ function Show-GameWipCrashDumpMenu
                     -Label 'crash-dumps-clean' `
                     -Body {
                     Invoke-GameWipMutation `
-                        -Summary 'Delete files inside the helper-owned crash-dump folder.' `
+                        -Summary 'Clean GameWIP crash dumps from discovered locations.' `
                         -Risk destructive `
                         -TypedPhrase 'CLEAN DUMPS' `
                         -Plan @(
-                        "Remove files inside the marked helper-owned dump directory '$directory' while preserving its ownership marker."
-                        'Do not delete Windows user crash dumps outside build/gamewip/crashdumps or systemd-managed Linux core files.'
+                        'Windows: request administrator approval to remove recognized GameWIP .dmp files from Windows LocalDumps locations across this machine.'
+                        "Also clear items in the marked helper folder '$directory'."
+                        'Windows dump filenames identify executables by basename; another application with an identical executable name may have a matching dump.'
+                        'Preserve unrelated system dumps and the helper folder ownership marker.'
+                        'Linux: clear helper-owned exports; systemd-managed core dumps cannot be selectively removed through coredumpctl and are preserved.'
                     ) `
                         -Body { Clear-GameWipCrashDumps } |
                         Out-Null

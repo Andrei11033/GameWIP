@@ -272,17 +272,17 @@ function Show-GameWipCrashDumpList
     return @()
 }
 
-function Open-GameWipCrashDump
+function Invoke-GameWipCrashDumpAnalysis
 {
     param([Parameter(Mandatory = $true)]$Dump)
 
     if (Test-GameWipWindowsHost)
     {
-        Open-GameWipWindowsCrashDump -Dump $Dump
+        Invoke-GameWipWindowsCrashDumpAnalysis -Dump $Dump
         return
     }
 
-    Invoke-GameWipLinuxCrashDumpDebug -ProcessId ([int]$Dump.ProcessId)
+    Invoke-GameWipLinuxCrashDumpAnalysis -ProcessId ([int]$Dump.ProcessId)
 }
 
 function Read-GameWipCrashDumpProcessId
@@ -308,25 +308,13 @@ function Read-GameWipCrashDumpProcessId
     }
 }
 
-function Invoke-GameWipCrashDumpInfo
-{
-    param([Parameter(Mandatory = $true)][int]$ProcessId)
-
-    if (Test-GameWipWindowsHost)
-    {
-        throw 'Windows dump inspection is provided by the associated debugger. Use View dump to open a .dmp file.'
-    }
-
-    Invoke-GameWipLinuxCrashDumpInfo -ProcessId $ProcessId
-}
-
 function Export-GameWipCrashDump
 {
     param([Parameter(Mandatory = $true)][int]$ProcessId)
 
     if (Test-GameWipWindowsHost)
     {
-        throw 'Windows Error Reporting already writes project dumps to the helper-owned dump directory. Use View dump to open or copy them.'
+        throw 'Windows Error Reporting already writes project dumps to the helper-owned dump directory. Use Analyze a dump to process one or Export a dump to copy it.'
     }
 
     Export-GameWipLinuxCrashDump -ProcessId $ProcessId
@@ -336,34 +324,69 @@ function Clear-GameWipCrashDumps
 {
     $directory = Get-GameWipCrashDumpDirectory
     $storageRoot = Get-GameWipStorageRoot
+    $directoryAttributes = Get-GameWipFileSystemAttributes -Path $directory
+    $hasOwnedDirectory = $null -ne $directoryAttributes
 
-    if (-not (Test-Path -LiteralPath $directory -PathType Container))
+    if ($hasOwnedDirectory -and
+        (($directoryAttributes -band [IO.FileAttributes]::Directory) -eq 0 -or
+            ($directoryAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0))
     {
-        Write-Host 'There are no helper-owned crash dumps to clean.'
-        return
+        throw "Refusing to clean crash-dump storage path '$directory' because it is not a regular directory."
     }
 
-    if (-not (Test-GameWipCrashDumpOwnershipMarker -Directory $directory))
+    if ($hasOwnedDirectory -and -not (Test-GameWipCrashDumpOwnershipMarker -Directory $directory))
     {
         throw "Refusing to clean unmarked crash-dump directory '$directory'."
     }
 
-    # Preserve the marked destination because Windows LocalDumps may still be
-    # writing there, and later exports rely on the ownership marker.
-    foreach ($entry in @(Get-ChildItem -LiteralPath $directory -Force -ErrorAction Stop))
+    $machineDumpCount = 0
+    if (Test-GameWipWindowsHost)
     {
-        if ($entry.Name -eq '.gamewip-owned.json')
-        {
-            continue
-        }
-
-        Invoke-GameWipOwnedTreeRemoval -Path $entry.FullName -OwnedRoot $storageRoot
+        $machineDumpCount = Clear-GameWipWindowsCrashDumpsOutsideOwnedFolder -OwnedDirectory $directory
     }
 
-    Write-GameWipSemanticText -Object "Cleaned helper-owned crash dumps in '$directory'." -Semantic Success
+    $ownedEntryCount = 0
+    if ($hasOwnedDirectory)
+    {
+        # Preserve the marked destination because Windows LocalDumps may still
+        # write there, and later exports rely on its ownership marker.
+        foreach ($entry in @(Get-ChildItem -LiteralPath $directory -Force -ErrorAction Stop))
+        {
+            if ($entry.Name -eq '.gamewip-owned.json')
+            {
+                continue
+            }
+
+            Invoke-GameWipOwnedTreeRemoval -Path $entry.FullName -OwnedRoot $storageRoot
+            $ownedEntryCount++
+        }
+    }
+
+    if ($machineDumpCount -eq 0 -and $ownedEntryCount -eq 0)
+    {
+        Write-Host 'There are no helper-owned exported crash dumps to clean.'
+        if (-not (Test-GameWipWindowsHost))
+        {
+            Write-Host 'Systemd-managed core dumps remain on the machine; coredumpctl does not provide safe per-executable deletion.'
+        }
+        return
+    }
+
+    if (Test-GameWipWindowsHost)
+    {
+        Write-GameWipSemanticText `
+            -Object "Removed $machineDumpCount GameWIP dump(s) from Windows LocalDumps folders and cleared $ownedEntryCount helper-owned item(s)." `
+            -Semantic Success
+    }
+    else
+    {
+        Write-GameWipSemanticText `
+            -Object "Cleared $ownedEntryCount item(s) from the helper-owned crash-dump folder '$directory'." `
+            -Semantic Success
+    }
 
     if (-not (Test-GameWipWindowsHost))
     {
-        Write-Host 'Systemd-managed core dumps were not removed.'
+        Write-Host 'Systemd-managed core dumps remain on the machine; coredumpctl does not provide safe per-executable deletion.'
     }
 }

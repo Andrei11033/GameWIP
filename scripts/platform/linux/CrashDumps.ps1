@@ -136,7 +136,7 @@ function Get-GameWipLinuxCrashDumpInfo
 
     $coredumpctl = Get-Command -Name coredumpctl -CommandType Application -ErrorAction Stop | Select-Object -First 1
     $result = Invoke-GameWipNative `
-        -Name 'crash-dumps-info' `
+        -Name 'crash-dump-metadata' `
         -FilePath $coredumpctl.Source `
         -Arguments @('--no-pager', 'info', [string]$ProcessId) `
         -OutputMode LogOnly
@@ -163,27 +163,41 @@ function Get-GameWipLinuxCrashDumpInfo
     }
 }
 
-function Invoke-GameWipLinuxCrashDumpInfo
-{
-    param([Parameter(Mandatory = $true)][int]$ProcessId)
-
-    $info = Get-GameWipLinuxCrashDumpInfo -ProcessId $ProcessId
-    Write-GameWipSection "Core dump for process $ProcessId"
-    $info.Lines | ForEach-Object { Write-Host $_ }
-}
-
-function Invoke-GameWipLinuxCrashDumpDebug
+function Invoke-GameWipLinuxCrashDumpAnalysis
 {
     param([Parameter(Mandatory = $true)][int]$ProcessId)
 
     $info = Get-GameWipLinuxCrashDumpInfo -ProcessId $ProcessId
     $coredumpctl = Get-Command -Name coredumpctl -CommandType Application -ErrorAction Stop | Select-Object -First 1
-    Write-Host "Opening '$($info.Executable)' in the configured coredumpctl debugger."
-    $null = Invoke-GameWipNative `
-        -Name 'crash-dumps-debug' `
-        -FilePath $coredumpctl.Source `
-        -Arguments @('debug', [string]$ProcessId) `
-        -InheritConsole
+    Write-GameWipSection "Automated Linux crash-dump analysis for process $ProcessId"
+    $info.Lines | ForEach-Object { Write-Host $_ }
+    Write-Host 'Running the configured debugger in batch mode to print every thread stack.'
+
+    $debuggerArguments = '-batch -ex "set pagination off" -ex "thread apply all bt full" -ex "quit"'
+
+    try
+    {
+        $null = Invoke-GameWipNative `
+            -Name 'crash-dump-analysis' `
+            -FilePath $coredumpctl.Source `
+            -Arguments @('--no-pager', "--debugger-arguments=$debuggerArguments", 'debug', [string]$ProcessId) `
+            -OutputMode Stream
+    }
+
+    catch [System.OperationCanceledException]
+    {
+        throw
+    }
+
+    catch
+    {
+        Write-GameWipHost 'This coredumpctl version or debugger does not support batch analysis; opening its interactive debugger instead.' -ForegroundColor Yellow
+        $null = Invoke-GameWipNative `
+            -Name 'crash-dump-debug' `
+            -FilePath $coredumpctl.Source `
+            -Arguments @('debug', [string]$ProcessId) `
+            -InheritConsole
+    }
 }
 
 function Export-GameWipLinuxCrashDump

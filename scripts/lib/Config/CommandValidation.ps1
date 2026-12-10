@@ -132,7 +132,7 @@ function Assert-GameWipCommandConfig
         'hid-usage-status', 'hid-usage-verify', 'hid-usage-regenerate',
         'history-list', 'history-show', 'history-clean',
         'crash-dumps-status', 'crash-dumps-enable', 'crash-dumps-disable', 'crash-dumps-list',
-        'crash-dumps-view', 'crash-dumps-info', 'crash-dumps-export', 'crash-dumps-clean'
+        'crash-dumps-analyze', 'crash-dumps-export', 'crash-dumps-clean'
     )
 
     foreach ($menu in $menus)

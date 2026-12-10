@@ -65,8 +65,10 @@ function Get-GameWipWindowsCrashDumpRegistryValues
 function Invoke-GameWipWindowsCrashDumpAdminAction
 {
     param(
-        [Parameter(Mandatory = $true)][ValidateSet('enable', 'disable')][string]$Action,
-        [string]$DumpDirectory = ''
+        [Parameter(Mandatory = $true)][ValidateSet('enable', 'disable', 'clean')][string]$Action,
+        [string]$DumpDirectory = '',
+        [string[]]$DumpPaths = @(),
+        [switch]$PassThru
     )
 
     $temporaryRoot = Get-GameWipTemporaryRoot
@@ -78,6 +80,7 @@ function Invoke-GameWipWindowsCrashDumpAdminAction
         StatePath = Get-GameWipCrashDumpStatePath
         ResultPath = $resultPath
         ExecutableNames = @(Get-GameWipCrashDumpExecutableNames)
+        DumpPaths = @($DumpPaths)
     }
     Write-GameWipTextAtomic -Path $requestPath -Content (($request | ConvertTo-Json -Depth 6) + "`n")
     $powerShellPath = (Get-Process -Id $PID).Path
@@ -98,7 +101,7 @@ function Invoke-GameWipWindowsCrashDumpAdminAction
 
     catch
     {
-        throw "Windows crash-dump configuration requires administrator approval. The elevated operation did not complete: $($_.Exception.Message)"
+        throw "The Windows crash-dump machine action requires administrator approval. The elevated operation did not complete: $($_.Exception.Message)"
     }
 
     try
@@ -122,7 +125,7 @@ function Invoke-GameWipWindowsCrashDumpAdminAction
             {
                 'The elevated helper did not return a successful result.'
             }
-            throw "Windows crash-dump configuration failed: $detail"
+            throw "Windows crash-dump $Action failed: $detail"
         }
 
         if ($result.Messages)
@@ -131,6 +134,11 @@ function Invoke-GameWipWindowsCrashDumpAdminAction
             {
                 Write-Host "  $message"
             }
+        }
+
+        if ($PassThru)
+        {
+            return $result
         }
     }
 
@@ -204,6 +212,15 @@ function Show-GameWipWindowsCrashDumpStatus
     }
 
     Write-Host "Helper-owned dump folder: $(Get-GameWipCrashDumpDirectory)"
+    $debugger = Find-GameWipWindowsCrashDumpDebugger
+    if ($null -eq $debugger)
+    {
+        Write-GameWipHost 'Automated analysis needs CDB or WinDbg from Windows Debugging Tools.' -ForegroundColor Yellow
+    }
+    else
+    {
+        Write-Host "Automated analysis debugger: $($debugger.Source)"
+    }
     Write-Host 'Windows Error Reporting LocalDumps requires administrator approval and identifies applications by executable basename.'
 }
 
@@ -249,9 +266,76 @@ function Get-GameWipWindowsCrashDumps
         }
     }
 
-    if (-not $hasGlobalDirectory -and -not [string]::IsNullOrWhiteSpace([string]$env:LOCALAPPDATA))
+    if (-not $hasGlobalDirectory)
     {
-        & $addDirectory (Join-Path $env:LOCALAPPDATA 'CrashDumps') 'Windows LocalDumps default'
+        $profileRegistry = [Microsoft.Win32.RegistryKey]::OpenBaseKey(
+            [Microsoft.Win32.RegistryHive]::LocalMachine,
+            [Microsoft.Win32.RegistryView]::Registry64
+        )
+
+        try
+        {
+            $profileList = $profileRegistry.OpenSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList', $false)
+
+            if ($null -ne $profileList)
+            {
+                try
+                {
+                    foreach ($profileId in $profileList.GetSubKeyNames())
+                    {
+                        $profileKey = $profileList.OpenSubKey($profileId, $false)
+                        if ($null -eq $profileKey)
+                        {
+                            continue
+                        }
+
+                        try
+                        {
+                            $profilePath = [string]$profileKey.GetValue(
+                                'ProfileImagePath',
+                                '',
+                                [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames
+                            )
+                        }
+
+                        finally
+                        {
+                            $profileKey.Dispose()
+                        }
+
+                        if ([string]::IsNullOrWhiteSpace($profilePath))
+                        {
+                            continue
+                        }
+
+                        $profilePath = [Environment]::ExpandEnvironmentVariables($profilePath)
+                        if (-not (Test-Path -LiteralPath $profilePath -PathType Container))
+                        {
+                            continue
+                        }
+
+                        $profileName = Split-Path -Path $profilePath -Leaf
+                        $defaultDirectory = Join-Path $profilePath 'AppData/Local/CrashDumps'
+                        & $addDirectory $defaultDirectory "Windows LocalDumps default ($profileName)"
+                    }
+                }
+
+                finally
+                {
+                    $profileList.Dispose()
+                }
+            }
+        }
+
+        finally
+        {
+            $profileRegistry.Dispose()
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace([string]$env:LOCALAPPDATA))
+        {
+            & $addDirectory (Join-Path $env:LOCALAPPDATA 'CrashDumps') 'Current user Windows LocalDumps default'
+        }
     }
 
     & $addDirectory $ownedDirectory 'helper-owned'
@@ -290,7 +374,59 @@ function Get-GameWipWindowsCrashDumps
     return @($dumps | Sort-Object Modified -Descending)
 }
 
-function Open-GameWipWindowsCrashDump
+function Find-GameWipWindowsCrashDumpDebugger
+{
+    $debugger = Get-Command -Name 'cdb.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -ne $debugger)
+    {
+        return $debugger
+    }
+
+    $debuggerRoots = @(
+        (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/Debuggers')
+        (Join-Path $env:ProgramFiles 'Windows Kits/10/Debuggers')
+    ) | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | Select-Object -Unique
+
+    foreach ($root in $debuggerRoots)
+    {
+        foreach ($architecture in @('x64', 'arm64', 'x86'))
+        {
+            $path = Join-Path (Join-Path $root $architecture) 'cdb.exe'
+            if (Test-Path -LiteralPath $path -PathType Leaf)
+            {
+                return [pscustomobject]@{ Name = 'cdb.exe'; Source = $path }
+            }
+        }
+    }
+
+    foreach ($name in @('windbg.exe', 'windbgx.exe'))
+    {
+        $debugger = Get-Command -Name $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($null -ne $debugger)
+        {
+            return $debugger
+        }
+    }
+
+    foreach ($root in $debuggerRoots)
+    {
+        foreach ($architecture in @('x64', 'arm64', 'x86'))
+        {
+            foreach ($name in @('windbg.exe', 'windbgx.exe'))
+            {
+                $path = Join-Path (Join-Path $root $architecture) $name
+                if (Test-Path -LiteralPath $path -PathType Leaf)
+                {
+                    return [pscustomobject]@{ Name = $name; Source = $path }
+                }
+            }
+        }
+    }
+
+    return $null
+}
+
+function Invoke-GameWipWindowsCrashDumpAnalysis
 {
     param([Parameter(Mandatory = $true)]$Dump)
 
@@ -300,21 +436,163 @@ function Open-GameWipWindowsCrashDump
         throw "Windows crash dump '$path' is missing or is not a .dmp file."
     }
 
-    $debugger = @('windbgx.exe', 'windbg.exe') |
-        ForEach-Object { Get-Command -Name $_ -CommandType Application -ErrorAction SilentlyContinue } |
-        Select-Object -First 1
+    $debugger = Find-GameWipWindowsCrashDumpDebugger
 
-    if ($null -ne $debugger)
+    if ($null -eq $debugger)
     {
-        $argumentLine = ConvertTo-GameWipNativeArgument $path
-        Start-Process -FilePath $debugger.Source -ArgumentList $argumentLine | Out-Null
-        Write-Host "Opened '$path' with $($debugger.Name)."
+        throw 'Automatic dump analysis requires CDB or WinDbg from Windows Debugging Tools. Install the Windows SDK Debugging Tools component, then retry.'
+    }
+
+    $operationRun = if ($null -ne $Script:OperationContext)
+    {
+        $Script:OperationContext.Run
     }
     else
     {
-        Start-Process -FilePath $path | Out-Null
-        Write-Host "Opened '$path' with the associated Windows application."
+        $null
     }
+    $reportDirectory = if ($null -ne $operationRun -and -not [string]::IsNullOrWhiteSpace([string]$operationRun.Logs))
+    {
+        [string]$operationRun.Logs
+    }
+    else
+    {
+        Get-GameWipTemporaryRoot
+    }
+    New-Item -ItemType Directory -Force -Path $reportDirectory | Out-Null
+    $reportPath = Join-Path $reportDirectory ('crash-dump-analysis-{0}-{1}.log' -f [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ'), [guid]::NewGuid().ToString('N'))
+    $symbolCache = Resolve-GameWipStoragePath -RelativePath 'cache/crash-dump-symbols'
+    New-Item -ItemType Directory -Force -Path $symbolCache | Out-Null
+
+    $symbolDirectories = @(Get-GameWipCrashDumpBuildExecutables | ForEach-Object { Split-Path -Path $_ -Parent } | Select-Object -Unique)
+    $symbolPathParts = [System.Collections.Generic.List[string]]::new()
+    $symbolPathParts.Add("srv*$symbolCache*https://msdl.microsoft.com/download/symbols")
+    foreach ($directory in $symbolDirectories)
+    {
+        $symbolPathParts.Add([string]$directory)
+    }
+
+    $commands = '.reload /f; !analyze -v; .exr -1; .ecxr; kb; ~* kb; q'
+    $arguments = @(
+        '-y', ($symbolPathParts -join ';'),
+        '-z', $path,
+        '-logo', $reportPath,
+        '-c', $commands
+    )
+    $debuggerFailure = $null
+
+    try
+    {
+        $result = Invoke-GameWipNative `
+            -Name 'crash-dump-analysis' `
+            -FilePath $debugger.Source `
+            -Arguments $arguments `
+            -TimeoutSeconds 180 `
+            -OutputMode LogOnly
+    }
+
+    catch [System.OperationCanceledException]
+    {
+        throw
+    }
+
+    catch
+    {
+        $debuggerFailure = $_.Exception.Message
+    }
+
+    if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf))
+    {
+        if (-not [string]::IsNullOrWhiteSpace($debuggerFailure))
+        {
+            throw "The debugger did not produce an analysis report. $debuggerFailure"
+        }
+
+        throw 'The debugger completed without creating an analysis report.'
+    }
+
+    $reportLines = @(Get-Content -LiteralPath $reportPath -Encoding Default -ErrorAction Stop)
+    Write-GameWipSection 'Automated Windows crash-dump analysis'
+    Write-Host "Dump: $path"
+    Write-Host "Debugger: $($debugger.Name)"
+    Write-Host 'Symbol lookup may use Microsoft public symbols; downloaded symbols are cached under GameWIP storage.'
+
+    $summaryPatterns = '^\s*(PROCESS_NAME|FAULTING_MODULE|MODULE_NAME|IMAGE_NAME|SYMBOL_NAME|EXCEPTION_CODE|EXCEPTION_ADDRESS|FAILURE_BUCKET_ID|FAILURE_ID_HASH|FAULTING_IP):|^\s*Probably caused by\s*:'
+    $summaryLines = @($reportLines | Where-Object { $_ -match $summaryPatterns } | Select-Object -First 20)
+    if ($summaryLines.Count -gt 0)
+    {
+        Write-Host 'Findings:'
+        $summaryLines | ForEach-Object { Write-Host "  $_" }
+    }
+
+    $stackStart = -1
+    for ($index = 0; $index -lt $reportLines.Count; $index++)
+    {
+        if ($reportLines[$index] -match '^\s*STACK_TEXT:\s*$')
+        {
+            $stackStart = $index
+            break
+        }
+    }
+
+    if ($stackStart -ge 0)
+    {
+        Write-Host 'Crash stack:'
+        $stackCount = 0
+        for ($index = $stackStart + 1; $index -lt $reportLines.Count -and $stackCount -lt 20; $index++)
+        {
+            $line = [string]$reportLines[$index]
+            if ([string]::IsNullOrWhiteSpace($line))
+            {
+                if ($stackCount -gt 0)
+                {
+                    break
+                }
+                continue
+            }
+
+            Write-Host "  $line"
+            $stackCount++
+        }
+    }
+
+    if ($summaryLines.Count -eq 0 -and $stackStart -lt 0)
+    {
+        Write-Host 'The debugger did not produce its usual exception summary; the full report is available below.'
+        $reportLines | Select-Object -First 24 | ForEach-Object { Write-Host "  $_" }
+    }
+
+    Write-Host "Full debugger report: $reportPath"
+    Write-Host 'Unresolved symbols or missing executable PDBs can limit function names in the stack.'
+
+    if (-not [string]::IsNullOrWhiteSpace($debuggerFailure))
+    {
+        Write-GameWipHost "The debugger reported an error after writing the report: $debuggerFailure" -ForegroundColor Yellow
+    }
+    elseif ($result.ExitCode -ne 0)
+    {
+        Write-GameWipHost "The debugger exited with code $($result.ExitCode); review the full report." -ForegroundColor Yellow
+    }
+}
+
+function Clear-GameWipWindowsCrashDumpsOutsideOwnedFolder
+{
+    param([Parameter(Mandatory = $true)][string]$OwnedDirectory)
+
+    $dumps = @(Get-GameWipWindowsCrashDumps | Where-Object {
+            -not (Test-GameWipPathWithinRoot -Path ([string]$_.Path) -Root $OwnedDirectory)
+        })
+
+    if ($dumps.Count -eq 0)
+    {
+        return 0
+    }
+
+    $result = Invoke-GameWipWindowsCrashDumpAdminAction `
+        -Action clean `
+        -DumpPaths @($dumps | ForEach-Object { [string]$_.Path }) `
+        -PassThru
+    return [int]$result.DumpCount
 }
 
 function Export-GameWipWindowsCrashDump

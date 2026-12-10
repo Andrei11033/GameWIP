@@ -17,6 +17,7 @@ $result = [ordered]@{
     Succeeded = $false
     Error = ''
     Messages = @()
+    DumpCount = 0
 }
 
 function Write-CrashDumpAdminJson
@@ -34,7 +35,7 @@ function Write-CrashDumpAdminJson
 
         if (Test-Path -LiteralPath $Path -PathType Leaf)
         {
-            [IO.File]::Replace($temporaryPath, $Path, $null)
+            [IO.File]::Move($temporaryPath, $Path, $true)
         }
         else
         {
@@ -51,11 +52,11 @@ function Write-CrashDumpAdminJson
 function Resolve-RequestedDumpDirectory
 {
     param(
-        [Parameter(Mandatory = $true)][ValidateSet('enable', 'disable')][string]$Action,
+        [Parameter(Mandatory = $true)][ValidateSet('enable', 'disable', 'clean')][string]$Action,
         [AllowEmptyString()][string]$DumpDirectory = ''
     )
 
-    if ($Action -eq 'disable')
+    if ($Action -ne 'enable')
     {
         return ''
     }
@@ -66,6 +67,153 @@ function Resolve-RequestedDumpDirectory
     }
 
     return [IO.Path]::GetFullPath($DumpDirectory)
+}
+
+function Get-CanonicalCrashDumpDirectory
+{
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    return [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($Path))
+}
+
+function Get-AllowedCrashDumpDirectories
+{
+    param([Parameter(Mandatory = $true)][string[]]$ExecutableNames)
+
+    $directories = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $globalDumpFolder = ''
+    $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey(
+        [Microsoft.Win32.RegistryHive]::LocalMachine,
+        [Microsoft.Win32.RegistryView]::Registry64
+    )
+
+    try
+    {
+        $localDumps = $base.OpenSubKey($registryPath, $false)
+        if ($null -ne $localDumps)
+        {
+            try
+            {
+                $globalDumpFolder = [string]$localDumps.GetValue(
+                    'DumpFolder',
+                    '',
+                    [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames
+                )
+                if (-not [string]::IsNullOrWhiteSpace($globalDumpFolder))
+                {
+                    $expanded = [Environment]::ExpandEnvironmentVariables($globalDumpFolder)
+                    $directories.Add((Get-CanonicalCrashDumpDirectory -Path $expanded)) | Out-Null
+                }
+
+                foreach ($executableName in $ExecutableNames)
+                {
+                    $imageKey = $localDumps.OpenSubKey($executableName, $false)
+                    if ($null -eq $imageKey)
+                    {
+                        continue
+                    }
+
+                    try
+                    {
+                        $dumpFolder = [string]$imageKey.GetValue(
+                            'DumpFolder',
+                            '',
+                            [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames
+                        )
+                        if (-not [string]::IsNullOrWhiteSpace($dumpFolder))
+                        {
+                            $expanded = [Environment]::ExpandEnvironmentVariables($dumpFolder)
+                            $directories.Add((Get-CanonicalCrashDumpDirectory -Path $expanded)) | Out-Null
+                        }
+                    }
+
+                    finally
+                    {
+                        $imageKey.Dispose()
+                    }
+                }
+            }
+
+            finally
+            {
+                $localDumps.Dispose()
+            }
+        }
+    }
+
+    finally
+    {
+        $base.Dispose()
+    }
+
+    if ([string]::IsNullOrWhiteSpace([string]$globalDumpFolder))
+    {
+        $profiles = [Microsoft.Win32.RegistryKey]::OpenBaseKey(
+            [Microsoft.Win32.RegistryHive]::LocalMachine,
+            [Microsoft.Win32.RegistryView]::Registry64
+        )
+
+        try
+        {
+            $profileList = $profiles.OpenSubKey('SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList', $false)
+            if ($null -ne $profileList)
+            {
+                try
+                {
+                    foreach ($profileId in $profileList.GetSubKeyNames())
+                    {
+                        $profileKey = $profileList.OpenSubKey($profileId, $false)
+                        if ($null -eq $profileKey)
+                        {
+                            continue
+                        }
+
+                        try
+                        {
+                            $profilePath = [string]$profileKey.GetValue(
+                                'ProfileImagePath',
+                                '',
+                                [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames
+                            )
+                        }
+
+                        finally
+                        {
+                            $profileKey.Dispose()
+                        }
+
+                        if ([string]::IsNullOrWhiteSpace($profilePath))
+                        {
+                            continue
+                        }
+
+                        $profilePath = [Environment]::ExpandEnvironmentVariables($profilePath)
+                        if (Test-Path -LiteralPath $profilePath -PathType Container)
+                        {
+                            $directories.Add((Get-CanonicalCrashDumpDirectory -Path (Join-Path $profilePath 'AppData/Local/CrashDumps'))) | Out-Null
+                        }
+                    }
+                }
+
+                finally
+                {
+                    $profileList.Dispose()
+                }
+            }
+        }
+
+        finally
+        {
+            $profiles.Dispose()
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace([string]$env:LOCALAPPDATA))
+    {
+        $directories.Add((Get-CanonicalCrashDumpDirectory -Path (Join-Path $env:LOCALAPPDATA 'CrashDumps'))) | Out-Null
+    }
+
+    return @($directories)
 }
 
 function Get-LocalDumpKey
@@ -224,10 +372,11 @@ try
     }
 
     $request = [IO.File]::ReadAllText($requestFullPath, [Text.UTF8Encoding]::new($false, $true)) | ConvertFrom-Json -AsHashtable
-    if ($request.Action -notin @('enable', 'disable') -or
+    if ($request.Action -notin @('enable', 'disable', 'clean') -or
         [string]::IsNullOrWhiteSpace([string]$request.StatePath) -or
         [string]::IsNullOrWhiteSpace([string]$request.ResultPath) -or
         ($request.Action -eq 'enable' -and [string]::IsNullOrWhiteSpace([string]$request.DumpDirectory)) -or
+        ($request.Action -eq 'clean' -and @($request.DumpPaths).Count -eq 0) -or
         @($request.ExecutableNames).Count -eq 0)
     {
         throw 'The crash-dump request is incomplete or invalid.'
@@ -346,7 +495,7 @@ try
             throw "Applying WER settings failed and managed values were rolled back where unchanged. $($_.Exception.Message)"
         }
     }
-    else
+    elseif ($request.Action -eq 'disable')
     {
         if ($null -eq $existingState -or -not [bool]$existingState.enabled)
         {
@@ -364,6 +513,56 @@ try
             Write-CrashDumpAdminJson -Path $statePath -Value $existingState
             $result.Messages = @('Restored the original per-executable values managed by this helper.') + $messages
         }
+    }
+    else
+    {
+        $allowedDirectories = @(Get-AllowedCrashDumpDirectories -ExecutableNames $names)
+        $namePattern = '^(?:{0})\.\d+(?:-\d{{8}}T\d{{6}}(?:\d{{3}})?Z(?:-[0-9a-f]{{32}})?)?\.dmp$' -f (($names | ForEach-Object { [regex]::Escape($_) }) -join '|')
+        $removedCount = 0
+
+        foreach ($requestedPath in @($request.DumpPaths | ForEach-Object { [string]$_ }))
+        {
+            if ([string]::IsNullOrWhiteSpace($requestedPath))
+            {
+                throw 'The cleanup request contains an empty dump path.'
+            }
+
+            $fullPath = [IO.Path]::GetFullPath($requestedPath)
+            $directory = Get-CanonicalCrashDumpDirectory -Path ([IO.Path]::GetDirectoryName($fullPath))
+            if ($allowedDirectories -notcontains $directory)
+            {
+                throw "Refusing to delete a dump outside known Windows LocalDumps directories: '$fullPath'."
+            }
+
+            $directoryAttributes = [IO.File]::GetAttributes($directory)
+            if (($directoryAttributes -band [IO.FileAttributes]::Directory) -eq 0 -or
+                ($directoryAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+            {
+                throw "Refusing to delete dumps through a non-directory or reparse-point path: '$directory'."
+            }
+
+            if ([IO.Path]::GetFileName($fullPath) -notmatch $namePattern -or [IO.Path]::GetExtension($fullPath) -ine '.dmp')
+            {
+                throw "Refusing to delete a file that does not match a GameWIP executable dump name: '$fullPath'."
+            }
+
+            if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf))
+            {
+                continue
+            }
+
+            $attributes = [IO.File]::GetAttributes($fullPath)
+            if (($attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+            {
+                throw "Refusing to delete a reparse-point dump file: '$fullPath'."
+            }
+
+            Remove-Item -LiteralPath $fullPath -Force -ErrorAction Stop
+            $removedCount++
+        }
+
+        $result.DumpCount = $removedCount
+        $result.Messages = @("Removed $removedCount recognized GameWIP dump(s) from Windows LocalDumps directories on this machine.")
     }
 
     $result.Succeeded = $true
