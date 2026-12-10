@@ -64,10 +64,6 @@ target_include_directories(
 
 target_compile_features(Input PUBLIC cxx_std_23)
 target_link_libraries(Input PUBLIC Status PRIVATE Unicode GameWIP::HIDDevice)
-if(GAMEWIP_ENABLE_TRACY)
-    target_link_libraries(Input PRIVATE Tracy::TracyClient)
-    target_compile_definitions(Input PRIVATE GAMEWIP_INPUT_TRACY_ENABLED=1)
-endif()
 
 set_target_properties(
     Input

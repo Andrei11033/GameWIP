@@ -2,7 +2,6 @@
 /// @brief Captures Windows Precision Touchpad pointer reports.
 
 #include "input/internal/decoder_state.h"
-#include "input/internal/profiling.h"
 #include "input/platform/win32/internal/attachment_state.h"
 #include "input/platform/win32/internal/device_helpers.h"
 #include "input/platform/win32/internal/device_metadata.h"
@@ -469,7 +468,6 @@ namespace GameWIP::Input::Platform::Win32
 
         void runPrecisionTouchpadDiscovery(PrecisionTouchpadState &touchpad, PrecisionTouchpadApi api, std::stop_token stopToken) noexcept
         {
-            GAMEWIP_INPUT_PROFILE_THREAD_NAME("GameWIP Input Precision Touchpad Discovery");
             std::vector<PrecisionTouchpadDiscoveredDevice> devices{};
             std::unique_lock lock{touchpad.discoveryMutex};
             while(!stopToken.stop_requested())

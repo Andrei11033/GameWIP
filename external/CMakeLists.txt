@@ -1,10 +1,10 @@
 # Provides optional third-party dependencies through the shared GameWIP
 # FetchContent cache.
 
-if(GAMEWIP_ENABLE_TRACY)
+if(GAMEWIP_BUILD_GAME AND GAMEWIP_ENABLE_TRACY)
     set(TRACY_ENABLE ON CACHE BOOL "" FORCE)
     set(TRACY_ON_DEMAND OFF CACHE BOOL "" FORCE)
-    # GameWIP and Input are separate modules; share one Tracy client between them.
+    # Keep Tracy available to the GameWIP runtime without linking it into reusable libraries.
     set(TRACY_STATIC OFF CACHE BOOL "" FORCE)
 
     gamewip_make_dependency_available(tracy)

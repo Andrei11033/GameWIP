@@ -87,8 +87,8 @@ initialization, and Logger shutdown. The Game runtime zone encloses
 `GameWIP::Game::run()`, while Logger shutdown has its own zone inside
 `finishRuntime()`, including the error paths that call it. Profile builds also
 emit frame marks at the validation, benchmark, and runtime boundaries. These
-markers describe executable composition. Subsystem implementations own any
-narrower zones needed to explain measured work.
+markers describe executable composition. The runtime may add narrower zones
+around subsystem calls when a capture needs to explain measured work.
 
 Colors group executable-owned zones by purpose: blue identifies the enclosing
 process and runtime, teal identifies initialization, green identifies frames,
@@ -110,12 +110,13 @@ performance changes when the operation can be isolated.
 
 ## Library instrumentation policy
 
-Reusable libraries remain profiler-agnostic by default. A library may add
-private compile-time zones when a representative capture shows meaningful
-opaque work that needs subdivision.
+Reusable libraries stay profiler-agnostic and contain no Tracy zones, thread
+names, includes, or link dependencies. Keep project-owned Tracy instrumentation
+in `game/runtime` and use runtime-owned zones around library calls when a capture
+needs more detail.
 
-Tracy must not appear in public library APIs, installed public headers, package
-usage requirements, or consumer examples.
+Tracy must not appear in reusable-library APIs, installed public headers,
+private library implementation, package usage requirements, or consumer examples.
 
 ## Failure behavior
 

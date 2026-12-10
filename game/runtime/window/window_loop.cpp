@@ -96,10 +96,7 @@ namespace GameWIP::Game::Runtime
 
             if(!window.hasCloseRequest())
             {
-                {
-                    GAMEWIP_PROFILE_ZONE("Poll Desktop Events", Color::kFrame);
-                    events = Desktop::Events::poll();
-                }
+                events = Desktop::Events::poll();
                 ++summary.pumps;
                 if(events.hasValue())
                 {

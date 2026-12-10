@@ -3,7 +3,6 @@
 
 #include "input/internal/backend_writer.h"
 #include "input/backends/hid/win32/backend_policy.h"
-#include "input/internal/profiling.h"
 #include "input/internal/provider_registry.h"
 #include "input/internal/system_state.h"
 #include "input/internal/value.h"
@@ -763,7 +762,6 @@ namespace GameWIP::Input::Platform::Win32
                 provider.openWorker = std::jthread(
                     [&provider](std::stop_token stopToken)
                     {
-                        GAMEWIP_INPUT_PROFILE_THREAD_NAME("GameWIP Input HID Open Worker");
                         for(;;)
                         {
                             HidOpenRequest request{};
@@ -1601,8 +1599,6 @@ namespace GameWIP::Input::Platform::Win32
             Internal::BackendWriter &writer,
             std::span<const GameWIP::HID::DeviceInfo> devices) noexcept
         {
-            GAMEWIP_INPUT_PROFILE_ZONE("Apply HID Device Snapshot");
-
             for(HidProviderDevice &binding : provider.devices)
             {
                 const auto current = std::find_if(
@@ -1896,8 +1892,6 @@ namespace GameWIP::Input::Platform::Win32
 
         [[nodiscard]] Status captureHidReports(HidProviderState &provider, Internal::BackendWriter &writer) noexcept
         {
-            GAMEWIP_INPUT_PROFILE_ZONE("Input HID Report Capture");
-
             if(provider.devices.empty())
             {
                 return {};
@@ -2162,8 +2156,6 @@ namespace GameWIP::Input::Platform::Win32
 
     Status initializeHidProvider(Internal::SystemState &state, HidSystemProviderState &provider, Internal::BackendWriter &writer) noexcept
     {
-        GAMEWIP_INPUT_PROFILE_ZONE("Initialize HID Provider");
-
         static_cast<void>(writer);
         provider.hid.systemState = &state;
         const auto result = provider.hid.monitor.open();
@@ -2208,14 +2200,11 @@ namespace GameWIP::Input::Platform::Win32
 
     Status pollHidProvider(HidSystemProviderState &provider, Internal::BackendWriter &writer) noexcept
     {
-        GAMEWIP_INPUT_PROFILE_ZONE("Poll HID Provider");
-
         HidProviderState &hid = provider.hid;
         Status firstFailure{};
         bool hasUpdatedSnapshot = false;
         if(hid.monitorEnabled)
         {
-            GAMEWIP_INPUT_PROFILE_ZONE("Poll HID Device Monitor");
             const auto update = hid.monitor.poll(hid.discoveredDevices);
             if(!update.ok())
             {

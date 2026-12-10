@@ -3,7 +3,6 @@
 
 #include "input/internal/provider_registry.h"
 #include "input/internal/backend_writer.h"
-#include "input/internal/profiling.h"
 #include "input/internal/system_state.h"
 
 #include <algorithm>
@@ -216,8 +215,6 @@ namespace GameWIP::Input::Internal
                 continue;
             }
 
-            GAMEWIP_INPUT_PROFILE_ZONE("Input Provider");
-            GAMEWIP_INPUT_PROFILE_TEXT(provider.hooks.failureContext);
             const Status captureStatus = provider.hooks.capture(writer, provider.hooks.context);
             if(!captureStatus.ok())
             {
@@ -239,7 +236,6 @@ namespace GameWIP::Input::Internal
 
     Status initializeBackends(SystemState &state) noexcept
     {
-        GAMEWIP_INPUT_PROFILE_ZONE("Initialize Input Backends");
         state.backendStatuses.clear();
 
         for(const Backends::Module &module : Backends::modules())

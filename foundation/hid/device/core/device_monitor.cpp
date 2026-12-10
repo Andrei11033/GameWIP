@@ -4,7 +4,6 @@
 #include "hid/device.h"
 
 #include "hid/device/internal/device_monitor_state.h"
-#include "hid/device/internal/profiling.h"
 #include "hid/device/platform/backend.h"
 
 #include <memory>
@@ -36,8 +35,6 @@ namespace GameWIP::HID
 
         void publishSnapshot(Internal::DeviceMonitorState &state, std::stop_token stopToken) noexcept
         {
-            GAMEWIP_HID_DEVICE_PROFILE_ZONE("HID Device Monitor Scan");
-
             if(stopToken.stop_requested())
             {
                 return;
@@ -136,7 +133,6 @@ namespace GameWIP::HID
             state->worker = std::jthread(
                 [monitorState = state.get()](std::stop_token stopToken)
                 {
-                    GAMEWIP_HID_DEVICE_PROFILE_THREAD_NAME("GameWIP HID Device Monitor");
                     runMonitor(*monitorState, stopToken);
                 });
             state_ = std::move(state);

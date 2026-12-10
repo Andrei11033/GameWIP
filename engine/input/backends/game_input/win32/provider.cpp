@@ -5,7 +5,6 @@
 #include "input/backends/game_input/win32/backend_policy.h"
 #include "input/internal/backend_writer.h"
 #include "input/internal/provider_registry.h"
-#include "input/internal/profiling.h"
 #include "input/backends/game_input/win32/internal/provider.h"
 #include "input/platform/win32/internal/device_helpers.h"
 #include "input/platform/win32/internal/device_metadata.h"
@@ -1239,8 +1238,6 @@ namespace GameWIP::Input::Platform::Win32
 
     GameWIP::Status::Types::Status initializeGameInput(GameInputProviderState &provider, Writer &writer) noexcept
     {
-        GAMEWIP_INPUT_PROFILE_ZONE("Initialize GameInput");
-
         // Load GameInput from the system directory and resolve a supported entry point.
         HMODULE module = LoadLibraryExW(L"GameInput.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if(module == nullptr)
@@ -1397,8 +1394,6 @@ namespace GameWIP::Input::Platform::Win32
 
     GameWIP::Status::Types::Status pollGameInput(GameInputProviderState &provider, Writer &writer) noexcept
     {
-        GAMEWIP_INPUT_PROFILE_ZONE("Poll GameInput");
-
         if(provider.gameInput == nullptr)
         {
             return status(GameWIP::Status::Types::Code::Unsupported);
@@ -1416,7 +1411,6 @@ namespace GameWIP::Input::Platform::Win32
 
             // Snapshot notifications while holding the callback lock.
             {
-                GAMEWIP_INPUT_PROFILE_ZONE("Snapshot GameInput Device Notifications");
                 AcquireSRWLockExclusive(&provider.gameInputEventLock);
                 eventCount = provider.gameInputEventCount;
                 droppedNotifications = provider.gameInputDroppedNotifications;
@@ -1440,7 +1434,6 @@ namespace GameWIP::Input::Platform::Win32
 
             // Apply arrivals and removals before polling current device state.
             {
-                GAMEWIP_INPUT_PROFILE_ZONE("Apply GameInput Device Notifications");
                 for(std::size_t index = 0; index < eventCount; ++index)
                 {
                     GameInputApi::IGameInputDevice *device = eventDevices[index].get();
@@ -1514,11 +1507,7 @@ namespace GameWIP::Input::Platform::Win32
                 auto *device = static_cast<GameInputApi::IGameInputDevice *>(binding.nativeDevice);
                 if(verifyDeviceStatus)
                 {
-                    std::uint32_t deviceStatus = 0;
-                    {
-                        GAMEWIP_INPUT_PROFILE_ZONE("Verify GameInput Device Status");
-                        deviceStatus = device->GetDeviceStatus();
-                    }
+                    const std::uint32_t deviceStatus = device->GetDeviceStatus();
                     if((deviceStatus & GameInputApi::GameInputDeviceConnected) == 0)
                     {
                         const OperationStatus disconnectStatus = writer.setSourceConnected(
@@ -1553,11 +1542,7 @@ namespace GameWIP::Input::Platform::Win32
                     }
 
                     GameInputApi::IGameInputReading *nativeReading = nullptr;
-                    HRESULT result = E_FAIL;
-                    {
-                        GAMEWIP_INPUT_PROFILE_ZONE("Get GameInput Current Reading");
-                        result = gameInput->GetCurrentReading(requestedKind, device, &nativeReading);
-                    }
+                const HRESULT result = gameInput->GetCurrentReading(requestedKind, device, &nativeReading);
                     GameInputReadingReference reading(nativeReading);
                     if(FAILED(result) || reading == nullptr)
                     {
@@ -1630,7 +1615,6 @@ namespace GameWIP::Input::Platform::Win32
             // Re-enumerate after a bounded callback queue overflow so missed arrivals are recovered.
             if(provider.gameInputEnumerationPending)
             {
-                GAMEWIP_INPUT_PROFILE_ZONE("Refresh GameInput Enumeration");
                 const OperationStatus enumerationStatus = refreshGameInputEnumeration(provider);
                 if(!enumerationStatus.ok() && firstFailure.ok())
                 {

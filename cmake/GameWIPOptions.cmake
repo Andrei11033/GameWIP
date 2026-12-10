@@ -38,7 +38,7 @@ option(GAMEWIP_ENABLE_STARTUP_TESTS "Compile correctness tests into the game for
 option(GAMEWIP_RUN_BENCHMARKS_AT_STARTUP "Compile and run benchmarks before game startup" ${_gamewip_default_startup_benchmarks})
 
 # Profiling
-option(GAMEWIP_ENABLE_TRACY "Enable Tracy profiler instrumentation" ${_gamewip_default_enable_tracy})
+option(GAMEWIP_ENABLE_TRACY "Enable Tracy profiling for the GameWIP runtime" ${_gamewip_default_enable_tracy})
 
 # Build and validation settings
 option(GAMEWIP_DEPENDENCIES_OFFLINE "Disallow dependency downloads and require the local cache" OFF)

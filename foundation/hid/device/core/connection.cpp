@@ -5,7 +5,6 @@
 
 #include "hid/descriptor.h"
 #include "hid/device/internal/device_connection_state.h"
-#include "hid/device/internal/profiling.h"
 #include "hid/device/platform/backend.h"
 #include "hid/report.h"
 
@@ -112,8 +111,6 @@ namespace GameWIP::HID
 
     GameWIP::Status::Types::Result<void> DeviceConnection::open(const DeviceInfo &device, DeviceConfiguration configuration) noexcept
     {
-        GAMEWIP_HID_DEVICE_PROFILE_ZONE("HID Device Connection Open");
-
         // Validate the connection state and requested limits.
         if(state_ != nullptr && state_->opened)
         {
@@ -210,8 +207,6 @@ namespace GameWIP::HID
         std::span<std::byte> destination,
         std::chrono::milliseconds timeout) noexcept
     {
-        GAMEWIP_HID_DEVICE_PROFILE_ZONE("HID Device Read Input");
-
         // Validate the connection and destination.
         if(!isOpen())
         {
@@ -379,7 +374,6 @@ namespace GameWIP::HID
                     state_->worker = std::jthread(
                         [state = state_.get()](const std::stop_token &stop)
                         {
-                            GAMEWIP_HID_DEVICE_PROFILE_THREAD_NAME("GameWIP HID Feature Reports");
                             runFeatureRequests(*state, stop);
                         });
                 }

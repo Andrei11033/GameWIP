@@ -34,10 +34,6 @@ add_subdirectory(platform)
 target_include_directories(HIDDevice PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/../..> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_compile_features(HIDDevice PUBLIC cxx_std_23)
 target_link_libraries(HIDDevice PUBLIC GameWIP::HID PRIVATE Threads::Threads)
-if(GAMEWIP_ENABLE_TRACY)
-    target_link_libraries(HIDDevice PRIVATE Tracy::TracyClient)
-    target_compile_definitions(HIDDevice PRIVATE GAMEWIP_HID_DEVICE_TRACY_ENABLED=1)
-endif()
 
 set_target_properties(HIDDevice PROPERTIES POSITION_INDEPENDENT_CODE ON ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 

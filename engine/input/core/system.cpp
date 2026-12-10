@@ -4,7 +4,6 @@
 #include "input/internal/system_state.h"
 #include "input/internal/control_identity.h"
 #include "input/internal/results.h"
-#include "input/internal/profiling.h"
 #include "input/internal/provider_registry.h"
 #include "input/internal/value.h"
 #include "input/internal/helpers/backend_writer_helpers.h"
@@ -395,8 +394,6 @@ namespace GameWIP::Input
 
     GameWIP::Status::Types::Result<void> System::open(const Types::Configuration &configuration) noexcept
     {
-        GAMEWIP_INPUT_PROFILE_ZONE("Input System Open");
-
         if(impl_ == nullptr)
         {
             return Internal::result(status(StatusCode::OutOfMemory));
@@ -715,8 +712,6 @@ namespace GameWIP::Input
 
     Types::CaptureResult System::capture(Types::Frame &destination) noexcept
     {
-        GAMEWIP_INPUT_PROFILE_ZONE("Input Capture");
-
         if(impl_ == nullptr)
         {
             return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::OutOfMemory));
@@ -736,10 +731,7 @@ namespace GameWIP::Input
         }
 
         // Collect native input before publishing this frame.
-        {
-            GAMEWIP_INPUT_PROFILE_ZONE("Input Providers");
-            (void)Internal::captureProviders(*impl_);
-        }
+        (void)Internal::captureProviders(*impl_);
 
         if(!impl_->pendingDecoderFailure.ok())
         {
@@ -755,7 +747,6 @@ namespace GameWIP::Input
             // Let opted-in decoders inspect and propose changes before frame publication.
             if(impl_->decoders != nullptr)
             {
-                GAMEWIP_INPUT_PROFILE_ZONE("Input Decoders");
                 const OperationStatus decoderStatus = Internal::processDecoders(*impl_);
                 if(!decoderStatus.ok())
                 {
@@ -764,7 +755,6 @@ namespace GameWIP::Input
             }
 
             {
-                GAMEWIP_INPUT_PROFILE_ZONE("Input Logical Control Aggregation");
                 const OperationStatus controlEventStatus = impl_->prepareLogicalControlEvents();
                 if(!controlEventStatus.ok())
                 {
@@ -773,7 +763,6 @@ namespace GameWIP::Input
             }
 
             {
-                GAMEWIP_INPUT_PROFILE_ZONE("Input Logical Value Aggregation");
                 const OperationStatus valueEventStatus = impl_->prepareLogicalValueEvents();
                 if(!valueEventStatus.ok())
                 {
@@ -805,7 +794,6 @@ namespace GameWIP::Input
             std::size_t visibleComponentCount = 0;
             if(captureSourceDetails)
             {
-                GAMEWIP_INPUT_PROFILE_ZONE("Input Count Frame States");
                 for(std::size_t index = 0; index < impl_->states.size(); ++index)
                 {
                     if(index < impl_->elementSuppressionCounts.size() && impl_->elementSuppressionCounts[index] != 0)
@@ -951,34 +939,28 @@ namespace GameWIP::Input
             destination.sourceEvents_.clear();
             if(captureSourceDetails)
             {
+                if(allStatesVisible)
                 {
-                    GAMEWIP_INPUT_PROFILE_ZONE("Input Copy Source Details");
-                    if(allStatesVisible)
+                    destination.states_ = impl_->states;
+                }
+                else
+                {
+                    for(std::size_t index = 0; index < impl_->states.size(); ++index)
                     {
-                        destination.states_ = impl_->states;
-                    }
-                    else
-                    {
-                        for(std::size_t index = 0; index < impl_->states.size(); ++index)
+                        if(index < impl_->elementSuppressionCounts.size() && impl_->elementSuppressionCounts[index] != 0)
                         {
-                            if(index < impl_->elementSuppressionCounts.size() && impl_->elementSuppressionCounts[index] != 0)
-                            {
-                                continue;
-                            }
-                            destination.states_.push_back(impl_->states[index]);
+                            continue;
                         }
-                    }
-
-                    for(const Types::Event &event : impl_->pendingEvents)
-                    {
-                        destination.sourceEvents_.push_back(event);
+                        destination.states_.push_back(impl_->states[index]);
                     }
                 }
 
+                for(const Types::Event &event : impl_->pendingEvents)
                 {
-                    GAMEWIP_INPUT_PROFILE_ZONE("Input Build Frame Summaries");
-                    destination.buildChangeSummaries(destination.states_, destination.sourceEvents_);
+                    destination.sourceEvents_.push_back(event);
                 }
+
+                destination.buildChangeSummaries(destination.states_, destination.sourceEvents_);
             }
             else
             {
@@ -1053,7 +1035,6 @@ namespace GameWIP::Input
 
             // Publish one logical event per identified control and keep source reports only when requested.
             {
-                GAMEWIP_INPUT_PROFILE_ZONE("Input Publish Frame Events");
                 destination.events_.clear();
                 std::size_t controlEventIndex = 0;
                 std::size_t valueEventIndex = 0;

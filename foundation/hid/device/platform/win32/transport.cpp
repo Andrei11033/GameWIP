@@ -2,7 +2,6 @@
 /// @brief Win32 discovery and report transport for HID devices.
 
 #include "hid/device/platform/backend.h"
-#include "hid/device/internal/profiling.h"
 #include "hid/device/internal/win32/raw_input_decoder.h"
 #include "hid/descriptor.h"
 #include "hid/report.h"
@@ -1213,8 +1212,6 @@ namespace GameWIP::HID::Platform
 
     GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumerateDevices() noexcept
     {
-        GAMEWIP_HID_DEVICE_PROFILE_ZONE("Win32 HID Interface Scan");
-
         try
         {
             GUID hidClass{};
@@ -1257,7 +1254,6 @@ namespace GameWIP::HID::Platform
                     continue;
                 }
 
-                GAMEWIP_HID_DEVICE_PROFILE_ZONE("Win32 HID Interface Probe");
                 UniqueHandle device(openHidHandle(path, 0));
                 result.push_back(deviceInfo(device.get(), path, device.valid()));
             }
@@ -1285,8 +1281,6 @@ namespace GameWIP::HID::Platform
             DWORD access,
             bool decodeOnly) noexcept
         {
-            GAMEWIP_HID_DEVICE_PROFILE_ZONE("Win32 HID Open and Parse Descriptor");
-
             if(path.empty() || path.contains('\0'))
             {
                 return OpenResult::failure(failure(Code::InvalidArgument, "The Windows HID interface path is invalid."));
