@@ -257,7 +257,7 @@ namespace GameWIP::Input::Platform::Win32
             return {fingerprint.first, fingerprint.second};
         }
 
-        constexpr std::size_t kMaximumReportsPerCapture = 128;
+        constexpr std::size_t kMaximumReportsPerCapture = 256;
         struct TopLevelUsage
         {
             std::uint16_t page = 0;
