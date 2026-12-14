@@ -47,7 +47,8 @@ namespace GameWIP::Input::Types
     };
 
     /// @brief Caller-owned snapshot of latest source states and logical interval events.
-    /// @details A Frame owns all storage returned by its accessors. Spans and string views remain valid until the frame is modified or destroyed.
+    /// @details A Frame owns storage returned by its accessors. Views remain valid until it changes or is destroyed. Generic StandardIds are
+    ///          device-local; use the DeviceId overload when device identity matters.
     class INPUT_EXPORT Frame final
     {
     public:

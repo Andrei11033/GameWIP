@@ -225,7 +225,8 @@ namespace GameWIP::Input::Internal
                     if(existing != merged.elements.end())
                     {
                         if(existing->kind != sourceElement.kind || existing->reporting != sourceElement.reporting ||
-                           existing->identity != sourceElement.identity || !Helpers::sameComponents(existing->components, sourceElement.components))
+                           !Helpers::sameControlIdentity(existing->identity, sourceElement.identity) ||
+                           !Helpers::sameComponents(existing->components, sourceElement.components))
                         {
                             return Status(StatusCode::InvalidArgument);
                         }
@@ -235,6 +236,8 @@ namespace GameWIP::Input::Internal
                             existing->name = sourceElement.name;
                             existing->nameBackend = candidateNameBackend;
                         }
+                        existing->categories |= sourceElement.categories;
+                        existing->identity = Helpers::mergeControlIdentity(existing->identity, sourceElement.identity);
                         elementRemaps.emplace_back(sourceElement.id, existing->id);
                         continue;
                     }

@@ -110,6 +110,7 @@ namespace GameWIP::Input
         descriptorRevision_ = 0;
         hasDescriptorRevision_ = false;
         deviceMetadataDirty_ = false;
+        standardIdsDirty_ = false;
 
         for(Entry &entry : entries_)
         {
@@ -120,6 +121,7 @@ namespace GameWIP::Input
             entry.elements.clear();
             entry.nativeSuppressions.clear();
             entry.deviceMetadata.clear();
+            entry.standardIds.clear();
             entry.featureTransports.clear();
             entry.pendingFeatureRequests.clear();
             entry.completedFeatureReports.clear();
@@ -157,6 +159,7 @@ namespace GameWIP::Input
             iterator->featureViews.clear();
             iterator->nativeSuppressions.clear();
             iterator->deviceMetadata.clear();
+            iterator->standardIds.clear();
             iterator->outstandingFeatureRequests = 0;
         }
         failures_.clear();
@@ -270,6 +273,7 @@ namespace GameWIP::Input
             Internal::DecoderWriterState writerState{
                 .decoderId = entry.id,
                 .proposals = &entry.proposals,
+                .standardIdsDirty = &standardIdsDirty_,
                 .maximumProposals = entry.options.maximumProposals,
                 .immediate = batch.immediate,
                 .featureReportsEnabled = entry.options.featureReports,

@@ -15,6 +15,42 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal
 {
     namespace Standard = GameWIP::Input::Standard;
     namespace Format = GameWIP::Game::RuntimeDiagnostics::InputEventFormat;
+
+    namespace
+    {
+        [[nodiscard]] std::string_view inputControlCategoryName(Types::ControlCategory category) noexcept
+        {
+            switch(category)
+            {
+            case Types::ControlCategory::Key:
+                return "key";
+            case Types::ControlCategory::Button:
+                return "button";
+            case Types::ControlCategory::Axis:
+                return "axis";
+            case Types::ControlCategory::Slider:
+                return "slider";
+            case Types::ControlCategory::Hat:
+                return "hat";
+            case Types::ControlCategory::Dial:
+                return "dial";
+            case Types::ControlCategory::Wheel:
+                return "wheel";
+            case Types::ControlCategory::Touch:
+                return "touch";
+            case Types::ControlCategory::Sensor:
+                return "sensor";
+            case Types::ControlCategory::Pointer:
+                return "pointer";
+            case Types::ControlCategory::Switch:
+                return "switch";
+            case Types::ControlCategory::None:
+                return "control";
+            }
+            return "control";
+        }
+    } // namespace
+
     /// ------------------------------------------------------------
     /// Control lookup and classification
     /// ------------------------------------------------------------
@@ -113,6 +149,8 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal
                 return "value";
             case Types::StandardDomain::Sensor:
                 return "value";
+            case Types::StandardDomain::Generic:
+                return inputControlCategoryName(Standard::Generic::category(*identity.standard));
             case Types::StandardDomain::None:
                 break;
             }
@@ -167,6 +205,8 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal
                 return "value";
             case Types::StandardDomain::Sensor:
                 return "value";
+            case Types::StandardDomain::Generic:
+                return inputControlCategoryName(Standard::Generic::category(id));
             case Types::StandardDomain::None:
                 break;
             }
@@ -229,13 +269,24 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal
 
     [[nodiscard]] bool isSensorControl(const Types::ElementInfo *element) noexcept
     {
-        return element != nullptr && element->identity.standard.has_value() && element->identity.standard->domain == Types::StandardDomain::Sensor;
+        return element != nullptr && isSensorControl(element->identity);
     }
 
     [[nodiscard]] bool isSensorControl(Types::ControlIdentity identity) noexcept
     {
-        return (identity.standard.has_value() && identity.standard->domain == Types::StandardDomain::Sensor) ||
-               (identity.hid.has_value() && identity.hid->usagePage == 0x20);
+        if(identity.standard.has_value())
+        {
+            if(identity.standard->domain == Types::StandardDomain::Sensor)
+            {
+                return true;
+            }
+            if(identity.standard->domain == Types::StandardDomain::Generic &&
+               Standard::Generic::category(*identity.standard) == Types::ControlCategory::Sensor)
+            {
+                return true;
+            }
+        }
+        return identity.hid.has_value() && identity.hid->usagePage == 0x20;
     }
 
     /// ------------------------------------------------------------

@@ -39,6 +39,70 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                    kind == Types::ValueKind::Float64;
         }
 
+        [[nodiscard]] Types::ControlCategory contactCategories(OutputKind output) noexcept
+        {
+            using Category = Types::ControlCategory;
+            switch(output)
+            {
+            case OutputKind::Active:
+            case OutputKind::InRange:
+            case OutputKind::TouchValid:
+            case OutputKind::Touch:
+            case OutputKind::Untouch:
+            case OutputKind::Tap:
+            case OutputKind::DataValid:
+            case OutputKind::Invert:
+            case OutputKind::SecondaryTipSwitch:
+            case OutputKind::BarrelSwitch:
+            case OutputKind::SecondaryBarrelSwitch:
+            case OutputKind::Eraser:
+            case OutputKind::TabletPick:
+                return Category::Touch | Category::Button;
+            case OutputKind::Quality:
+            case OutputKind::Position:
+            case OutputKind::Pressure:
+            case OutputKind::BarrelPressure:
+            case OutputKind::BatteryStrength:
+            case OutputKind::XTilt:
+            case OutputKind::YTilt:
+            case OutputKind::Azimuth:
+            case OutputKind::Altitude:
+            case OutputKind::Twist:
+            case OutputKind::Width:
+            case OutputKind::Height:
+                return Category::Touch | Category::Axis;
+            case OutputKind::ContactIdentifier:
+            case OutputKind::TransducerIndex:
+            case OutputKind::Count:
+                return Category::Touch;
+            }
+            return Category::Touch;
+        }
+
+        [[nodiscard]] Types::ControlCategory sourceOutputCategories(SourceOutputKind output) noexcept
+        {
+            using Category = Types::ControlCategory;
+            switch(output)
+            {
+            case SourceOutputKind::SurfaceSwitch:
+            case SourceOutputKind::ButtonSwitch:
+            case SourceOutputKind::DigitizerButton:
+                return Category::Touch | Category::Button;
+            case SourceOutputKind::MechanicalForce:
+                return Category::Touch | Category::Axis;
+            case SourceOutputKind::ContactCount:
+            case SourceOutputKind::ContactCountMaximum:
+            case SourceOutputKind::DeviceMode:
+            case SourceOutputKind::DeviceIdentifier:
+            case SourceOutputKind::PadType:
+            case SourceOutputKind::LatencyMode:
+            case SourceOutputKind::DigitizerUsage:
+            case SourceOutputKind::Count:
+                return Category::Touch;
+            }
+            return Category::Touch;
+        }
+
         [[nodiscard]] Types::ValueKind positionValueKind(Types::ValueKind x, Types::ValueKind y) noexcept
         {
             if(!isScalarNumeric(x) || !isScalarNumeric(y))
@@ -538,6 +602,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 .name = name,
                 .persistentKey = key,
                 .identity = identity,
+                .categories = contactCategories(output),
                 .kind = kind,
                 .reporting = reporting,
                 .components = components,
@@ -741,6 +806,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                     .name = name,
                     .persistentKey = key,
                     .identity = Types::ControlIdentity{.hid = field->identity},
+                    .categories = sourceOutputCategories(output.kind),
                     .kind = field->valueKind,
                     .reporting = field->reporting,
                     .components = components,

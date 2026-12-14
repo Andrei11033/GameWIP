@@ -103,6 +103,15 @@ control values. Standard identifiers and lookup helpers live under
   mouse-style controls, while `Pointer` identifies an absolute pointer-position
   source; a device can report both. Input does not infer a category when
   backends and decoders leave it unknown.
+- Control categories are optional binding hints such as `Key`, `Button`,
+  `Axis`, `Hat`, `Touch`, and `Sensor`. They may be combined and do not change
+  control identity or value semantics. Backends and decoders supply the
+  categories they know. The optional HID Controls decoder assigns device-local
+  numbered controls through the existing `StandardId` field, for example
+  `Standard::Generic::axis(1)` or `Standard::Generic::button(2)`. Resolve them
+  with `Query::findStandard` scoped to a device. Use
+  `Standard::Generic::displayName` to show a label such as `Axis 1 — X Axis`;
+  the descriptor's original name and HID identity remain available.
 - Backend labels use fixed field-specific priorities; registration order breaks
   ties. Input does not judge whether a label looks generic. An optional decoder
   `displayName` remains separate from the backend-reported device name. Frames

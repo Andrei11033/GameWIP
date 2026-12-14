@@ -137,6 +137,7 @@ namespace GameWIP::Input::Query
     }
 
     /// @brief Finds the first element matching a selector.
+    /// @details Pass @p device to scope selectors that contain a device-local Generic StandardId.
     /// @param devices Current device descriptors.
     /// @param selector Persistent element criteria.
     /// @param device Device to search; an invalid ID searches connected devices, while a valid ID also searches disconnected devices.
@@ -188,6 +189,7 @@ namespace GameWIP::Input::Query
     }
 
     /// @brief Finds the first element with a standard identity.
+    /// @details Generic StandardIds are device-local. Without @p device, this returns the first match among connected devices.
     /// @param devices Current device descriptors.
     /// @param standard Standard control identity to find.
     /// @param device Device to search; an invalid ID searches connected devices, while a valid ID also searches disconnected devices.

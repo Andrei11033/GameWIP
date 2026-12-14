@@ -32,10 +32,10 @@ namespace GameWIP::Input
         {
             return record.descriptor.origin == device.origin && record.descriptor.backend == source.backend &&
                    record.descriptor.backendName == source.backendName && record.descriptor.name == device.name &&
-                   record.descriptor.manufacturer == device.manufacturer && record.descriptor.persistentKey == source.persistentKey &&
-                   record.descriptor.identityConfidence == source.identityConfidence && record.descriptor.vendorId == source.vendorId &&
-                   record.descriptor.productId == source.productId && record.descriptor.connected == source.active &&
-                   record.descriptor.categories == source.categories;
+                   record.descriptor.logicalDevice == device.id && record.descriptor.manufacturer == device.manufacturer &&
+                   record.descriptor.persistentKey == source.persistentKey && record.descriptor.identityConfidence == source.identityConfidence &&
+                   record.descriptor.vendorId == source.vendorId && record.descriptor.productId == source.productId &&
+                   record.descriptor.connected == source.active && record.descriptor.categories == source.categories;
         }
 
         [[nodiscard]] std::size_t sourceForElement(
@@ -175,6 +175,7 @@ namespace GameWIP::Input
                     record->descriptor.origin = device.origin;
                     record->descriptor.backend = source.backend;
                     record->descriptor.backendName = source.backendName;
+                    record->descriptor.logicalDevice = device.id;
                     record->descriptor.name = device.name;
                     record->descriptor.manufacturer = device.manufacturer;
                     record->descriptor.persistentKey = source.persistentKey;
@@ -282,8 +283,8 @@ namespace GameWIP::Input
                 const bool added = !record->reported;
                 const bool changed = added || record->element != element.id || record->descriptor.name != element.name ||
                                      record->descriptor.persistentKey != element.persistentKey || record->descriptor.identity != element.identity ||
-                                     record->descriptor.kind != element.kind || record->descriptor.reporting != element.reporting ||
-                                     record->descriptor.provenance != element.provenance ||
+                                     record->descriptor.categories != element.categories || record->descriptor.kind != element.kind ||
+                                     record->descriptor.reporting != element.reporting || record->descriptor.provenance != element.provenance ||
                                      !Internal::Helpers::sameComponents(record->descriptor.components, element.components);
                 record->seen = true;
                 record->element = element.id;
@@ -302,9 +303,11 @@ namespace GameWIP::Input
                 }
                 if(changed)
                 {
+                    standardIdsDirty_ = true;
                     record->descriptor.name = element.name;
                     record->descriptor.persistentKey = element.persistentKey;
                     record->descriptor.identity = element.identity;
+                    record->descriptor.categories = element.categories;
                     record->descriptor.kind = element.kind;
                     record->descriptor.reporting = element.reporting;
                     record->descriptor.components = element.components;
@@ -331,6 +334,7 @@ namespace GameWIP::Input
                 .element = record.id,
                 .descriptor = record.descriptor.view(),
             });
+            standardIdsDirty_ = true;
             record.reported = false;
         }
 

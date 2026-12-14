@@ -323,6 +323,90 @@ namespace GameWIP::Input::Types
         return (categories & category) == category && category != DeviceCategory::None;
     }
 
+    /// ------------------------------------------------------------
+    /// Control categories
+    /// ------------------------------------------------------------
+
+    /// @brief Broad semantic classification for one control.
+    /// @details Categories are optional binding hints. They may be combined and do not change a control's identity or value.
+    enum class ControlCategory : std::uint16_t
+    {
+        None = 0,
+        Key = 1U << 0U,
+        Button = 1U << 1U,
+        Axis = 1U << 2U,
+        Slider = 1U << 3U,
+        Hat = 1U << 4U,
+        Dial = 1U << 5U,
+        Wheel = 1U << 6U,
+        Touch = 1U << 7U,
+        Sensor = 1U << 8U,
+        Pointer = 1U << 9U,
+        Switch = 1U << 10U
+    };
+
+    [[nodiscard]] constexpr ControlCategory operator|(ControlCategory left, ControlCategory right) noexcept
+    {
+        return static_cast<ControlCategory>(static_cast<std::uint16_t>(left) | static_cast<std::uint16_t>(right));
+    }
+
+    [[nodiscard]] constexpr ControlCategory operator&(ControlCategory left, ControlCategory right) noexcept
+    {
+        return static_cast<ControlCategory>(static_cast<std::uint16_t>(left) & static_cast<std::uint16_t>(right));
+    }
+
+    constexpr ControlCategory &operator|=(ControlCategory &left, ControlCategory right) noexcept
+    {
+        left = left | right;
+        return left;
+    }
+
+    /// @brief Reports whether a control category is present in a category set.
+    [[nodiscard]] constexpr bool hasCategory(ControlCategory categories, ControlCategory category) noexcept
+    {
+        return category != ControlCategory::None && (categories & category) == category;
+    }
+
+    /// @brief Reports whether a control category mask contains only defined flags.
+    [[nodiscard]] constexpr bool validControlCategories(ControlCategory categories) noexcept
+    {
+        constexpr std::uint16_t knownCategories = (1U << 11U) - 1U;
+        return (static_cast<std::uint16_t>(categories) & ~knownCategories) == 0;
+    }
+
+    /// @brief Returns the concise label for one control category.
+    [[nodiscard]] constexpr std::string_view controlCategoryName(ControlCategory category) noexcept
+    {
+        switch(category)
+        {
+        case ControlCategory::Key:
+            return "Key";
+        case ControlCategory::Button:
+            return "Button";
+        case ControlCategory::Axis:
+            return "Axis";
+        case ControlCategory::Slider:
+            return "Slider";
+        case ControlCategory::Hat:
+            return "Hat";
+        case ControlCategory::Dial:
+            return "Dial";
+        case ControlCategory::Wheel:
+            return "Wheel";
+        case ControlCategory::Touch:
+            return "Touch";
+        case ControlCategory::Sensor:
+            return "Sensor";
+        case ControlCategory::Pointer:
+            return "Pointer";
+        case ControlCategory::Switch:
+            return "Switch";
+        case ControlCategory::None:
+            break;
+        }
+        return {};
+    }
+
     /// @brief Confidence level for a device's persistent identity.
     enum class IdentityConfidence : std::uint8_t
     {
@@ -425,8 +509,8 @@ namespace GameWIP::Input::Types
     /// Control identities and selectors
     /// ------------------------------------------------------------
 
-    /// @brief Vocabulary domain for a recognized standard control.
-    /// @note This is a naming domain, not a device class or backend selection.
+    /// @brief Vocabulary domain for a recognized control identity.
+    /// @note This is a naming domain, not a device class or backend selection. Generic identities are numbered per logical device.
     enum class StandardDomain : std::uint8_t
     {
         None,     ///< No standard domain.
@@ -434,24 +518,49 @@ namespace GameWIP::Input::Types
         Mouse,    ///< Pointing-device control.
         Gamepad,  ///< Conventional gamepad control.
         Pointer,  ///< Window-level pointer control.
-        Sensor    ///< Generic physical or spatial sensor.
+        Sensor,   ///< Generic physical or spatial sensor.
+        Generic   ///< Category and ordinal for a device-local, otherwise-unstandardized control.
     };
 
-    /// @brief Strongly typed identity for a well-known input control.
+    /// @brief Strongly typed identity for a standard or device-local generic input control.
     struct StandardId
     {
         StandardDomain domain = StandardDomain::None; ///< Vocabulary domain.
-        std::uint32_t code = 0;                       ///< Domain-specific code.
+        std::uint32_t code = 0;                       ///< Domain-specific code; use Standard::Generic helpers for numbered identities.
 
-        /// @brief Reports whether this standard identifier is complete.
-        /// @return `true` when the domain and code are nonzero.
+        /// @brief Reports whether this standard identifier is complete and well formed.
+        /// @return `true` for a nonzero code in a named domain or a valid device-local generic category and ordinal.
         [[nodiscard]] constexpr bool isValid() const noexcept
         {
-            return domain != StandardDomain::None && code != 0;
+            switch(domain)
+            {
+            case StandardDomain::Keyboard:
+            case StandardDomain::Mouse:
+            case StandardDomain::Gamepad:
+            case StandardDomain::Pointer:
+            case StandardDomain::Sensor:
+                return code != 0;
+            case StandardDomain::Generic:
+            {
+                const std::uint32_t category = code >> 21U;
+                const std::uint32_t index = code & 0x001F'FFFFU;
+                return category != 0 && (category & (category - 1U)) == 0 && validControlCategories(static_cast<ControlCategory>(category)) &&
+                       index != 0;
+            }
+            case StandardDomain::None:
+                return false;
+            }
+            return false;
         }
 
         friend constexpr bool operator==(StandardId, StandardId) noexcept = default;
     };
+
+    /// @brief Reports whether an identity uses the device-local generic vocabulary.
+    [[nodiscard]] constexpr bool isGenericStandardId(StandardId standard) noexcept
+    {
+        return standard.domain == StandardDomain::Generic && standard.isValid();
+    }
 
     /// @brief Canonical HID identity for one physical control or component.
     /// @details Usage identity remains meaningful across native backends when the same HID descriptor is exposed.
@@ -481,10 +590,10 @@ namespace GameWIP::Input::Types
     };
 
     /// @brief Canonical identity exposed for one input control.
-    /// @details Standard identity is preferred when recognized; HID identity remains available for unusual and vendor-defined controls.
+    /// @details A valid StandardId is the primary identity. Generic IDs are device-local and retain HID detail when available.
     struct ControlIdentity
     {
-        std::optional<StandardId> standard{}; ///< Optional portable standard-control identity.
+        std::optional<StandardId> standard{}; ///< Optional semantic or device-local generic standard identity.
         std::optional<HidControlId> hid{};    ///< Optional canonical HID identity.
 
         /// @brief Reports whether at least one canonical identity is present.
@@ -497,13 +606,13 @@ namespace GameWIP::Input::Types
         friend constexpr bool operator==(ControlIdentity, ControlIdentity) noexcept = default;
     };
 
-    /// @brief Persistent, pre-device selector for an input element.
-    /// @details Selectors may combine a persistent key, standard or HID identity, value kind, and reporting mode. Runtime IDs are intentionally not
-    /// part of this type.
+    /// @brief Persistent selector for an input element.
+    /// @details Criteria may include a persistent key, standard or HID identity, value kind, and reporting mode. Pair Generic StandardIds with the
+    ///          device identity. Runtime IDs are not part of this type.
     struct ElementSelector
     {
         std::optional<std::string_view> persistentKey{}; ///< Optional producer-defined persistent binding key.
-        std::optional<StandardId> standard{};            ///< Optional well-known control identity.
+        std::optional<StandardId> standard{};            ///< Optional semantic or device-local generic control identity.
         std::optional<HidControlId> hid{};               ///< Optional canonical HID control identity.
         std::optional<ValueKind> kind{};                 ///< Optional typed-value requirement.
         std::optional<ReportingMode> reporting{};        ///< Optional reporting-mode requirement.
@@ -550,10 +659,11 @@ namespace GameWIP::Input::Types
     struct ElementInfo
     {
         // Identity
-        ElementId id{};              ///< Runtime element identity.
-        std::string name{};          ///< Human-readable UTF-8 name.
-        std::string persistentKey{}; ///< Producer-owned persistent descriptor key.
-        ControlIdentity identity{};  ///< Portable standard or canonical HID identity.
+        ElementId id{};                                     ///< Runtime element identity.
+        std::string name{};                                 ///< Human-readable UTF-8 name.
+        std::string persistentKey{};                        ///< Producer-owned persistent descriptor key.
+        ControlIdentity identity{};                         ///< Semantic or device-local generic standard identity and/or canonical HID identity.
+        ControlCategory categories = ControlCategory::None; ///< Descriptive control categories unioned from contributing backends and decoders.
 
         // Value description
         ValueKind kind = ValueKind::None;                  ///< Typed value kind.
@@ -692,12 +802,12 @@ namespace GameWIP::Input::Types
     };
 
     /// @brief Aggregate transition for one identified Boolean control on a logical device.
-    /// @details Compatible source elements sharing this device and canonical identity combine as active when any source is active. A valid
-    /// standard identity takes precedence; otherwise, a valid HID identity is used.
+    /// @details Compatible sources with the same device and identity combine as active when any source is active. A valid StandardId is primary;
+    ///          HID identity is the fallback. Generic StandardIds are device-local and retain HID detail when available.
     struct ControlEvent
     {
         DeviceId device{};           ///< Logical device whose aggregate control state changed.
-        ControlIdentity identity{};  ///< Canonical identity shared by the contributing sources.
+        ControlIdentity identity{};  ///< StandardId and/or HID identity; generic IDs retain HID detail when available.
         bool previousActive = false; ///< Aggregate state before the transition.
         bool active = false;         ///< Aggregate state after the transition.
     };
@@ -706,7 +816,7 @@ namespace GameWIP::Input::Types
     struct ControlValueEvent
     {
         DeviceId device{};                                 ///< Logical device owning the control.
-        ControlIdentity identity{};                        ///< Canonical standard or HID identity.
+        ControlIdentity identity{};                        ///< StandardId and/or HID identity; generic IDs retain HID detail when available.
         ValueKind kind = ValueKind::None;                  ///< Kind of value, matching the Value alternative.
         ReportingMode reporting = ReportingMode::Absolute; ///< Absolute state or frame-relative delta.
         Value value{};                                     ///< Logical current value or accumulated relative delta.
@@ -719,7 +829,7 @@ namespace GameWIP::Input::Types
     struct ControlState
     {
         DeviceId device{};                                 ///< Logical device owning the aggregate control.
-        ControlIdentity identity{};                        ///< Canonical standard or HID identity.
+        ControlIdentity identity{};                        ///< StandardId and/or HID identity; generic IDs retain HID detail when available.
         std::uint32_t pressCount = 0;                      ///< Aggregate false-to-true transitions in the interval.
         std::uint32_t releaseCount = 0;                    ///< Aggregate true-to-false transitions in the interval.
         bool active = false;                               ///< Whether any valid source currently reports the control active.

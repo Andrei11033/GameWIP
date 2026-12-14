@@ -7,6 +7,7 @@ target_sources(
         apply_groups.cpp
         apply_metadata.cpp
         apply_suppressions.cpp
+        apply_standard_ids.cpp
         apply_values.cpp
         batch.cpp
         batch_descriptors.cpp

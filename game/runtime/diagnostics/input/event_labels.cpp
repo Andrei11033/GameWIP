@@ -231,6 +231,8 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
             return "pointer";
         case Domain::Sensor:
             return "sensor";
+        case Domain::Generic:
+            return "generic";
         }
         return "unknown";
     }

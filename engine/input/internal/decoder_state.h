@@ -30,6 +30,7 @@ namespace GameWIP::Input::Internal
             AddElement,
             RemoveElement,
             SetDeviceMetadata,
+            SetStandardId,
             SuppressElement,
             RestoreElement,
             ReportValue,
@@ -56,6 +57,8 @@ namespace GameWIP::Input::Internal
         Types::IdentityConfidence confidence = Types::IdentityConfidence::None;
         Types::DeviceCategory categories = Types::DeviceCategory::None;
         Types::ControlIdentity identity{};
+        Types::ControlCategory controlCategories = Types::ControlCategory::None;
+        std::optional<Types::StandardId> standard{};
         Types::ValueKind valueKind = Types::ValueKind::None;
         Types::ReportingMode reporting = Types::ReportingMode::Absolute;
         std::vector<Types::ComponentInfo> components{};
@@ -74,6 +77,7 @@ namespace GameWIP::Input::Internal
         // Active callback
         std::string_view decoderId{};
         std::vector<DecoderProposal> *proposals = nullptr;
+        bool *standardIdsDirty = nullptr;
         std::size_t maximumProposals = 0;
         bool immediate = false;
 
@@ -110,6 +114,7 @@ namespace GameWIP::Input::Internal
         std::optional<std::uint16_t> productId{};
         bool connected = true;
         Types::DeviceCategory categories = Types::DeviceCategory::None;
+        Types::DeviceId logicalDevice{};
 
         [[nodiscard]] SourceDescriptorView view() const noexcept
         {
@@ -117,6 +122,7 @@ namespace GameWIP::Input::Internal
                 .origin = origin,
                 .backend = backend,
                 .backendName = backendName,
+                .logicalDevice = logicalDevice,
                 .name = name,
                 .manufacturer = manufacturer,
                 .persistentKey = persistentKey,
@@ -134,6 +140,7 @@ namespace GameWIP::Input::Internal
         std::string name{};
         std::string persistentKey{};
         Types::ControlIdentity identity{};
+        Types::ControlCategory categories = Types::ControlCategory::None;
         Types::ValueKind kind = Types::ValueKind::None;
         Types::ReportingMode reporting = Types::ReportingMode::Absolute;
         std::vector<Types::ComponentInfo> components{};
@@ -145,6 +152,7 @@ namespace GameWIP::Input::Internal
                 .name = name,
                 .persistentKey = persistentKey,
                 .identity = identity,
+                .categories = categories,
                 .kind = kind,
                 .reporting = reporting,
                 .components = std::span<const Types::ComponentInfo>{components},
@@ -244,6 +252,7 @@ namespace GameWIP::Input::Internal
         [[nodiscard]] GameWIP::Status::Types::Result<void> applyDeviceMetadata(SystemState &state);
         void refreshSourceBindings(SystemState &state);
         [[nodiscard]] GameWIP::Status::Types::Result<void> applyElements(SystemState &state);
+        [[nodiscard]] GameWIP::Status::Types::Result<void> applyStandardIds(SystemState &state);
         [[nodiscard]] GameWIP::Status::Types::Result<void> applySuppressions(SystemState &state);
         [[nodiscard]] GameWIP::Status::Types::Result<void> applyValues(SystemState &state);
 
@@ -298,6 +307,12 @@ namespace GameWIP::Input::Internal
                 Types::DeviceCategory categories = Types::DeviceCategory::None;
             };
 
+            struct StandardIdRecord
+            {
+                BackendElementRef element{};
+                Types::StandardId standard{};
+            };
+
             // Decoder instance and lifecycle
             Types::DecoderId token{};
             std::string id{};
@@ -312,6 +327,7 @@ namespace GameWIP::Input::Internal
             std::vector<DecodedElementRecord> elements{};
             std::vector<NativeElementSuppressionRecord> nativeSuppressions{};
             std::vector<DeviceMetadataRecord> deviceMetadata{};
+            std::vector<StandardIdRecord> standardIds{};
 
             // Feature-report request state
             std::vector<FeatureTransport> featureTransports{};
@@ -347,6 +363,7 @@ namespace GameWIP::Input::Internal
         std::uint64_t nextSourceId_ = 1;
         std::uint32_t nextElementSlot_ = 1;
         bool deviceMetadataDirty_ = false;
+        bool standardIdsDirty_ = false;
     };
 
     [[nodiscard]] GameWIP::Status::Types::Status processDecoders(SystemState &state, bool immediate = false) noexcept;

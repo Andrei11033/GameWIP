@@ -13,12 +13,18 @@ namespace GameWIP::Input::Internal
     using ControlIdentityKey =
         std::tuple<std::uint8_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t>;
 
-    /// @brief Returns a normalized standard-first identity for aggregation and queries.
+    /// @brief Returns a normalized identity for aggregation and queries.
+    /// @details A valid StandardId is primary; generic IDs also retain valid HID detail when available.
     [[nodiscard]] inline std::optional<Types::ControlIdentity> canonicalControlIdentity(Types::ControlIdentity identity) noexcept
     {
         if(identity.standard.has_value() && identity.standard->isValid())
         {
-            return Types::ControlIdentity{.standard = identity.standard};
+            Types::ControlIdentity canonical{.standard = identity.standard};
+            if(Types::isGenericStandardId(*identity.standard) && identity.hid.has_value() && identity.hid->isValid())
+            {
+                canonical.hid = identity.hid;
+            }
+            return canonical;
         }
         if(identity.hid.has_value() && identity.hid->isValid())
         {
@@ -28,7 +34,7 @@ namespace GameWIP::Input::Internal
     }
 
     /// @brief Returns the canonical shared identity used to aggregate a Boolean element.
-    /// @details Standard identities take precedence. HID identities identify controls outside the standard vocabulary.
+    /// @details A valid StandardId is primary; HID identity is the fallback. Generic IDs retain HID detail when available.
     [[nodiscard]] inline std::optional<Types::ControlIdentity> aggregateControlIdentity(const Types::ElementInfo &element) noexcept
     {
         return canonicalControlIdentity(element.identity);

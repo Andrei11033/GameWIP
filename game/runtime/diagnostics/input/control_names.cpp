@@ -119,6 +119,11 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
     std::string controlName(Input::Types::StandardId id)
     {
         using Domain = Input::Types::StandardDomain;
+        if(id.domain == Domain::Generic)
+        {
+            return Standard::Generic::name(id);
+        }
+
         if(id.domain == Domain::Keyboard)
         {
             if(id.code >= Standard::Key::A.code && id.code <= Standard::Key::Z.code)

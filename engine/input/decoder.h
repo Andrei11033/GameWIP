@@ -74,6 +74,7 @@ namespace GameWIP::Input
         Types::DeviceOrigin origin = Types::DeviceOrigin::Physical; ///< Origin reported by the backend.
         Types::BackendKind backend = Types::BackendKind::Synthetic; ///< Backend that owns the source.
         std::string_view backendName{};                             ///< Backend-specific source label.
+        Types::DeviceId logicalDevice{};                            ///< Current logical device containing this source.
 
         // Device identity
         std::string_view name{};                                                        ///< Human-readable device name.
@@ -105,7 +106,8 @@ namespace GameWIP::Input
         // Control identity
         std::string_view name{};           ///< Human-readable control name.
         std::string_view persistentKey{};  ///< Optional identity shared by this control across sources of one logical device.
-        Types::ControlIdentity identity{}; ///< Standard or canonical HID identity.
+        Types::ControlIdentity identity{}; ///< Semantic or generic StandardId, and/or canonical HID identity.
+        Types::ControlCategory categories = Types::ControlCategory::None; ///< Descriptive control categories.
 
         // Value description
         Types::ValueKind kind = Types::ValueKind::None;                  ///< Reported value type.
@@ -122,7 +124,8 @@ namespace GameWIP::Input
         // Control identity
         std::string_view name{};           ///< Human-readable control name.
         std::string_view persistentKey{};  ///< Optional identity shared by this control across sources of one logical device.
-        Types::ControlIdentity identity{}; ///< Standard or canonical HID identity.
+        Types::ControlIdentity identity{}; ///< Semantic or generic StandardId, and/or canonical HID identity.
+        Types::ControlCategory categories = Types::ControlCategory::None; ///< Descriptive control categories.
 
         // Value description
         Types::ValueKind kind = Types::ValueKind::None;                  ///< Reported value type.
@@ -296,6 +299,16 @@ namespace GameWIP::Input
         /// @param element Backend control passed to suppressElement.
         /// @return Operation status.
         [[nodiscard]] GameWIP::Status::Types::Result<void> restoreElement(BackendElementRef element) noexcept;
+
+        /// @brief Sets or clears the StandardId on an existing backend control.
+        /// @details This updates descriptor identity only; values and control transitions are unchanged. HID identity is preserved. A decoder
+        ///          cannot replace another identity contribution. Passing no value clears its assignment.
+        /// @param element Backend control to annotate.
+        /// @param standard Standard identity to assign, or no value to clear it.
+        /// @return Operation status.
+        [[nodiscard]] GameWIP::Status::Types::Result<void> setStandardId(
+            BackendElementRef element,
+            std::optional<Types::StandardId> standard) noexcept;
 
         // Value reporting
         /// @brief Reports a value for a control previously added by this decoder.

@@ -61,7 +61,12 @@ namespace GameWIP::Input
 
             try
             {
+                const bool changesStandardId = proposal.kind == Internal::DecoderProposal::Kind::SetStandardId;
                 state.proposals->push_back(std::move(proposal));
+                if(changesStandardId && state.standardIdsDirty != nullptr)
+                {
+                    *state.standardIdsDirty = true;
+                }
                 return OperationResult::success();
             }
             catch(const std::bad_alloc &)
@@ -159,6 +164,7 @@ namespace GameWIP::Input
         const DecodedElementDescriptor &descriptor) noexcept
     {
         if(state_ == nullptr || !source.isValid() || localKey.empty() || localKey.contains('\0') ||
+           !Types::validControlCategories(descriptor.categories) ||
            !Internal::Helpers::validElementDescriptor(
                descriptor.name,
                descriptor.identity,
@@ -181,6 +187,7 @@ namespace GameWIP::Input
                 proposal.persistentKey = qualifiedKey(state_->decoderId, descriptor.persistentKey);
             }
             proposal.identity = descriptor.identity;
+            proposal.controlCategories = descriptor.categories;
             proposal.valueKind = descriptor.kind;
             proposal.reporting = descriptor.reporting;
             proposal.components.assign(descriptor.components.begin(), descriptor.components.end());
@@ -237,6 +244,20 @@ namespace GameWIP::Input
         Internal::DecoderProposal proposal{};
         proposal.kind = Internal::DecoderProposal::Kind::RestoreElement;
         proposal.element = element;
+        return appendProposal(*state_, std::move(proposal));
+    }
+
+    GameWIP::Status::Types::Result<void> DecoderWriter::setStandardId(BackendElementRef element, std::optional<Types::StandardId> standard) noexcept
+    {
+        if(state_ == nullptr || !element.isValid() || (standard.has_value() && !standard->isValid()))
+        {
+            return failure(StatusCode::InvalidArgument);
+        }
+
+        Internal::DecoderProposal proposal{};
+        proposal.kind = Internal::DecoderProposal::Kind::SetStandardId;
+        proposal.element = element;
+        proposal.standard = standard;
         return appendProposal(*state_, std::move(proposal));
     }
 

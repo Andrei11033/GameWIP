@@ -4,9 +4,15 @@
 
 #include "input/types.h"
 
+#include <cstdint>
+#include <string>
+#include <string_view>
+
 /// @brief Backend-neutral standard-control vocabulary.
-/// @details These identifiers describe controls before a device is selected.
-/// They are not device classes, backend selectors, or character-layout results.
+/// @details Semantic identifiers describe controls before a device is selected.
+/// The `Generic` namespace provides device-local numbered identities for
+/// otherwise-unstandardized controls. IDs are not device classes, backend
+/// selectors, or character-layout results.
 /// Values that are derived from HID use the corresponding HID usage value.
 /// The named keyboard vocabulary is intentionally limited to the ANSI 104-key
 /// full-size baseline. Controls outside this vocabulary remain available by
@@ -202,6 +208,129 @@ namespace GameWIP::Input::Standard
         inline constexpr Types::StandardId MagneticField{Types::StandardDomain::Sensor, 0x03};   ///< Magnetic field strength in tesla.
         inline constexpr Types::StandardId Orientation{Types::StandardDomain::Sensor, 0x04};     ///< Orientation as a quaternion.
     } // namespace Sensor
+
+    /// @brief Device-local numbered identities for otherwise-unstandardized controls.
+    /// @details Pair these IDs with a logical device identity. Ordinals are independent for each device and category.
+    namespace Generic
+    {
+        [[nodiscard]] constexpr Types::ControlCategory category(Types::StandardId standard) noexcept
+        {
+            if(!Types::isGenericStandardId(standard))
+            {
+                return Types::ControlCategory::None;
+            }
+            return static_cast<Types::ControlCategory>(standard.code >> 21U);
+        }
+
+        [[nodiscard]] constexpr std::uint32_t index(Types::StandardId standard) noexcept
+        {
+            if(!Types::isGenericStandardId(standard))
+            {
+                return 0;
+            }
+            return standard.code & 0x001F'FFFFU;
+        }
+
+        [[nodiscard]] constexpr Types::StandardId fromCategory(Types::ControlCategory category, std::uint32_t index) noexcept
+        {
+            const std::uint32_t categoryBits = static_cast<std::uint16_t>(category);
+            if(categoryBits == 0 || (categoryBits & (categoryBits - 1U)) != 0 || !Types::validControlCategories(category) || index == 0 ||
+               index > 0x001F'FFFFU)
+            {
+                return {};
+            }
+            return {Types::StandardDomain::Generic, (categoryBits << 21U) | index};
+        }
+
+        [[nodiscard]] constexpr Types::StandardId key(std::uint32_t index) noexcept
+        {
+            return fromCategory(Types::ControlCategory::Key, index);
+        }
+
+        [[nodiscard]] constexpr Types::StandardId button(std::uint32_t index) noexcept
+        {
+            return fromCategory(Types::ControlCategory::Button, index);
+        }
+
+        [[nodiscard]] constexpr Types::StandardId axis(std::uint32_t index) noexcept
+        {
+            return fromCategory(Types::ControlCategory::Axis, index);
+        }
+
+        [[nodiscard]] constexpr Types::StandardId slider(std::uint32_t index) noexcept
+        {
+            return fromCategory(Types::ControlCategory::Slider, index);
+        }
+
+        [[nodiscard]] constexpr Types::StandardId hat(std::uint32_t index) noexcept
+        {
+            return fromCategory(Types::ControlCategory::Hat, index);
+        }
+
+        [[nodiscard]] constexpr Types::StandardId dial(std::uint32_t index) noexcept
+        {
+            return fromCategory(Types::ControlCategory::Dial, index);
+        }
+
+        [[nodiscard]] constexpr Types::StandardId wheel(std::uint32_t index) noexcept
+        {
+            return fromCategory(Types::ControlCategory::Wheel, index);
+        }
+
+        [[nodiscard]] constexpr Types::StandardId touch(std::uint32_t index) noexcept
+        {
+            return fromCategory(Types::ControlCategory::Touch, index);
+        }
+
+        [[nodiscard]] constexpr Types::StandardId sensor(std::uint32_t index) noexcept
+        {
+            return fromCategory(Types::ControlCategory::Sensor, index);
+        }
+
+        [[nodiscard]] constexpr Types::StandardId pointer(std::uint32_t index) noexcept
+        {
+            return fromCategory(Types::ControlCategory::Pointer, index);
+        }
+
+        [[nodiscard]] constexpr Types::StandardId switchControl(std::uint32_t index) noexcept
+        {
+            return fromCategory(Types::ControlCategory::Switch, index);
+        }
+
+        /// @brief Formats a valid generic identity as `Axis 1`, or returns an empty string for other IDs.
+        /// @details This allocates and is intended for menus and binding interfaces, not the capture loop.
+        [[nodiscard]] inline std::string name(Types::StandardId standard)
+        {
+            if(!Types::isGenericStandardId(standard))
+            {
+                return {};
+            }
+
+            std::string text{Types::controlCategoryName(category(standard))};
+            text.push_back(' ');
+            text.append(std::to_string(index(standard)));
+            return text;
+        }
+
+        /// @brief Formats a generic binding ID with its backend-provided descriptor name.
+        /// @return `Axis 1 — X Axis` when both names are available, or the available name.
+        [[nodiscard]] inline std::string displayName(Types::StandardId standard, std::string_view descriptorName)
+        {
+            std::string text = name(standard);
+            if(text.empty())
+            {
+                return std::string{descriptorName};
+            }
+            if(descriptorName.empty() || descriptorName == text)
+            {
+                return text;
+            }
+
+            text.append(" — ");
+            text.append(descriptorName);
+            return text;
+        }
+    } // namespace Generic
 
     // NOLINTEND(readability-identifier-naming)
 } // namespace GameWIP::Input::Standard

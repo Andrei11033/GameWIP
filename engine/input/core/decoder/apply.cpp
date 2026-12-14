@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <new>
+#include <vector>
 
 namespace GameWIP::Input
 {
@@ -32,6 +33,10 @@ namespace GameWIP::Input
             if(proposalBatches_.empty())
             {
                 if(auto result = applyDeviceMetadata(state); !result.ok())
+                {
+                    return result;
+                }
+                if(auto result = applyStandardIds(state); !result.ok())
                 {
                     return result;
                 }
@@ -90,6 +95,11 @@ namespace GameWIP::Input
                 rejectFeatureRequests(result.status());
                 return result;
             }
+            if(auto result = applyStandardIds(state); !result.ok())
+            {
+                rejectFeatureRequests(result.status());
+                return result;
+            }
             if(auto result = applySuppressions(state); !result.ok())
             {
                 rejectFeatureRequests(result.status());
@@ -115,6 +125,15 @@ namespace GameWIP::Input
     GameWIP::Status::Types::Status Internal::DecoderManager::cleanupFailedDecoders(SystemState &state) noexcept
     {
         BackendWriter writer{state};
+        std::vector<Types::DeviceId> standardIdDevices{};
+        try
+        {
+            standardIdDevices.reserve(state.devices.size());
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Status(StatusCode::OutOfMemory);
+        }
         for(Entry &entry : entries_)
         {
             if(!entry.cleanupPending)
@@ -147,7 +166,87 @@ namespace GameWIP::Input
                 entry.deviceMetadata.clear();
                 deviceMetadataDirty_ = true;
             }
+
+            for(const Entry::StandardIdRecord &binding : entry.standardIds)
+            {
+                const auto descriptor = std::find_if(
+                    elements_.begin(),
+                    elements_.end(),
+                    [&binding](const DecoderElementRecord &candidate)
+                    {
+                        return candidate.id == binding.element;
+                    });
+                Types::ElementInfo *element = descriptor == elements_.end() ? nullptr : state.findElement(descriptor->element);
+                bool retainedByAnotherDecoder = false;
+                if(element != nullptr)
+                {
+                    for(const Entry &candidate : entries_)
+                    {
+                        if(&candidate == &entry)
+                        {
+                            continue;
+                        }
+
+                        for(const Entry::StandardIdRecord &other : candidate.standardIds)
+                        {
+                            if(other.standard != binding.standard)
+                            {
+                                continue;
+                            }
+
+                            const auto otherDescriptor = std::find_if(
+                                elements_.begin(),
+                                elements_.end(),
+                                [&other](const DecoderElementRecord &record)
+                                {
+                                    return record.id == other.element;
+                                });
+                            if(otherDescriptor != elements_.end() && otherDescriptor->reported && otherDescriptor->element == element->id)
+                            {
+                                retainedByAnotherDecoder = true;
+                                break;
+                            }
+                        }
+                        if(retainedByAnotherDecoder)
+                        {
+                            break;
+                        }
+                    }
+                }
+                if(element != nullptr && element->identity.standard == binding.standard && !retainedByAnotherDecoder)
+                {
+                    const std::size_t deviceIndex = state.findDeviceIndex(element->id.device);
+                    if(deviceIndex == state.devices.size())
+                    {
+                        return Status(StatusCode::NotFound);
+                    }
+                    Types::DeviceInfo &device = state.devices[deviceIndex];
+                    element->identity.standard.reset();
+                    if(std::find(standardIdDevices.begin(), standardIdDevices.end(), device.id) == standardIdDevices.end())
+                    {
+                        standardIdDevices.push_back(device.id);
+                    }
+                }
+            }
+            entry.standardIds.clear();
             entry.cleanupPending = false;
+        }
+
+        for(const Types::DeviceId deviceId : standardIdDevices)
+        {
+            const std::size_t deviceIndex = state.findDeviceIndex(deviceId);
+            if(deviceIndex == state.devices.size())
+            {
+                return Status(StatusCode::NotFound);
+            }
+            Types::DeviceInfo &device = state.devices[deviceIndex];
+            const std::uint64_t revision = ++state.deviceRevision;
+            device.descriptorRevision = revision;
+            state.appendEvent({
+                .kind = Types::EventKind::DeviceChanged,
+                .cause = Types::EventCause::SourceChanged,
+                .data = Types::DeviceEvent{device.id, revision},
+            });
         }
 
         if(deviceMetadataDirty_)

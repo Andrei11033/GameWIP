@@ -414,6 +414,99 @@ namespace GameWIP::Input::Platform::Win32
             return std::nullopt;
         }
 
+        [[nodiscard]] Types::ControlCategory controlCategoriesFor(
+            HidUsage usage,
+            const HidField &field,
+            Types::ValueKind kind,
+            std::optional<Types::StandardId> standard) noexcept
+        {
+            using Category = Types::ControlCategory;
+            if(standard.has_value())
+            {
+                switch(standard->domain)
+                {
+                case Types::StandardDomain::Keyboard:
+                    return Category::Key;
+                case Types::StandardDomain::Mouse:
+                    switch(standard->code)
+                    {
+                    case 0x06:
+                        return Category::Axis;
+                    case 0x07:
+                        return Category::Wheel;
+                    default:
+                        return Category::Button;
+                    }
+                case Types::StandardDomain::Gamepad:
+                    switch(standard->code)
+                    {
+                    case 0x10:
+                    case 0x11:
+                    case 0x12:
+                    case 0x13:
+                        return Category::Axis;
+                    default:
+                        return Category::Button;
+                    }
+                case Types::StandardDomain::Pointer:
+                    return Category::Pointer;
+                case Types::StandardDomain::Sensor:
+                    return Category::Sensor;
+                case Types::StandardDomain::Generic:
+                    break;
+                case Types::StandardDomain::None:
+                    break;
+                }
+            }
+
+            switch(usage.page)
+            {
+            case 0x07:
+                return Category::Key;
+            case 0x09:
+                return Category::Button;
+            case 0x0D:
+                return kind == Types::ValueKind::Boolean ? Category::Touch | Category::Button : Category::Touch;
+            case 0x20:
+                return Category::Sensor;
+            case 0x01:
+                switch(usage.id)
+                {
+                case 0x30:
+                case 0x31:
+                case 0x32:
+                case 0x33:
+                case 0x34:
+                case 0x35:
+                    return Category::Axis;
+                case 0x36:
+                    return Category::Slider;
+                case 0x37:
+                    return Category::Dial;
+                case 0x38:
+                    return Category::Wheel;
+                case 0x39:
+                    return Category::Hat;
+                default:
+                    break;
+                }
+                break;
+            default:
+                break;
+            }
+
+            if(kind == Types::ValueKind::Boolean)
+            {
+                return Category::Button;
+            }
+
+            if(field.flags.relative || (field.flags.variable && field.unit == 0 && field.logicalMaximum > field.logicalMinimum))
+            {
+                return Category::Axis;
+            }
+            return Category::None;
+        }
+
         [[nodiscard]] Types::NumericStorage storageFor(bool signedValue, std::uint32_t bitSize) noexcept
         {
             if(bitSize <= 8)
@@ -680,13 +773,14 @@ namespace GameWIP::Input::Platform::Win32
                             const Types::ValueKind kind = valueKindFor(*descriptor, field);
                             const bool relative = field.flags.relative;
                             const bool numeric = kind != Types::ValueKind::Boolean;
+                            const std::optional<Types::StandardId> standard = standardFor(usage, topUsage, perUsageValues);
                             Types::ElementInfo element{
                                 .name = elementName(usage, fieldIndex, valueIndex, field.reportCount > 1),
                                 .persistentKey =
                                     binding.sourcePersistentKey + ":control:" + std::to_string(fieldIndex) + ":" + std::to_string(valueIndex),
                                 .identity =
                                     {
-                                        .standard = standardFor(usage, topUsage, perUsageValues),
+                                        .standard = standard,
                                         .hid = usage.isValid() ? std::optional<Types::HidControlId>{Types::HidControlId{
                                                                      .usagePage = usage.page,
                                                                      .usage = usage.id,
@@ -696,6 +790,7 @@ namespace GameWIP::Input::Platform::Win32
                                                                  }}
                                                                : std::nullopt,
                                     },
+                                .categories = controlCategoriesFor(usage, field, kind, standard),
                                 .kind = kind,
                                 .reporting = relative ? Types::ReportingMode::Relative : Types::ReportingMode::Absolute,
                                 .authoritativeBackend = Types::BackendKind::Win32Hid,
@@ -1035,23 +1130,16 @@ namespace GameWIP::Input::Platform::Win32
                 writer.markDiscontinuity();
                 return {};
             }
-            const bool reportCountLimitReached =
-                provider.pendingRawInputReports.size() >= HidProviderState::kMaximumPendingRawInputReports;
+            const bool reportCountLimitReached = provider.pendingRawInputReports.size() >= HidProviderState::kMaximumPendingRawInputReports;
             const bool reportByteLimitReached = provider.pendingRawInputBytes > HidProviderState::kMaximumPendingRawInputBytes ||
                                                 report.size() > HidProviderState::kMaximumPendingRawInputBytes - provider.pendingRawInputBytes;
             if(reportCountLimitReached || reportByteLimitReached)
             {
-                const std::string_view reason =
-                    reportCountLimitReached && reportByteLimitReached
-                        ? "Pending Raw Input HID report queue reached both configured limits"
-                    : reportCountLimitReached ? "Pending Raw Input HID report queue reached its report-count limit"
-                                              : "Pending Raw Input HID report queue reached its byte limit";
-                recordDroppedRawInputObservations(
-                    writer,
-                    path,
-                    1,
-                    reason,
-                    failure(Code::SizeLimitExceeded));
+                const std::string_view reason = reportCountLimitReached && reportByteLimitReached
+                                                    ? "Pending Raw Input HID report queue reached both configured limits"
+                                                : reportCountLimitReached ? "Pending Raw Input HID report queue reached its report-count limit"
+                                                                          : "Pending Raw Input HID report queue reached its byte limit";
+                recordDroppedRawInputObservations(writer, path, 1, reason, failure(Code::SizeLimitExceeded));
                 return {};
             }
 
@@ -1160,12 +1248,7 @@ namespace GameWIP::Input::Platform::Win32
                 return status;
             }
 
-            recordDroppedRawInputObservations(
-                writer,
-                device.path,
-                1,
-                "HID interface setup could not be queued",
-                status);
+            recordDroppedRawInputObservations(writer, device.path, 1, "HID interface setup could not be queued", status);
             discardPendingRawInputReports(
                 provider,
                 writer,

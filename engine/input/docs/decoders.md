@@ -200,6 +200,42 @@ Windows exposes the maximum Feature-report size for the entire collection, not
 the size for each report ID. Input sizes its reusable transport buffer to the
 largest requestable report and each pending buffer to its report size.
 
+## Generic HID binding IDs
+
+`InputHidControls` is an optional decoder extension for applications that want
+simple numbered bindings for nonstandard HID controls. Link
+`GameWIP::InputHidControls` and call
+`GameWIP::Input::Extensions::HidControls::addTo` before opening the system.
+It is not registered automatically by the GameWIP runtime.
+
+The extension uses controls with a valid `HidControlId`, regardless of which
+backend reports them. Backends can also provide standard identities and
+`ControlCategory` flags. Categories can be combined when a control has more
+than one useful role. The optional decoder assigns an existing `StandardId` in
+the `Generic` domain, such as Button 1, Axis 1, Hat 1, or Sensor 1, to controls
+with no existing standard identity. It annotates descriptors only; values and
+control transitions are unchanged, and identity updates use the usual
+device-change event. The descriptor keeps its HID identity and original name. A binding UI
+can show both with `Standard::Generic::displayName`; for example,
+`Axis 1 — X Axis`. Resolve a numbered ID against one device with the existing
+`Query::findStandard` helper:
+
+```cpp
+const auto elementId = GameWIP::Input::Query::findStandard(
+    devices,
+    GameWIP::Input::Standard::Generic::axis(1),
+    device.id);
+```
+
+Generic IDs are numbered independently for each category and logical device;
+pair them with the device identity when saving a binding. Numbering follows
+each control's HID identity, value kind, and reporting mode. Descriptor changes
+can renumber controls. Multi-category controls use the first matching category
+in `ControlCategory` order.
+Retain the HID identity to verify a binding after descriptor changes.
+`ElementInfo::categories` is available whether or not this extension is linked;
+generic IDs are assigned only when the extension is registered.
+
 ## Decoded controls
 
 Use `DecoderWriter` to group sources identified as the same physical device,

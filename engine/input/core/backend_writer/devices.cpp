@@ -61,9 +61,9 @@ namespace GameWIP::Input::Internal
             const Types::ElementInfo &element = descriptor.elements[index];
             const std::string_view issue =
                 Helpers::elementDescriptorIssue(element.name, element.identity, element.kind, element.reporting, element.components);
-            if(!issue.empty())
+            if(!issue.empty() || !Types::validControlCategories(element.categories))
             {
-                return invalidElementDescriptorFailure(index, issue);
+                return invalidElementDescriptorFailure(index, issue.empty() ? "control metadata contains an invalid category" : issue);
             }
         }
 
@@ -151,8 +151,9 @@ namespace GameWIP::Input::Internal
                             return candidate.persistentKey == sourceElement.persistentKey;
                         });
                     if(existing->kind != sourceElement.kind || existing->reporting != sourceElement.reporting ||
-                       existing->identity != sourceElement.identity || existing->provenance != sourceElement.provenance ||
-                       existing->decoder != sourceElement.decoder || !Helpers::sameComponents(existing->components, sourceElement.components))
+                       !Helpers::sameControlIdentity(existing->identity, sourceElement.identity) ||
+                       existing->provenance != sourceElement.provenance || existing->decoder != sourceElement.decoder ||
+                       !Helpers::sameComponents(existing->components, sourceElement.components))
                     {
                         return DeviceResult::failure(
                             Status::withDiagnostic(
@@ -166,6 +167,8 @@ namespace GameWIP::Input::Internal
                         existing->name = sourceElement.name;
                         existing->nameBackend = candidateNameBackend;
                     }
+                    existing->categories |= sourceElement.categories;
+                    existing->identity = Helpers::mergeControlIdentity(existing->identity, sourceElement.identity);
 
                     assignedElementIds.push_back(existing->id);
                     continue;

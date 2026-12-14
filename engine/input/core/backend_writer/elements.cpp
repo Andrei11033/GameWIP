@@ -32,7 +32,8 @@ namespace GameWIP::Input::Internal
             return ElementResult::failure(Status(StatusCode::NotOpen));
         }
 
-        if(!Helpers::validElementDescriptor(element.name, element.identity, element.kind, element.reporting, element.components))
+        if(!Helpers::validElementDescriptor(element.name, element.identity, element.kind, element.reporting, element.components) ||
+           !Types::validControlCategories(element.categories))
         {
             return ElementResult::failure(Status(StatusCode::InvalidArgument));
         }
@@ -67,6 +68,8 @@ namespace GameWIP::Input::Internal
                 {
                     Types::ElementInfo updated = element;
                     updated.id = existing->id;
+                    updated.identity = Helpers::mergeControlIdentity(existing->identity, updated.identity);
+                    updated.categories |= existing->categories;
                     const Types::BackendKind candidateNameBackend = Helpers::controlNameBackend(updated);
                     if(!Helpers::controlNameBackendWins(*state_, candidateNameBackend, Helpers::controlNameBackend(*existing)))
                     {
@@ -80,8 +83,8 @@ namespace GameWIP::Input::Internal
 
                     const bool changed = existing->name != updated.name || existing->nameBackend != updated.nameBackend ||
                                          existing->identity != updated.identity || existing->authoritativeBackend != updated.authoritativeBackend ||
-                                         existing->provenance != updated.provenance || existing->decoder != updated.decoder ||
-                                         !Helpers::sameComponents(existing->components, updated.components);
+                                         existing->categories != updated.categories || existing->provenance != updated.provenance ||
+                                         existing->decoder != updated.decoder || !Helpers::sameComponents(existing->components, updated.components);
                     if(changed)
                     {
                         *existing = std::move(updated);
