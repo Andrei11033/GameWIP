@@ -41,11 +41,7 @@ namespace GameWIP::Input::Internal::Helpers
     {
         const bool currentGeneric = current.standard.has_value() && Types::isGenericStandardId(*current.standard);
         const bool incomingGeneric = incoming.standard.has_value() && Types::isGenericStandardId(*incoming.standard);
-        if(incoming.standard.has_value() && !incomingGeneric)
-        {
-            current.standard = incoming.standard;
-        }
-        else if(!current.standard.has_value() || (currentGeneric && incomingGeneric))
+        if(incoming.standard.has_value() && (!incomingGeneric || !current.standard.has_value() || currentGeneric))
         {
             current.standard = incoming.standard;
         }

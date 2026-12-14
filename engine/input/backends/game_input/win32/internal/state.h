@@ -62,6 +62,6 @@ namespace GameWIP::Input::Internal::Backends::GameInput::Win32
 
 namespace GameWIP::Input::Platform::Win32
 {
-    using GameInputDeviceState = ::GameWIP::Input::Internal::Backends::GameInput::Win32::GameInputDeviceState;
+    using ::GameWIP::Input::Internal::Backends::GameInput::Win32::GameInputDeviceState;
     using GameInputProviderState = ::GameWIP::Input::Internal::Backends::GameInput::Win32::ProviderState;
 } // namespace GameWIP::Input::Platform::Win32

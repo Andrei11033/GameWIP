@@ -33,7 +33,7 @@ namespace GameWIP::HID
             state.failureReady = true;
         }
 
-        void publishSnapshot(Internal::DeviceMonitorState &state, std::stop_token stopToken) noexcept
+        void publishSnapshot(Internal::DeviceMonitorState &state, const std::stop_token &stopToken) noexcept
         {
             if(stopToken.stop_requested())
             {
@@ -57,7 +57,7 @@ namespace GameWIP::HID
             state.snapshotReady = true;
         }
 
-        void runMonitor(Internal::DeviceMonitorState &state, std::stop_token stopToken) noexcept
+        void runMonitor(Internal::DeviceMonitorState &state, const std::stop_token &stopToken) noexcept
         {
             // Register before the initial scan so device changes during discovery remain observable.
             MonitorResult nativeMonitorResult = Platform::openDeviceMonitor();
@@ -131,7 +131,7 @@ namespace GameWIP::HID
             auto state = std::make_unique<Internal::DeviceMonitorState>();
             state->open = true;
             state->worker = std::jthread(
-                [monitorState = state.get()](std::stop_token stopToken)
+                [monitorState = state.get()](const std::stop_token &stopToken)
                 {
                     runMonitor(*monitorState, stopToken);
                 });

@@ -466,7 +466,7 @@ namespace GameWIP::Input::Platform::Win32
             }
         }
 
-        void runPrecisionTouchpadDiscovery(PrecisionTouchpadState &touchpad, PrecisionTouchpadApi api, std::stop_token stopToken) noexcept
+        void runPrecisionTouchpadDiscovery(PrecisionTouchpadState &touchpad, PrecisionTouchpadApi api, const std::stop_token &stopToken) noexcept
         {
             std::vector<PrecisionTouchpadDiscoveredDevice> devices{};
             std::unique_lock lock{touchpad.discoveryMutex};
@@ -590,7 +590,7 @@ namespace GameWIP::Input::Platform::Win32
         try
         {
             touchpad.discoveryWorker = std::jthread(
-                [&touchpad, api = touchpad.api](std::stop_token stopToken)
+                [&touchpad, api = touchpad.api](const std::stop_token &stopToken)
                 {
                     runPrecisionTouchpadDiscovery(touchpad, api, stopToken);
                 });

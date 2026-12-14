@@ -721,7 +721,7 @@ namespace GameWIP::Input::Platform::Win32
 
             nativeDevice->AddRef();
             provider.devices.push_back(std::move(binding));
-            provider.gameInputDevices.push_back(std::move(deviceState));
+            provider.gameInputDevices.push_back(deviceState);
             return {};
         }
 

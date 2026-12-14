@@ -409,7 +409,6 @@ namespace GameWIP::Input::Platform::Win32
                 const Types::IdentityConfidence identityConfidence =
                     containerKey.empty() ? Types::IdentityConfidence::ConnectionPath : Types::IdentityConfidence::DeviceUnique;
                 const std::string deviceName = wideToUtf8(instance->tszProductName);
-                const std::string displayName = deviceName;
                 Types::SourceInfo source{
                     .backend = Types::BackendKind::DirectInput,
                     .backendName = "Microsoft DirectInput",
@@ -438,7 +437,7 @@ namespace GameWIP::Input::Platform::Win32
                     *context.attachment,
                     context.category,
                     slot,
-                    displayName,
+                    deviceName,
                     {},
                     true,
                     std::move(source),

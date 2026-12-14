@@ -146,7 +146,6 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal
             case Types::StandardDomain::Gamepad:
                 return "button";
             case Types::StandardDomain::Pointer:
-                return "value";
             case Types::StandardDomain::Sensor:
                 return "value";
             case Types::StandardDomain::Generic:
@@ -202,7 +201,6 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal
                 }
                 return element->kind == Types::ValueKind::Boolean ? "button" : "value";
             case Types::StandardDomain::Pointer:
-                return "value";
             case Types::StandardDomain::Sensor:
                 return "value";
             case Types::StandardDomain::Generic:

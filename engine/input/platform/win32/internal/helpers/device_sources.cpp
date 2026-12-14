@@ -352,7 +352,7 @@ namespace GameWIP::Input::Platform::Win32
         const bool initialDiscontinuity = state.pendingDiscontinuity;
         const Types::Health initialHealth = state.health;
 
-        const auto rollback = [&]() noexcept
+        const auto rollback = [&] noexcept
         {
             descriptor.elements.resize(initialDescriptorElementCount);
             binding.elements.resize(initialBindingElementCount);

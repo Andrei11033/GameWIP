@@ -60,11 +60,6 @@ namespace GameWIP::Input::Internal::Helpers
         Types::ReportingMode reporting,
         std::span<const Types::ComponentInfo> components) noexcept
     {
-        if(!elementDescriptorIssue(name, identity, kind, reporting, components).empty())
-        {
-            return false;
-        }
-
-        return true;
+        return elementDescriptorIssue(name, identity, kind, reporting, components).empty();
     }
 } // namespace GameWIP::Input::Internal::Helpers

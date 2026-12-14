@@ -314,15 +314,6 @@ namespace GameWIP::Game::RuntimeDiagnostics
                 }
                 break;
             case Input::Types::EventKind::ElementChanged:
-                if(logControlTrace)
-                {
-                    InputControlEvents::logTrace(input, event, frame.sequence(), includeControlEvents, includeSensorEvents);
-                }
-                else if((includeControlEvents || includeSensorEvents) && logDebug)
-                {
-                    InputControlEvents::logChange(input, event, includeControlEvents, includeSensorEvents);
-                }
-                break;
             case Input::Types::EventKind::ControlChanged:
             case Input::Types::EventKind::ControlValueChanged:
             case Input::Types::EventKind::ControlInvalidated:

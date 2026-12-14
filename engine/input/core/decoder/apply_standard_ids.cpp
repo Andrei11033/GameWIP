@@ -53,7 +53,7 @@ namespace GameWIP::Input
         std::vector<Types::DeviceId> changedDevices{};
         changedDevices.reserve(state.devices.size());
 
-        const auto flushDeviceChanges = [&state, &changedDevices]() -> Status
+        const auto flushDeviceChanges = [&state, &changedDevices] -> Status
         {
             for(const Types::DeviceId changedDevice : changedDevices)
             {
@@ -76,7 +76,7 @@ namespace GameWIP::Input
             return {};
         };
 
-        const auto failAndFlush = [&flushDeviceChanges](Status status) -> OperationResult
+        const auto failAndFlush = [&flushDeviceChanges](const Status &status) -> OperationResult
         {
             const Status flushStatus = flushDeviceChanges();
             return OperationResult::failure(flushStatus.ok() ? status : flushStatus);

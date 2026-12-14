@@ -78,11 +78,11 @@ namespace GameWIP::Input::Platform::Win32
     using DirectInputState = ::GameWIP::Input::Internal::Backends::DirectInput::Win32::State;
     using WindowMessageState = ::GameWIP::Input::Internal::Backends::WindowMessage::Win32::State;
     using PrecisionTouchpadState = ::GameWIP::Input::Internal::Backends::PrecisionTouchpad::Win32::State;
-    using PrecisionTouchpadApi = ::GameWIP::Input::Internal::Backends::PrecisionTouchpad::Win32::PrecisionTouchpadApi;
+    using ::GameWIP::Input::Internal::Backends::PrecisionTouchpad::Win32::PrecisionTouchpadApi;
     using PrecisionTouchpadDevice = ::GameWIP::Input::Internal::Backends::PrecisionTouchpad::Win32::Device;
     using PrecisionTouchpadContact = ::GameWIP::Input::Internal::Backends::PrecisionTouchpad::Win32::Contact;
     using PrecisionTouchpadDiscoveredDevice = ::GameWIP::Input::Internal::Backends::PrecisionTouchpad::Win32::DiscoveredDevice;
-    using KeyboardTransition = ::GameWIP::Input::Internal::Win32::KeyboardTransition;
+    using ::GameWIP::Input::Internal::Win32::KeyboardTransition;
 
     /// ------------------------------------------------------------
     /// Published values and raw reports

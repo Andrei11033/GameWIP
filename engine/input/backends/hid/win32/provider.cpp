@@ -453,7 +453,6 @@ namespace GameWIP::Input::Platform::Win32
                 case Types::StandardDomain::Sensor:
                     return Category::Sensor;
                 case Types::StandardDomain::Generic:
-                    break;
                 case Types::StandardDomain::None:
                     break;
                 }
@@ -855,7 +854,7 @@ namespace GameWIP::Input::Platform::Win32
                 provider.openResults.reserve(HidProviderState::kMaximumPendingOpenRequests);
                 provider.readyOpenResults.reserve(HidProviderState::kMaximumPendingOpenRequests);
                 provider.openWorker = std::jthread(
-                    [&provider](std::stop_token stopToken)
+                    [&provider](const std::stop_token &stopToken)
                     {
                         for(;;)
                         {
@@ -2071,7 +2070,7 @@ namespace GameWIP::Input::Platform::Win32
             return {};
         }
 
-        const auto findDevice = [&provider, &nativeInfo]()
+        const auto findDevice = [&provider, &nativeInfo]
         {
             return std::find_if(
                 provider.devices.begin(),

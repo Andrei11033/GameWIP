@@ -415,12 +415,9 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 const ContactFieldValue *xValue = x == nullptr ? nullptr : findContactValue(contact, x->element);
                 const ContactFieldValue *yValue = y == nullptr ? nullptr : findContactValue(contact, y->element);
                 current = positionValue(xValue, yValue);
-                if(x != nullptr && y != nullptr)
+                if(x != nullptr && y != nullptr && xValue != nullptr && yValue != nullptr)
                 {
-                    if(xValue != nullptr && yValue != nullptr)
-                    {
-                        timestamp = xValue->timestamp.receivedAt < yValue->timestamp.receivedAt ? yValue->timestamp : xValue->timestamp;
-                    }
+                    timestamp = xValue->timestamp.receivedAt < yValue->timestamp.receivedAt ? yValue->timestamp : xValue->timestamp;
                 }
             }
             else if(field != nullptr)
