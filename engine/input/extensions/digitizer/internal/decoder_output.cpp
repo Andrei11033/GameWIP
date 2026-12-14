@@ -22,9 +22,9 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         }
     } // namespace
 
-    std::string contactKey(ContactKey key, OutputKind output)
+    std::string contactKey(ContactKey key, std::uint32_t displayIndex, OutputKind output)
     {
-        return "contact:" + std::to_string(key.collection) + ":" + std::to_string(key.component) + ":" +
+        return "contact:" + std::to_string(key.collection) + ":" + std::to_string(key.component) + ":" + std::to_string(displayIndex) + ":" +
                std::to_string(static_cast<std::uint8_t>(output));
     }
 
@@ -113,8 +113,6 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             return "Contact Count";
         case SourceOutputKind::ContactCountMaximum:
             return "Contact Count Maximum";
-        case SourceOutputKind::ScanTime:
-            return "Scan Time";
         case SourceOutputKind::DeviceMode:
             return "Device Mode";
         case SourceOutputKind::DeviceIdentifier:
@@ -156,7 +154,6 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         {
         case SourceOutputKind::ContactCount:
         case SourceOutputKind::ContactCountMaximum:
-        case SourceOutputKind::ScanTime:
         case SourceOutputKind::DeviceMode:
         case SourceOutputKind::DeviceIdentifier:
         case SourceOutputKind::PadType:

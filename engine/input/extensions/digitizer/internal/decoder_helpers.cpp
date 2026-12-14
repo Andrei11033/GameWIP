@@ -104,7 +104,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         case FieldKind::ContactCountMaximum:
             return SourceOutputKind::ContactCountMaximum;
         case FieldKind::ScanTime:
-            return SourceOutputKind::ScanTime;
+            return std::nullopt;
         case FieldKind::DeviceMode:
             return SourceOutputKind::DeviceMode;
         case FieldKind::DeviceIdentifier:
@@ -244,6 +244,11 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
 
     bool sourceOutputApplies(const SourceState &source, const FieldState &field) noexcept
     {
+        if(field.kind == FieldKind::ScanTime)
+        {
+            // Recognize and hide report timing metadata without publishing it as a control.
+            return true;
+        }
         if(field.kind == FieldKind::DigitizerButton || field.kind == FieldKind::MechanicalForce)
         {
             return hasDigitizerCollection(source, field.identity);

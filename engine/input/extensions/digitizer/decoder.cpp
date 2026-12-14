@@ -13,12 +13,14 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
     OperationResult DigitizerDecoder::start() noexcept
     {
         sources_.clear();
+        contactReportIdentifiers_.clear();
         return OperationResult::success();
     }
 
     void DigitizerDecoder::stop() noexcept
     {
         sources_.clear();
+        contactReportIdentifiers_.clear();
     }
 
     OperationResult DigitizerDecoder::processBatch(const DecoderBatchView &batch, DecoderWriter &writer) noexcept

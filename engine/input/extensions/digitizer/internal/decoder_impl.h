@@ -97,7 +97,6 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
     {
         ContactCount,
         ContactCountMaximum,
-        ScanTime,
         DeviceMode,
         DeviceIdentifier,
         PadType,
@@ -141,6 +140,20 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         bool known = false;
     };
 
+    struct ContactFieldValue
+    {
+        BackendElementRef element{};
+        Types::Value value{};
+        Types::Timestamp timestamp{};
+        bool known = false;
+    };
+
+    struct ContactReportIdentifier
+    {
+        ContactKey key{};
+        std::optional<std::uint64_t> identifier{};
+    };
+
     struct SourceOutputState
     {
         BackendElementRef element{};
@@ -155,6 +168,8 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
     {
         ContactKey key{};
         std::uint32_t displayIndex = 0;
+        std::optional<std::uint64_t> identifier{}; ///< Runtime HID Contact Identifier for serialized contact reports.
+        std::vector<ContactFieldValue> values{};   ///< Latest values kept separately for each reported contact.
         std::array<OutputState, static_cast<std::size_t>(OutputKind::Count)> outputs{};
         bool descriptorDirty = true;
         bool valueDirty = false;
@@ -185,7 +200,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
     [[nodiscard]] bool hasDigitizerCollection(const SourceState &source, Types::HidControlId identity) noexcept;
     [[nodiscard]] bool sourceOutputApplies(const SourceState &source, const FieldState &field) noexcept;
     [[nodiscard]] bool hasDiscreteSourceValue(SourceOutputKind kind, Types::HidControlId identity) noexcept;
-    [[nodiscard]] std::string contactKey(ContactKey key, OutputKind output);
+    [[nodiscard]] std::string contactKey(ContactKey key, std::uint32_t displayIndex, OutputKind output);
     [[nodiscard]] std::string contactName(std::uint32_t displayIndex, OutputKind output);
     [[nodiscard]] std::string_view outputLabel(OutputKind output) noexcept;
     [[nodiscard]] std::string sourceOutputKey(Types::HidControlId identity);
@@ -205,6 +220,8 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
     private:
         [[nodiscard]] SourceState *findSource(BackendSourceRef source) noexcept;
         [[nodiscard]] ContactState *findContact(SourceState &source, ContactKey key) noexcept;
+        [[nodiscard]] ContactState *findContact(SourceState &source, ContactKey key, std::optional<std::uint64_t> identifier) noexcept;
+        [[nodiscard]] ContactState *findOrCreateContact(SourceState &source, ContactKey key, std::optional<std::uint64_t> identifier);
         [[nodiscard]] OperationResult updateSources(std::span<const SourceChangeView> changes, DecoderWriter &writer, bool immediate);
         [[nodiscard]] OperationResult updateElements(std::span<const ElementChangeView> changes, DecoderWriter &writer, bool immediate);
         [[nodiscard]] OperationResult updateObservations(std::span<const ObservationView> observations, DecoderWriter &writer, bool immediate);
@@ -216,5 +233,6 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         [[nodiscard]] OperationResult publishSourceValues(SourceState &source, DecoderWriter &writer, bool immediate);
 
         std::vector<SourceState> sources_{};
+        std::vector<ContactReportIdentifier> contactReportIdentifiers_{};
     };
 } // namespace GameWIP::Input::Extensions::Digitizer::Internal

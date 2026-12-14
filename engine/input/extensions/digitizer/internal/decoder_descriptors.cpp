@@ -6,6 +6,7 @@
 #include <array>
 #include <string>
 #include <utility>
+#include <variant>
 
 namespace GameWIP::Input::Extensions::Digitizer::Internal
 {
@@ -140,6 +141,101 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         return found == source.contacts.end() ? nullptr : &*found;
     }
 
+    ContactState *DigitizerDecoder::findContact(SourceState &source, ContactKey key, std::optional<std::uint64_t> identifier) noexcept
+    {
+        const auto found = std::find_if(
+            source.contacts.begin(),
+            source.contacts.end(),
+            [key, identifier](const ContactState &candidate)
+            {
+                return candidate.key == key && candidate.identifier == identifier;
+            });
+        return found == source.contacts.end() ? nullptr : &*found;
+    }
+
+    ContactState *DigitizerDecoder::findOrCreateContact(SourceState &source, ContactKey key, std::optional<std::uint64_t> identifier)
+    {
+        constexpr std::size_t activeIndex = static_cast<std::size_t>(OutputKind::Active);
+        const auto isKnownInactive = [&source](const ContactState &contact)
+        {
+            if(const FieldState *activeField = fieldForOutput(source, contact, OutputKind::Active); activeField != nullptr)
+            {
+                const auto value = std::find_if(
+                    contact.values.begin(),
+                    contact.values.end(),
+                    [activeField](const ContactFieldValue &candidate)
+                    {
+                        return candidate.element == activeField->element;
+                    });
+                if(value != contact.values.end() && value->known)
+                {
+                    if(const bool *active = std::get_if<bool>(&value->value); active != nullptr)
+                    {
+                        return !*active;
+                    }
+                }
+            }
+
+            const OutputState &active = contact.outputs[activeIndex];
+            const bool *value = std::get_if<bool>(&active.lastValue);
+            return active.registered && active.known && value != nullptr && !*value;
+        };
+
+        if(identifier.has_value())
+        {
+            if(ContactState *contact = findContact(source, key, identifier); contact != nullptr)
+            {
+                if(isKnownInactive(*contact))
+                {
+                    contact->values.clear();
+                    contact->valueDirty = true;
+                }
+                return contact;
+            }
+
+            if(ContactState *contact = findContact(source, key, std::nullopt); contact != nullptr)
+            {
+                contact->identifier = identifier;
+                contact->values.clear();
+                contact->valueDirty = true;
+                return contact;
+            }
+
+            const auto inactive = std::find_if(
+                source.contacts.begin(),
+                source.contacts.end(),
+                [key, &isKnownInactive](const ContactState &candidate)
+                {
+                    return candidate.key == key && isKnownInactive(candidate);
+                });
+            if(inactive != source.contacts.end())
+            {
+                inactive->identifier = identifier;
+                inactive->values.clear();
+                inactive->valueDirty = true;
+                return &*inactive;
+            }
+        }
+        else
+        {
+            if(ContactState *contact = findContact(source, key, std::nullopt); contact != nullptr)
+            {
+                return contact;
+            }
+            if(ContactState *contact = findContact(source, key); contact != nullptr)
+            {
+                return contact;
+            }
+        }
+
+        source.contacts.push_back({
+            .key = key,
+            .displayIndex = source.nextContactIndex++,
+            .identifier = identifier,
+        });
+        return &source.contacts.back();
+    }
+
     OperationResult DigitizerDecoder::updateSources(std::span<const SourceChangeView> changes, DecoderWriter &writer, bool immediate)
     {
         for(const SourceChangeView &change : changes)
@@ -182,6 +278,10 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 }
                 for(ContactState &contact : source->contacts)
                 {
+                    for(ContactFieldValue &value : contact.values)
+                    {
+                        value.known = false;
+                    }
                     contact.valueDirty = true;
                 }
                 for(SourceOutputState &output : source->outputs)
@@ -236,10 +336,31 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                     }
                 }
                 const ContactKey previousKey{previousField->identity.collection, previousField->identity.component};
-                if(ContactState *contact = findContact(*source, previousKey); contact != nullptr)
+                const bool keepsContactIdentifier = change.change != DescriptorChange::Removed && change.descriptor.identity.hid.has_value() &&
+                                                    *change.descriptor.identity.hid == previousField->identity &&
+                                                    fieldKind(*change.descriptor.identity.hid) == FieldKind::ContactIdentifier;
+                for(ContactState &contact : source->contacts)
                 {
-                    contact->descriptorDirty = true;
-                    contact->valueDirty = true;
+                    if(contact.key != previousKey)
+                    {
+                        continue;
+                    }
+                    contact.descriptorDirty = true;
+                    contact.valueDirty = true;
+                    if(previousField->kind == FieldKind::ContactIdentifier && !keepsContactIdentifier)
+                    {
+                        contact.identifier.reset();
+                        contact.values.clear();
+                    }
+                    else
+                    {
+                        std::erase_if(
+                            contact.values,
+                            [element = change.element](const ContactFieldValue &value)
+                            {
+                                return value.element == element;
+                            });
+                    }
                 }
                 source->fields.erase(source->fields.begin() + std::distance(source->fields.data(), previousField));
             }
@@ -301,8 +422,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             ContactState *contact = findContact(*source, key);
             if(contact == nullptr)
             {
-                source->contacts.push_back({.key = key, .displayIndex = source->nextContactIndex++});
-                contact = &source->contacts.back();
+                contact = findOrCreateContact(*source, key, std::nullopt);
             }
 
             contact->descriptorDirty = true;
@@ -382,7 +502,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         {
             OutputState &outputState = contact.outputs[static_cast<std::size_t>(output)];
             const bool wanted = hasDigitizer && field != nullptr && kind != Types::ValueKind::None;
-            const std::string key = contactKey(contact.key, output);
+            const std::string key = contactKey(contact.key, contact.displayIndex, output);
 
             if(!wanted)
             {
@@ -409,6 +529,11 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             }
 
             const std::string name = contactName(contact.displayIndex, output);
+            if(identity.hid.has_value())
+            {
+                // Give serialized contacts distinct logical HID identities within this source.
+                identity.hid->component = contact.displayIndex - 1;
+            }
             const DecodedElementDescriptor descriptor{
                 .name = name,
                 .persistentKey = key,
@@ -529,7 +654,8 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             }
 
             const bool wanted = field.valueKind != Types::ValueKind::None && sourceOutputApplies(source, field);
-            if(auto result = setSuppressed(field, wanted, writer, wanted); !result.ok())
+            const bool observeValues = wanted && field.kind != FieldKind::ScanTime;
+            if(auto result = setSuppressed(field, wanted, writer, observeValues); !result.ok())
             {
                 return result;
             }
@@ -610,17 +736,6 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             {
                 std::vector<Types::ComponentInfo> components =
                     outputComponents(*field, hasDiscreteSourceValue(output.kind, field->identity), sourceOutputUnit(output.kind));
-                if(output.kind == SourceOutputKind::ScanTime)
-                {
-                    for(Types::ComponentInfo &component : components)
-                    {
-                        if(component.numeric.unit == Types::Unit::Unspecified)
-                        {
-                            component.numeric.unit = Types::Unit::Second;
-                            component.numeric.unitExponent = -4;
-                        }
-                    }
-                }
                 const std::string name = sourceOutputLabel(output.kind, field->identity);
                 const DecodedElementDescriptor descriptor{
                     .name = name,
@@ -667,7 +782,8 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 {
                     continue;
                 }
-                const auto removed = writer.removeElement(source.source, contactKey(contact.key, static_cast<OutputKind>(index)));
+                const auto removed =
+                    writer.removeElement(source.source, contactKey(contact.key, contact.displayIndex, static_cast<OutputKind>(index)));
                 if(!removed.ok())
                 {
                     return OperationResult::failure(removed.status());

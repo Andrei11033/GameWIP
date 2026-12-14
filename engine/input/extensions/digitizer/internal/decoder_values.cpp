@@ -2,6 +2,7 @@
 /// @brief Publishes decoded HID Digitizer values from captured observations.
 #include "input/extensions/digitizer/internal/decoder_impl.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -41,7 +42,20 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 value);
         }
 
-        [[nodiscard]] std::optional<Types::Value> positionValue(const FieldState *x, const FieldState *y) noexcept
+        [[nodiscard]] std::optional<std::uint64_t> contactIdentifier(const Types::Value &value) noexcept
+        {
+            if(const std::uint64_t *unsignedValue = std::get_if<std::uint64_t>(&value); unsignedValue != nullptr)
+            {
+                return *unsignedValue;
+            }
+            if(const std::int64_t *signedValue = std::get_if<std::int64_t>(&value); signedValue != nullptr && *signedValue >= 0)
+            {
+                return static_cast<std::uint64_t>(*signedValue);
+            }
+            return std::nullopt;
+        }
+
+        [[nodiscard]] std::optional<Types::Value> positionValue(const ContactFieldValue *x, const ContactFieldValue *y) noexcept
         {
             if(x == nullptr || y == nullptr || !x->known || !y->known)
             {
@@ -71,38 +85,203 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             return Types::Value{Types::Vector2F64{*xValue, *yValue}};
         }
 
+        [[nodiscard]] ContactFieldValue *findContactValue(ContactState &contact, BackendElementRef element) noexcept
+        {
+            const auto found = std::find_if(
+                contact.values.begin(),
+                contact.values.end(),
+                [element](const ContactFieldValue &candidate)
+                {
+                    return candidate.element == element;
+                });
+            return found == contact.values.end() ? nullptr : &*found;
+        }
+
+        [[nodiscard]] ContactFieldValue &storeContactValue(ContactState &contact, BackendElementRef element)
+        {
+            if(ContactFieldValue *value = findContactValue(contact, element); value != nullptr)
+            {
+                return *value;
+            }
+            contact.values.push_back({.element = element});
+            return contact.values.back();
+        }
+
+        [[nodiscard]] bool sameReportTimestamp(Types::Timestamp left, Types::Timestamp right) noexcept
+        {
+            return left.receivedAt != Types::Clock::time_point{} && left.receivedAt == right.receivedAt;
+        }
+
     } // namespace
 
     OperationResult DigitizerDecoder::updateObservations(std::span<const ObservationView> observations, DecoderWriter &writer, bool immediate)
     {
-        for(const ObservationView &observation : observations)
+        std::vector<ContactReportIdentifier> &identifiers = contactReportIdentifiers_;
+        for(std::size_t begin = 0; begin < observations.size();)
         {
-            SourceState *source = findSource(observation.element.source);
+            const ObservationView &first = observations[begin];
+            SourceState *source = findSource(first.element.source);
             if(source == nullptr)
             {
+                ++begin;
                 continue;
             }
 
-            FieldState *field = findField(*source, observation.element);
-            if(field == nullptr)
+            identifiers.clear();
+            const auto reportIdentifierIndex = [&identifiers](ContactKey key)
             {
-                continue;
+                const auto found = std::find_if(
+                    identifiers.begin(),
+                    identifiers.end(),
+                    [key](const ContactReportIdentifier &candidate)
+                    {
+                        return candidate.key == key;
+                    });
+                return found == identifiers.end() ? identifiers.size() : static_cast<std::size_t>(found - identifiers.begin());
+            };
+
+            std::size_t end = begin + 1;
+            const FieldState *firstField = findField(*source, first.element);
+            const bool contactHasIdentifier =
+                firstField != nullptr && isContactField(firstField->kind) &&
+                selectField(*source, {firstField->identity.collection, firstField->identity.component}, FieldKind::ContactIdentifier) != nullptr;
+            if(firstField != nullptr && firstField->kind == FieldKind::ContactIdentifier)
+            {
+                identifiers.push_back({.key = {firstField->identity.collection, firstField->identity.component}});
             }
 
-            const ContactKey key{field->identity.collection, field->identity.component};
-            ContactState *contact = findContact(*source, key);
+            if(contactHasIdentifier)
+            {
+                for(; end < observations.size(); ++end)
+                {
+                    const ObservationView &candidate = observations[end];
+                    const bool sameTimestamp = first.timestamp.receivedAt != Types::Clock::time_point{}
+                                                   ? sameReportTimestamp(candidate.timestamp, first.timestamp)
+                                                   : candidate.timestamp.receivedAt == Types::Clock::time_point{};
+                    if(candidate.element.source != first.element.source || !sameTimestamp)
+                    {
+                        break;
+                    }
 
-            if(observation.kind == ObservationKind::Invalidated)
-            {
-                field->known = false;
+                    FieldState *field = findField(*source, candidate.element);
+                    if(field == nullptr || field->kind != FieldKind::ContactIdentifier)
+                    {
+                        continue;
+                    }
+
+                    const ContactKey key{field->identity.collection, field->identity.component};
+                    if(reportIdentifierIndex(key) != identifiers.size())
+                    {
+                        break;
+                    }
+                    identifiers.push_back({.key = key});
+                }
             }
-            else
+
+            for(std::size_t index = begin; index < end; ++index)
             {
-                field->value = observation.value;
+                const ObservationView &observation = observations[index];
+                FieldState *field = findField(*source, observation.element);
+                if(field == nullptr || field->kind != FieldKind::ContactIdentifier)
+                {
+                    continue;
+                }
+
+                const ContactKey key{field->identity.collection, field->identity.component};
+                const std::optional<std::uint64_t> identifier = observation.kind == ObservationKind::Invalidated
+                                                                    ? (field->known ? contactIdentifier(field->value) : std::nullopt)
+                                                                    : contactIdentifier(observation.value);
+                const std::size_t identifierIndex = reportIdentifierIndex(key);
+                if(identifierIndex != identifiers.size())
+                {
+                    identifiers[identifierIndex].identifier = identifier;
+                }
+
+                ContactState *contact = findOrCreateContact(*source, key, identifier);
+                if(observation.kind == ObservationKind::Invalidated)
+                {
+                    field->known = false;
+                }
+                else
+                {
+                    field->value = observation.value;
+                    field->known = true;
+                }
                 field->timestamp = observation.timestamp;
-                field->known = true;
 
-                if(!immediate && field->reporting == Types::ReportingMode::Relative)
+                ContactFieldValue &contactValue = storeContactValue(*contact, observation.element);
+                if(observation.kind == ObservationKind::Invalidated)
+                {
+                    contactValue.known = false;
+                }
+                else
+                {
+                    contactValue.value = observation.value;
+                    contactValue.known = true;
+                }
+                contactValue.timestamp = observation.timestamp;
+                contact->valueDirty = true;
+            }
+
+            for(std::size_t index = begin; index < end; ++index)
+            {
+                const ObservationView &observation = observations[index];
+                FieldState *field = findField(*source, observation.element);
+                if(field == nullptr || field->kind == FieldKind::ContactIdentifier)
+                {
+                    continue;
+                }
+
+                ContactState *contact = nullptr;
+                if(isContactField(field->kind))
+                {
+                    const ContactKey key{field->identity.collection, field->identity.component};
+                    const std::size_t identifierIndex = reportIdentifierIndex(key);
+                    std::optional<std::uint64_t> identifier{};
+                    if(identifierIndex != identifiers.size())
+                    {
+                        identifier = identifiers[identifierIndex].identifier;
+                    }
+                    else if(const FieldState *idField = selectField(*source, key, FieldKind::ContactIdentifier); idField != nullptr && idField->known)
+                    {
+                        identifier = contactIdentifier(idField->value);
+                    }
+                    contact = findOrCreateContact(*source, key, identifier);
+                }
+
+                if(observation.kind == ObservationKind::Invalidated)
+                {
+                    field->known = false;
+                }
+                else
+                {
+                    field->value = observation.value;
+                    field->known = true;
+                }
+                field->timestamp = observation.timestamp;
+
+                if(contact != nullptr)
+                {
+                    ContactFieldValue &contactValue = storeContactValue(*contact, observation.element);
+                    if(observation.kind == ObservationKind::Invalidated)
+                    {
+                        contactValue.known = false;
+                    }
+                    else
+                    {
+                        contactValue.value = observation.value;
+                        contactValue.known = true;
+                    }
+                    contactValue.timestamp = observation.timestamp;
+                    contact->valueDirty = true;
+                }
+
+                if(SourceOutputState *output = findSourceOutput(*source, observation.element); output != nullptr)
+                {
+                    output->valueDirty = true;
+                }
+
+                if(!immediate && field->reporting == Types::ReportingMode::Relative && observation.kind != ObservationKind::Invalidated)
                 {
                     if(sourceOutputApplies(*source, *field))
                     {
@@ -116,43 +295,39 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                             }
                         }
                     }
-                    else if(isContactField(field->kind))
+                    else if(contact != nullptr)
                     {
-                        const ContactKey outputContactKey{field->identity.collection, field->identity.component};
-                        if(hasContactMarker(*source, outputContactKey))
+                        for(std::size_t outputIndex = 0; outputIndex < contact->outputs.size(); ++outputIndex)
                         {
-                            ContactState contactState{};
-                            contactState.key = outputContactKey;
-                            for(std::size_t index = 0; index < static_cast<std::size_t>(OutputKind::Count); ++index)
+                            const OutputKind output = static_cast<OutputKind>(outputIndex);
+                            if(output == OutputKind::Active || output == OutputKind::Position || fieldForOutput(*source, *contact, output) != field)
                             {
-                                const OutputKind output = static_cast<OutputKind>(index);
-                                if(output == OutputKind::Active || output == OutputKind::Position ||
-                                   fieldForOutput(*source, contactState, output) != field)
-                                {
-                                    continue;
-                                }
-
-                                const auto reported =
-                                    writer.report(source->source, contactKey(outputContactKey, output), observation.value, observation.timestamp);
-                                if(!reported.ok())
-                                {
-                                    return OperationResult::failure(reported.status());
-                                }
-                                break;
+                                continue;
                             }
+
+                            if(!contact->outputs[outputIndex].registered)
+                            {
+                                if(auto result = synchronizeContact(*source, *contact, writer, false); !result.ok())
+                                {
+                                    return result;
+                                }
+                            }
+                            const auto reported = writer.report(
+                                source->source,
+                                contactKey(contact->key, contact->displayIndex, output),
+                                observation.value,
+                                observation.timestamp);
+                            if(!reported.ok())
+                            {
+                                return OperationResult::failure(reported.status());
+                            }
+                            break;
                         }
                     }
                 }
             }
 
-            if(SourceOutputState *output = findSourceOutput(*source, observation.element); output != nullptr)
-            {
-                output->valueDirty = true;
-            }
-            if(contact != nullptr)
-            {
-                contact->valueDirty = true;
-            }
+            begin = end;
         }
         return OperationResult::success();
     }
@@ -237,23 +412,32 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             {
                 const FieldState *x = selectField(source, contact.key, FieldKind::X);
                 const FieldState *y = selectField(source, contact.key, FieldKind::Y);
-                current = positionValue(x, y);
+                const ContactFieldValue *xValue = x == nullptr ? nullptr : findContactValue(contact, x->element);
+                const ContactFieldValue *yValue = y == nullptr ? nullptr : findContactValue(contact, y->element);
+                current = positionValue(xValue, yValue);
                 if(x != nullptr && y != nullptr)
                 {
-                    timestamp = x->timestamp.receivedAt < y->timestamp.receivedAt ? y->timestamp : x->timestamp;
+                    if(xValue != nullptr && yValue != nullptr)
+                    {
+                        timestamp = xValue->timestamp.receivedAt < yValue->timestamp.receivedAt ? yValue->timestamp : xValue->timestamp;
+                    }
                 }
             }
-            else if(field != nullptr && field->known)
+            else if(field != nullptr)
             {
-                current = field->value;
-                timestamp = field->timestamp;
+                const ContactFieldValue *value = findContactValue(contact, field->element);
+                if(value != nullptr && value->known)
+                {
+                    current = value->value;
+                    timestamp = value->timestamp;
+                }
             }
 
             if(!current.has_value())
             {
                 if(output.known && !immediate)
                 {
-                    const auto invalidated = writer.invalidate(source.source, contactKey(contact.key, kind), timestamp);
+                    const auto invalidated = writer.invalidate(source.source, contactKey(contact.key, contact.displayIndex, kind), timestamp);
                     if(!invalidated.ok())
                     {
                         return OperationResult::failure(invalidated.status());
@@ -281,7 +465,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 continue;
             }
 
-            const auto reported = writer.report(source.source, contactKey(contact.key, kind), *current, timestamp);
+            const auto reported = writer.report(source.source, contactKey(contact.key, contact.displayIndex, kind), *current, timestamp);
             if(!reported.ok())
             {
                 return OperationResult::failure(reported.status());

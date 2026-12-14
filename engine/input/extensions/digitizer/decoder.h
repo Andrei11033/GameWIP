@@ -15,8 +15,9 @@ namespace GameWIP::Input::Extensions::Digitizer
     /// @param system Closed Input system that will own the decoder.
     /// @return Operation status.
     /// @details The decoder matches parsed HID Digitizer usages and does not use vendor or product identifiers. It publishes contact controls and
-    ///          named source-level values, suppressing only native fields represented by those outputs while receiving their observations privately.
-    ///          Unmapped scalar HID fields remain visible. It does not decode buffered-byte payloads, request raw or Feature reports, or open a HID
+    ///          named source-level values, suppressing native fields represented by those outputs while receiving their observations privately.
+    ///          Digitizer Scan Time is suppressed without a replacement output because it is report metadata, not a user-facing control. Unmapped
+    ///          scalar HID fields remain visible. It does not decode buffered-byte payloads, request raw or Feature reports, or open a HID
     ///          transport. Input can group a matching HID source and Windows Precision Touchpad source on one logical device; the decoder leaves the
     ///          OS touch stream intact.
     [[nodiscard]] GameWIP::Status::Types::Result<void> addTo(GameWIP::Input::System &system) noexcept;

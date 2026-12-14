@@ -67,10 +67,13 @@ decoder reads the parsed HID Input elements that Input already provides. It
 matches standard Digitizer usages, not vendor or product IDs, and does not open
 a HID transport or request raw or Feature reports.
 
-Contact fields are associated by their HID collection and component. Generic
-Desktop X and Y are combined as `Contact N Position` only when the same
-collection/component also contains a recognized Digitizer contact field. This
-keeps ordinary mouse coordinates from being mistaken for touch positions.
+Contact fields are associated by their HID collection and component. When a
+descriptor reuses one report slot for different contacts, the decoder also
+uses the reported Contact Identifier to keep each contact's values separate.
+Generic Desktop X and Y are combined as `Contact N Position` only
+when the same collection/component also contains a recognized Digitizer
+contact field. This keeps ordinary mouse coordinates from being mistaken for
+touch positions.
 When present, the decoder publishes contact controls for active state,
 in-range, quality, touch validity, identifier, position, pressure, barrel
 pressure, touch, untouch, tap, data validity, transducer index, battery
@@ -78,26 +81,34 @@ strength, invert, secondary tip switch, barrel and secondary barrel switches,
 eraser, tablet pick, X/Y tilt, azimuth, altitude, twist, width, and height.
 
 It also publishes report-level values when their corresponding Input usages
-are present: contact count and maximum, Scan Time, device mode and identifier,
-pad type, latency mode, mechanical force, surface and button switches, and
-Digitizer buttons declared with named HID Button usages. Other named scalar
+are present: contact count and maximum, device mode and identifier, pad type,
+latency mode, mechanical force, surface and button switches, and Digitizer
+buttons declared with named HID Button usages. Other named scalar
 Input usages on the Digitizer page are exposed as source-level controls using
 the HID Usage Tables name. This includes device preferences, gesture metadata,
 protocol details, and diagnostic values when a backend supplies them as scalar
 Input elements.
 Collection usages are not treated as values, and unnamed or vendor-defined
-scalar usages remain available in their native form. Scan Time is a source-level
-value, not a contact value; when its descriptor does not declare units, it is
-described in seconds with an exponent of -4, matching the HID default of 100
-microseconds per tick. Contact identifiers, transducer indices, counts, Scan
-Time, and enumerated metadata retain their reported values. Other output
+scalar usages remain available in their native form. Digitizer Scan Time is
+suppressed from public elements and events because it describes report timing,
+not a user-facing control. Opted-in raw-report capture can still retain the
+original report bytes. Contact identifiers, transducer indices, counts, and
+enumerated metadata retain their reported values. Other output
 controls preserve the descriptor's component ranges and units, so Input
 applies its usual absolute-value normalization.
 
-The decoder suppresses a native field only when it has registered a decoded
-output for that field. It privately receives observations for suppressed
-fields, allowing the decoded controls to continue updating. Unmapped scalar
-fields stay available through the normal native HID elements.
+Some HID touchpads use hybrid reports: the first contact report carries the
+number of active contacts, while continuation reports can carry a count of
+zero. Contact Count remains report-level metadata; a zero on a continuation
+report does not discard the contacts identified by the report stream. The
+decoder preserves each identifier and its corresponding contact values across
+those reports.
+
+The decoder suppresses native fields when it publishes decoded replacements.
+It also suppresses Digitizer Scan Time without publishing a replacement. It
+privately receives observations for fields represented by decoded controls,
+allowing those controls to continue updating. Unmapped scalar fields stay
+available through the normal native HID elements.
 Buffered-byte heat-map or gesture payloads and Feature-report-only data are not
 decoded by this extension; the HID provider does not expose them as ordinary
 scalar Input elements. Applications that need raw report bytes can opt into

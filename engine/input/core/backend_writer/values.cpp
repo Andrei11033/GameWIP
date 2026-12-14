@@ -149,6 +149,10 @@ namespace GameWIP::Input::Internal
             ++elementState.repeatCount;
             elementState.lastObservation =
                 timestamp.receivedAt == Types::Clock::time_point{} ? Types::Timestamp{.receivedAt = Types::Clock::now()} : timestamp;
+            if(decoderObservesSuppressed)
+            {
+                appendElementEvent(*state_, id, next, previous, true, cause, elementState.lastObservation, Types::EventKind::ElementRepeated);
+            }
             return {};
         }
 
