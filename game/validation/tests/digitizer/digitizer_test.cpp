@@ -86,24 +86,12 @@ namespace GameWIP::Test::DigitizerTests
             return found == device.elements.end() ? nullptr : &*found;
         }
 
-        [[nodiscard]] const Input::Types::ElementEvent *findElementEvent(const Input::Types::Frame &frame, Input::Types::ElementId id) noexcept
-        {
-            for(const Input::Types::Event &event : frame.events())
-            {
-                const auto *elementEvent = std::get_if<Input::Types::ElementEvent>(&event.data);
-                if(elementEvent != nullptr && elementEvent->id == id)
-                {
-                    return elementEvent;
-                }
-            }
-            return nullptr;
-        }
-
         [[nodiscard]] Input::Types::Configuration configurationWithoutNativeBackends()
         {
             Input::Types::Configuration configuration{};
             configuration.enabledBackends.emplace();
             configuration.captureSourceDetails = true;
+            configuration.captureControlStates = true;
             return configuration;
         }
     } // namespace
@@ -194,6 +182,7 @@ namespace GameWIP::Test::DigitizerTests
             return;
         }
         const Input::Types::ControlIdentity activeIdentity = active->identity;
+        const Input::Types::ControlIdentity positionIdentity = position->identity;
         const Input::Types::ElementId positionId = position->id;
         const Input::Types::ControlIdentity pressureIdentity = pressure->identity;
         static_cast<void>(context.expectTrue(
@@ -253,8 +242,8 @@ namespace GameWIP::Test::DigitizerTests
         const auto activeControl = frame.findControlState(deviceResult.value(), activeIdentity);
         static_cast<void>(context.expectTrue("contact Active follows the HID tip switch", activeControl != nullptr && activeControl->active));
 
-        const Input::Types::ElementEvent *positionEvent = findElementEvent(frame, positionId);
-        const auto *positionValue = positionEvent == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&positionEvent->value);
+        const Input::Types::ControlState *positionControl = frame.findControlState(deviceResult.value(), positionIdentity);
+        const auto *positionValue = positionControl == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&positionControl->value);
         static_cast<void>(context.expectTrue(
             "logical contact position normalizes declared absolute ranges",
             positionValue != nullptr && std::fabs(positionValue->x - (256.0 / 1023.0)) < 0.000001 &&
@@ -294,8 +283,8 @@ namespace GameWIP::Test::DigitizerTests
         {
             return;
         }
-        positionEvent = findElementEvent(frame, positionId);
-        positionValue = positionEvent == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&positionEvent->value);
+        positionControl = frame.findControlState(deviceResult.value(), positionIdentity);
+        positionValue = positionControl == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&positionControl->value);
         static_cast<void>(context.expectTrue("derived position recovers after both fields are known", positionValue != nullptr));
 
         // Distinct HID components in one Digitizer collection represent separate contact slots.
@@ -373,9 +362,7 @@ namespace GameWIP::Test::DigitizerTests
             {
                 return candidate.id == multipleContactDeviceId;
             });
-        if(!context.expectTrue(
-               "multi-contact logical device resolves",
-               multipleContactDevice != multipleContactDevicesResult.value().end()))
+        if(!context.expectTrue("multi-contact logical device resolves", multipleContactDevice != multipleContactDevicesResult.value().end()))
         {
             return;
         }
@@ -391,9 +378,9 @@ namespace GameWIP::Test::DigitizerTests
             return;
         }
         const Input::Types::ControlIdentity contact1ActiveIdentity = contact1Active->identity;
-        const Input::Types::ElementId contact1PositionId = contact1Position->id;
+        const Input::Types::ControlIdentity contact1PositionIdentity = contact1Position->identity;
         const Input::Types::ControlIdentity contact2ActiveIdentity = contact2Active->identity;
-        const Input::Types::ElementId contact2PositionId = contact2Position->id;
+        const Input::Types::ControlIdentity contact2PositionIdentity = contact2Position->identity;
 
         const auto contact1TipId = multipleContactSource.findElement(multipleContactDeviceId, "contact-1-tip");
         const auto contact1Id = multipleContactSource.findElement(multipleContactDeviceId, "contact-1-id");
@@ -405,17 +392,14 @@ namespace GameWIP::Test::DigitizerTests
         const auto contact2YId = multipleContactSource.findElement(multipleContactDeviceId, "contact-2-y");
         if(!context.expectTrue(
                "synthetic source resolves both contacts' native fields",
-               contact1TipId.ok() && contact1Id.ok() && contact1XId.ok() && contact1YId.ok() && contact2TipId.ok() &&
-                   contact2Id.ok() && contact2XId.ok() && contact2YId.ok()))
+               contact1TipId.ok() && contact1Id.ok() && contact1XId.ok() && contact1YId.ok() && contact2TipId.ok() && contact2Id.ok() &&
+                   contact2XId.ok() && contact2YId.ok()))
         {
             return;
         }
 
         const auto reportContactValue =
-            [&context, &multipleContactSource](
-                std::string_view message,
-                Input::Types::ElementId element,
-                Input::Types::Value value)
+            [&context, &multipleContactSource](std::string_view message, Input::Types::ElementId element, Input::Types::Value value)
         {
             static_cast<void>(context.expectTrue(message, multipleContactSource.setAbsoluteValue(element, value).ok()));
         };
@@ -438,12 +422,12 @@ namespace GameWIP::Test::DigitizerTests
             "both decoded contacts are active",
             contact1State != nullptr && contact1State->active && contact2State != nullptr && contact2State->active));
 
-        const Input::Types::ElementEvent *contact1PositionEvent = findElementEvent(frame, contact1PositionId);
-        const Input::Types::ElementEvent *contact2PositionEvent = findElementEvent(frame, contact2PositionId);
+        const Input::Types::ControlState *contact1PositionState = frame.findControlState(multipleContactDeviceId, contact1PositionIdentity);
+        const Input::Types::ControlState *contact2PositionState = frame.findControlState(multipleContactDeviceId, contact2PositionIdentity);
         const auto *contact1PositionValue =
-            contact1PositionEvent == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&contact1PositionEvent->value);
+            contact1PositionState == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&contact1PositionState->value);
         const auto *contact2PositionValue =
-            contact2PositionEvent == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&contact2PositionEvent->value);
+            contact2PositionState == nullptr ? nullptr : std::get_if<Input::Types::Vector2F64>(&contact2PositionState->value);
         static_cast<void>(context.expectTrue(
             "both decoded contacts retain their own normalized positions",
             contact1PositionValue != nullptr && contact2PositionValue != nullptr &&

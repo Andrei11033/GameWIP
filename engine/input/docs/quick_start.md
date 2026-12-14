@@ -64,7 +64,9 @@ if(!window.open().ok())
 }
 
 GameWIP::Input::System input;
-if(!input.open().ok())
+GameWIP::Input::Types::Configuration inputConfiguration{};
+inputConfiguration.captureControlStates = true;
+if(!input.open(inputConfiguration).ok())
 {
     static_cast<void>(window.close());
     return 2;
@@ -110,7 +112,13 @@ for(const GameWIP::Input::Types::DeviceInfo &device : devices)
 }
 ```
 
-Capture into a reusable frame in the application loop, then query its state:
+Capture into a reusable frame in the application loop, then query its state.
+`Frame::events()` and the compact device inventory are available by
+default. Current aggregate control snapshots are opt-in; enable
+`Configuration::captureControlStates` before opening the system when you need
+held-state queries such as `Frame::isDown()` or numeric `ControlState` values.
+Aggregate press and release queries work from logical events without that
+snapshot:
 
 ```cpp
 GameWIP::Input::Types::Frame frame;

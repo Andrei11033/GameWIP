@@ -70,6 +70,42 @@ namespace GameWIP::Input::Types
             return &*state;
         }
 
+        [[nodiscard]] std::uint32_t aggregateTransitionCount(
+            std::span<const Event> events,
+            ControlIdentity identity,
+            std::optional<DeviceId> device,
+            bool active) noexcept
+        {
+            const std::optional<ControlIdentity> canonical = Internal::canonicalControlIdentity(identity);
+            if(!canonical.has_value() || (device.has_value() && !device->isValid()))
+            {
+                return 0;
+            }
+
+            const Internal::ControlIdentityKey key = Internal::controlIdentityKey(*canonical);
+            std::uint32_t count = 0;
+            for(const Event &event : events)
+            {
+                if(event.kind != EventKind::ControlChanged)
+                {
+                    continue;
+                }
+
+                const ControlEvent *transition = std::get_if<ControlEvent>(&event.data);
+                if(transition == nullptr || transition->active != active || (device.has_value() && transition->device != *device) ||
+                   Internal::controlIdentityKey(transition->identity) != key)
+                {
+                    continue;
+                }
+
+                if(count != std::numeric_limits<std::uint32_t>::max())
+                {
+                    ++count;
+                }
+            }
+            return count;
+        }
+
         [[nodiscard]] std::optional<Scalar> subtract(const Scalar &current, const Scalar &previous) noexcept
         {
             return std::visit(
@@ -557,24 +593,7 @@ namespace GameWIP::Input::Types
 
     std::uint32_t Frame::pressCount(ControlIdentity identity) const noexcept
     {
-        const std::optional<ControlIdentity> canonical = Internal::canonicalControlIdentity(identity);
-        if(!canonical.has_value())
-        {
-            return 0;
-        }
-
-        const Internal::ControlIdentityKey key = Internal::controlIdentityKey(*canonical);
-        std::uint32_t total = 0;
-        for(const ControlState &state : controlStates_)
-        {
-            if(Internal::controlIdentityKey(state.identity) != key)
-            {
-                continue;
-            }
-            total = state.pressCount > std::numeric_limits<std::uint32_t>::max() - total ? std::numeric_limits<std::uint32_t>::max()
-                                                                                         : total + state.pressCount;
-        }
-        return total;
+        return aggregateTransitionCount(events_, identity, std::nullopt, true);
     }
 
     std::uint32_t Frame::pressCount(DeviceId device, StandardId control) const noexcept
@@ -584,8 +603,7 @@ namespace GameWIP::Input::Types
 
     std::uint32_t Frame::pressCount(DeviceId device, ControlIdentity identity) const noexcept
     {
-        const ControlState *state = findControlState(device, identity);
-        return state == nullptr ? 0 : state->pressCount;
+        return aggregateTransitionCount(events_, identity, device, true);
     }
 
     std::uint32_t Frame::releaseCount(ElementId id) const noexcept
@@ -601,24 +619,7 @@ namespace GameWIP::Input::Types
 
     std::uint32_t Frame::releaseCount(ControlIdentity identity) const noexcept
     {
-        const std::optional<ControlIdentity> canonical = Internal::canonicalControlIdentity(identity);
-        if(!canonical.has_value())
-        {
-            return 0;
-        }
-
-        const Internal::ControlIdentityKey key = Internal::controlIdentityKey(*canonical);
-        std::uint32_t total = 0;
-        for(const ControlState &state : controlStates_)
-        {
-            if(Internal::controlIdentityKey(state.identity) != key)
-            {
-                continue;
-            }
-            total = state.releaseCount > std::numeric_limits<std::uint32_t>::max() - total ? std::numeric_limits<std::uint32_t>::max()
-                                                                                           : total + state.releaseCount;
-        }
-        return total;
+        return aggregateTransitionCount(events_, identity, std::nullopt, false);
     }
 
     std::uint32_t Frame::releaseCount(DeviceId device, StandardId control) const noexcept
@@ -628,7 +629,6 @@ namespace GameWIP::Input::Types
 
     std::uint32_t Frame::releaseCount(DeviceId device, ControlIdentity identity) const noexcept
     {
-        const ControlState *state = findControlState(device, identity);
-        return state == nullptr ? 0 : state->releaseCount;
+        return aggregateTransitionCount(events_, identity, device, false);
     }
 } // namespace GameWIP::Input::Types

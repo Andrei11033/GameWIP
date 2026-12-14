@@ -41,8 +41,6 @@ namespace GameWIP::Input::Internal
         Types::DeviceId device{};
         Types::ControlIdentity identity{};
         std::size_t activeSources = 0;
-        std::uint32_t pressCount = 0;
-        std::uint32_t releaseCount = 0;
         bool currentlyPresent = false;
     };
 

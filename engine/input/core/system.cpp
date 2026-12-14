@@ -145,33 +145,31 @@ namespace GameWIP::Input
         bool hasControlObservation = false;
         if(event.kind == Types::EventKind::ElementChanged || event.kind == Types::EventKind::ElementInvalidated)
         {
-            if(const Types::ElementEvent *elementEvent = std::get_if<Types::ElementEvent>(&event.data); elementEvent != nullptr)
+            if(const Types::ElementEvent *elementEvent = std::get_if<Types::ElementEvent>(&event.data);
+               elementEvent != nullptr && std::holds_alternative<bool>(elementEvent->value))
             {
                 // Numeric controls (including high-rate sensors) cannot produce
                 // logical Boolean transitions, so skip descriptor lookup for them.
-                if(std::holds_alternative<bool>(elementEvent->value))
+                const Types::ElementInfo *element = findElement(elementEvent->id);
+                const std::optional<Types::ControlIdentity> identity =
+                    element == nullptr ? std::nullopt : Internal::aggregateControlIdentity(*element);
+                if(element != nullptr && identity.has_value() && element->kind == Types::ValueKind::Boolean &&
+                   element->reporting == Types::ReportingMode::Absolute)
                 {
-                    const Types::ElementInfo *element = findElement(elementEvent->id);
-                    const std::optional<Types::ControlIdentity> identity =
-                        element == nullptr ? std::nullopt : Internal::aggregateControlIdentity(*element);
-                    if(element != nullptr && identity.has_value() && element->kind == Types::ValueKind::Boolean &&
-                       element->reporting == Types::ReportingMode::Absolute)
-                    {
-                        const bool *previous = elementEvent->previousKnown ? std::get_if<bool>(&elementEvent->previousValue) : nullptr;
-                        const bool *current = event.kind == Types::EventKind::ElementChanged ? std::get_if<bool>(&elementEvent->value) : nullptr;
-                        controlObservation = {
-                            .timestamp = event.timestamp,
-                            .element = element->id,
-                            .device = resolveDeviceId(element->id.device),
-                            .identity = *identity,
-                            .cause = event.cause,
-                            .previousKnown = previous != nullptr,
-                            .previousActive = previous != nullptr && *previous,
-                            .currentKnown = current != nullptr,
-                            .currentActive = current != nullptr && *current,
-                        };
-                        hasControlObservation = true;
-                    }
+                    const bool *previous = elementEvent->previousKnown ? std::get_if<bool>(&elementEvent->previousValue) : nullptr;
+                    const bool *current = event.kind == Types::EventKind::ElementChanged ? std::get_if<bool>(&elementEvent->value) : nullptr;
+                    controlObservation = {
+                        .timestamp = event.timestamp,
+                        .element = element->id,
+                        .device = resolveDeviceId(element->id.device),
+                        .identity = *identity,
+                        .cause = event.cause,
+                        .previousKnown = previous != nullptr,
+                        .previousActive = previous != nullptr && *previous,
+                        .currentKnown = current != nullptr,
+                        .currentActive = current != nullptr && *current,
+                    };
+                    hasControlObservation = true;
                 }
             }
         }
@@ -790,6 +788,8 @@ namespace GameWIP::Input
 
             // Count optional source details before reserving frame storage.
             const bool captureSourceDetails = impl_->configuration.captureSourceDetails;
+            const bool captureDeviceStates = impl_->configuration.captureDeviceStates;
+            const bool captureControlStates = impl_->configuration.captureControlStates;
             std::size_t visibleStateCount = 0;
             std::size_t visibleComponentCount = 0;
             if(captureSourceDetails)
@@ -815,12 +815,17 @@ namespace GameWIP::Input
                 return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::SizeLimitExceeded));
             }
             const bool allStatesVisible = visibleStateCount == impl_->states.size();
-            if(impl_->logicalControlGroups.size() > std::numeric_limits<std::size_t>::max() - impl_->logicalValueGroups.size())
+            std::size_t logicalControlStateCount = 0;
+            if(captureControlStates &&
+               impl_->logicalControlGroups.size() > std::numeric_limits<std::size_t>::max() - impl_->logicalValueGroups.size())
             {
                 return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::SizeLimitExceeded));
             }
-            const std::size_t logicalControlStateCount = impl_->logicalControlGroups.size() + impl_->logicalValueGroups.size();
-            const std::size_t frameDeviceStateCount = impl_->devices.size();
+            if(captureControlStates)
+            {
+                logicalControlStateCount = impl_->logicalControlGroups.size() + impl_->logicalValueGroups.size();
+            }
+            const std::size_t frameDeviceStateCount = captureDeviceStates ? impl_->devices.size() : 0;
 
             // Prepare replacement capacities before changing the caller's frame.
             Types::Frame replacementStorage{};
@@ -862,11 +867,11 @@ namespace GameWIP::Input
             {
                 replacementStorage.sourceEvents_.reserve(impl_->pendingEvents.size());
             }
-            if(destination.controlStates_.capacity() < logicalControlStateCount)
+            if(captureControlStates && destination.controlStates_.capacity() < logicalControlStateCount)
             {
                 replacementStorage.controlStates_.reserve(logicalControlStateCount);
             }
-            if(destination.deviceStates_.capacity() < frameDeviceStateCount)
+            if(captureDeviceStates && destination.deviceStates_.capacity() < frameDeviceStateCount)
             {
                 replacementStorage.deviceStates_.reserve(frameDeviceStateCount);
             }
@@ -899,11 +904,11 @@ namespace GameWIP::Input
             {
                 destination.sourceEvents_.swap(replacementStorage.sourceEvents_);
             }
-            if(destination.controlStates_.capacity() < logicalControlStateCount)
+            if(!captureControlStates || destination.controlStates_.capacity() < logicalControlStateCount)
             {
                 destination.controlStates_.swap(replacementStorage.controlStates_);
             }
-            if(destination.deviceStates_.capacity() < frameDeviceStateCount)
+            if(!captureDeviceStates || destination.deviceStates_.capacity() < frameDeviceStateCount)
             {
                 destination.deviceStates_.swap(replacementStorage.deviceStates_);
             }
@@ -971,61 +976,104 @@ namespace GameWIP::Input
 
             destination.controlStates_.clear();
             destination.deviceStates_.clear();
-            for(const Types::DeviceInfo &device : impl_->devices)
+            if(captureDeviceStates)
             {
-                destination.deviceStates_.push_back({
-                    .id = impl_->resolveDeviceId(device.id),
-                    .categories = device.categories,
-                    .connected = device.connected,
-                });
-            }
-            for(const Internal::LogicalControlGroup &group : impl_->logicalControlGroups)
-            {
-                destination.controlStates_.push_back({
-                    .device = group.device,
-                    .identity = group.identity,
-                    .pressCount = group.pressCount,
-                    .releaseCount = group.releaseCount,
-                    .active = group.activeSources != 0,
-                    .kind = Types::ValueKind::Boolean,
-                    .reporting = Types::ReportingMode::Absolute,
-                    .value = group.activeSources != 0,
-                    .validity = group.currentlyPresent ? Types::ValueValidity::Valid : Types::ValueValidity::Unavailable,
-                });
-            }
-            for(const Internal::LogicalValueGroup &group : impl_->logicalValueGroups)
-            {
-                const bool currentValueKnown = group.currentValidity == Types::ValueValidity::Valid;
-                const Types::ElementId valueElement = currentValueKnown ? group.currentSelectedElement : group.selectedElement;
-                const Types::Value &sourceValue = currentValueKnown ? group.currentValue : group.value;
-                const Types::ElementInfo *element = valueElement.isValid() ? impl_->findElement(valueElement) : nullptr;
-                const Types::Value presentedValue = element == nullptr ? sourceValue : Internal::logicalValue(sourceValue, *element);
-                destination.controlStates_.push_back({
-                    .device = group.device,
-                    .identity = group.identity,
-                    .kind = Internal::valueKind(presentedValue),
-                    .reporting = currentValueKnown ? group.currentReporting : group.reporting,
-                    .value = presentedValue,
-                    .validity = group.currentValidity,
-                });
-            }
-            std::sort(
-                destination.controlStates_.begin(),
-                destination.controlStates_.end(),
-                [](const Types::ControlState &left, const Types::ControlState &right)
+                for(const Types::DeviceInfo &device : impl_->devices)
                 {
-                    const auto leftKey = Internal::logicalControlKey(left.device, left.identity);
-                    const auto rightKey = Internal::logicalControlKey(right.device, right.identity);
-                    if(leftKey != rightKey)
+                    destination.deviceStates_.push_back({
+                        .id = impl_->resolveDeviceId(device.id),
+                        .categories = device.categories,
+                        .connected = device.connected,
+                    });
+                }
+            }
+            if(captureControlStates)
+            {
+                for(const Internal::LogicalControlGroup &group : impl_->logicalControlGroups)
+                {
+                    destination.controlStates_.push_back({
+                        .device = group.device,
+                        .identity = group.identity,
+                        .active = group.activeSources != 0,
+                        .kind = Types::ValueKind::Boolean,
+                        .reporting = Types::ReportingMode::Absolute,
+                        .value = group.activeSources != 0,
+                        .validity = group.currentlyPresent ? Types::ValueValidity::Valid : Types::ValueValidity::Unavailable,
+                    });
+                }
+                for(const Internal::LogicalValueGroup &group : impl_->logicalValueGroups)
+                {
+                    const bool currentValueKnown = group.currentValidity == Types::ValueValidity::Valid;
+                    const Types::ElementId valueElement = currentValueKnown ? group.currentSelectedElement : group.selectedElement;
+                    const Types::Value &sourceValue = currentValueKnown ? group.currentValue : group.value;
+                    const Types::ElementInfo *element = valueElement.isValid() ? impl_->findElement(valueElement) : nullptr;
+                    const Types::Value presentedValue = element == nullptr ? sourceValue : Internal::logicalValue(sourceValue, *element);
+                    destination.controlStates_.push_back({
+                        .device = group.device,
+                        .identity = group.identity,
+                        .kind = Internal::valueKind(presentedValue),
+                        .reporting = currentValueKnown ? group.currentReporting : group.reporting,
+                        .value = presentedValue,
+                        .validity = group.currentValidity,
+                    });
+                }
+                std::sort(
+                    destination.controlStates_.begin(),
+                    destination.controlStates_.end(),
+                    [](const Types::ControlState &left, const Types::ControlState &right)
                     {
-                        return leftKey < rightKey;
-                    }
-                    if(left.kind != right.kind)
+                        const auto leftKey = Internal::logicalControlKey(left.device, left.identity);
+                        const auto rightKey = Internal::logicalControlKey(right.device, right.identity);
+                        if(leftKey != rightKey)
+                        {
+                            return leftKey < rightKey;
+                        }
+                        if(left.kind != right.kind)
+                        {
+                            return left.kind < right.kind;
+                        }
+                        return left.reporting < right.reporting;
+                    });
+
+                for(const Types::Event &event : impl_->pendingControlEvents)
+                {
+                    if(event.kind != Types::EventKind::ControlChanged)
                     {
-                        return left.kind < right.kind;
+                        continue;
                     }
-                    return left.reporting < right.reporting;
-                });
+
+                    const Types::ControlEvent *transition = std::get_if<Types::ControlEvent>(&event.data);
+                    if(transition == nullptr)
+                    {
+                        continue;
+                    }
+
+                    const auto key = Internal::logicalControlKey(transition->device, transition->identity);
+                    auto state = std::lower_bound(
+                        destination.controlStates_.begin(),
+                        destination.controlStates_.end(),
+                        key,
+                        [](const Types::ControlState &candidate, const auto &searchKey)
+                        {
+                            return Internal::logicalControlKey(candidate.device, candidate.identity) < searchKey;
+                        });
+                    while(state != destination.controlStates_.end() && Internal::logicalControlKey(state->device, state->identity) == key &&
+                          state->kind != Types::ValueKind::Boolean)
+                    {
+                        ++state;
+                    }
+                    if(state == destination.controlStates_.end() || Internal::logicalControlKey(state->device, state->identity) != key)
+                    {
+                        continue;
+                    }
+
+                    std::uint32_t &count = transition->active ? state->pressCount : state->releaseCount;
+                    if(count != std::numeric_limits<std::uint32_t>::max())
+                    {
+                        ++count;
+                    }
+                }
+            }
             destination.sequence_ = impl_->nextSequence++;
             destination.deviceRevision_ = impl_->deviceRevision;
             destination.capturedAt_ = Types::Clock::now();

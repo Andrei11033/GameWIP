@@ -260,7 +260,6 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             if(ContactState *contact = findContact(source, key, std::nullopt); contact != nullptr)
             {
                 contact->identifier = identifier;
-                contact->values.clear();
                 contact->valueDirty = true;
                 return contact;
             }
@@ -739,7 +738,6 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             if(output == nullptr)
             {
                 source.outputs.push_back({.element = field.element, .identity = field.identity, .kind = *kind});
-                output = &source.outputs.back();
             }
             else if(output->identity != field.identity)
             {

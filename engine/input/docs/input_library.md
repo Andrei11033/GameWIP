@@ -82,13 +82,18 @@ control values. Standard identifiers and lookup helpers live under
   matching is independent of backend kind. Controls with incompatible
   reporting modes remain separate logical states. The selected source supplies
   the value representation and its descriptor metadata.
-- `Frame::controlStates()` exposes the current logical state for each identified
-  control. `Frame::states()` and `Frame::sourceEvents()` retain per-source states
-  and observations only when `Configuration::captureSourceDetails` is enabled.
-  The default is off. Element and component helpers that use `ElementId` also
-  require source details; logical standard-control queries remain available
-  without them. An invalidation that does not change the logical device state is
-  visible through `sourceEvents()` when source details are enabled.
+- `Frame::events()` is the default change stream. Aggregate `wasPressed`,
+  `wasReleased`, and transition-count queries use those events and do not need a
+  state snapshot. `Frame::controlStates()` exposes current identified-control
+  state only when `Configuration::captureControlStates` is enabled; it is off by
+  default. Held-state queries such as `isDown(StandardId)` also require it.
+- `Frame::deviceStates()` and `Frame::devices()` expose a compact device
+  inventory and are enabled by default. Set
+  `Configuration::captureDeviceStates` to false to omit that copy. Full
+  per-source `Frame::states()` and `Frame::sourceEvents()` are opt-in through
+  `Configuration::captureSourceDetails`. Element and component helpers that use
+  `ElementId` also require source details. An invalidation that does not change
+  logical device state is visible through `sourceEvents()` when enabled.
 - Numeric relative values accumulate for the current frame. Relative Boolean
   values retain their latest report sample across frames so Input can expose
   observed bit transitions without treating them as held states. `isDown()` is
@@ -115,9 +120,10 @@ control values. Standard identifiers and lookup helpers live under
 - Backend labels use fixed field-specific priorities; registration order breaks
   ties. Input does not judge whether a label looks generic. An optional decoder
   `displayName` remains separate from the backend-reported device name. Frames
-  capture a compact `DeviceState` inventory; `Frame::devices(category)` is a
-  lazy, allocation-free view that requires every requested category bit. Use
-  `System::devices()` for full device names, sources, and control descriptors.
+  capture a compact `DeviceState` inventory by default;
+  `Frame::devices(category)` is a lazy, allocation-free view that requires every
+  requested category bit. Use `System::devices()` for full device names,
+  sources, and control descriptors.
 - Logical absolute numeric values use `double` scalar/vector alternatives when
   their descriptor declares a supported range transform. Unipolar values map
   to `[0, 1]`; bipolar values map around the declared neutral to `[-1, 1]`.
@@ -136,8 +142,8 @@ control values. Standard identifiers and lookup helpers live under
   not by themselves change provider availability; `System::backendFailures()`
   reports their backend, status, context, and occurrence count. `System::health()`
   retains the total and counts details omitted by the bounded query.
-- Capture is frame-based and preserves the event and state information needed
-  by a higher-level action system.
+- Capture publishes logical events by default. Current aggregate control
+  snapshots and per-source state can be enabled when an application needs them.
 - The Win32 HID provider consumes asynchronous snapshots from HIDDevice. System
   discovery, interface opens, and descriptor preparation run off the Input
   capture thread. Input publishes a device only after setup completes; the frame

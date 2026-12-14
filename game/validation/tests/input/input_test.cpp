@@ -666,6 +666,11 @@ namespace
         static_cast<void>(context.expectTrue("compact button is down", frame.isDown(deviceResult.value(), Input::Standard::Key::A)));
         static_cast<void>(context.expectTrue("compact button press is visible", frame.wasPressed(deviceResult.value(), Input::Standard::Key::A)));
         static_cast<void>(context.expectTrue("compact global press is visible", frame.wasPressed(Input::Standard::Key::A)));
+        const Input::Types::ControlState *buttonState = frame.findControlState(deviceResult.value(), {.standard = Input::Standard::Key::A});
+        static_cast<void>(context.expectEq(
+            "captured control state includes event-derived press count",
+            std::uint32_t{1},
+            buttonState == nullptr ? std::uint32_t{0} : buttonState->pressCount));
         const Input::Types::ControlState *axisState =
             frame.findControlState(deviceResult.value(), {.standard = Input::Standard::Gamepad::LeftTrigger});
         static_cast<void>(
@@ -673,6 +678,99 @@ namespace
 
         static_cast<void>(context.expectTrue("compact source detaches", source.detach().ok()));
         static_cast<void>(context.expectTrue("compact system closes", input.close().ok()));
+    }
+
+    /// @brief Verifies event-only frames retain device inventory and Boolean transition queries.
+    void testEventOnlyFrameQueries(TestSupport::Context &context)
+    {
+        Input::Types::Configuration configuration{};
+        configuration.enabledBackends.emplace();
+        Input::System input;
+        if(!context.expectFalse("control-state snapshots are disabled by default", configuration.captureControlStates))
+        {
+            return;
+        }
+        if(!context.expectTrue("device inventory is enabled by default", configuration.captureDeviceStates))
+        {
+            return;
+        }
+        if(!context.expectTrue("event-only system opens", input.open(configuration).ok()))
+        {
+            return;
+        }
+
+        Input::Synthetic::Source source;
+        if(!context.expectTrue("event-only source attaches", source.attach(input).ok()))
+        {
+            return;
+        }
+
+        const Input::Types::SyntheticDeviceDescription description{
+            .name = "Event-Only Device",
+            .persistentKey = "test:event-only-device",
+            .elements = {{
+                .name = "Action Button",
+                .persistentKey = "action-button",
+                .identity = {.standard = Input::Standard::Key::A},
+                .kind = Input::Types::ValueKind::Boolean,
+            }},
+        };
+        const auto deviceResult = source.addDevice(description);
+        if(!context.expectTrue("event-only device adds", deviceResult.ok()))
+        {
+            return;
+        }
+
+        const auto devicesResult = input.devices();
+        if(!context.expectTrue("event-only descriptors resolve", devicesResult.ok()))
+        {
+            return;
+        }
+        const Input::Types::ElementInfo *button =
+            Input::Query::findElementByPersistentKey(devicesResult.value(), "action-button", deviceResult.value());
+        if(!context.expectTrue("event-only button resolves", button != nullptr))
+        {
+            return;
+        }
+
+        Input::Types::Frame frame;
+        if(!context.expectTrue("event-only baseline captures", input.capture(frame).ok()))
+        {
+            return;
+        }
+        const Input::Types::DeviceState *deviceState = frame.findDeviceState(deviceResult.value());
+        static_cast<void>(context.expectTrue("device inventory is captured by default", deviceState != nullptr && deviceState->connected));
+        static_cast<void>(context.expectTrue("control-state snapshot is omitted by default", frame.controlStates().empty()));
+        static_cast<void>(context.expectTrue(
+            "control-state lookup is absent without its snapshot",
+            frame.findControlState(deviceResult.value(), {.standard = Input::Standard::Key::A}) == nullptr));
+
+        static_cast<void>(context.expectTrue("event-only button press reports", source.setAbsoluteValue(button->id, true).ok()));
+        if(!context.expectTrue("event-only press captures", input.capture(frame).ok()))
+        {
+            return;
+        }
+        static_cast<void>(context.expectEq(
+            "event-only frame contains one press event",
+            std::uint32_t{1},
+            frame.pressCount(deviceResult.value(), Input::Standard::Key::A)));
+        static_cast<void>(context.expectTrue("event-only press query uses logical events", frame.wasPressed(Input::Standard::Key::A)));
+        static_cast<void>(
+            context.expectTrue("event-only held-state query needs a snapshot", !frame.isDown(deviceResult.value(), Input::Standard::Key::A)));
+
+        static_cast<void>(context.expectTrue("event-only button release reports", source.setAbsoluteValue(button->id, false).ok()));
+        if(!context.expectTrue("event-only release captures", input.capture(frame).ok()))
+        {
+            return;
+        }
+        static_cast<void>(context.expectEq(
+            "event-only frame contains one release event",
+            std::uint32_t{1},
+            frame.releaseCount(deviceResult.value(), Input::Standard::Key::A)));
+        static_cast<void>(context.expectTrue("event-only release query uses logical events", frame.wasReleased(Input::Standard::Key::A)));
+
+        static_cast<void>(context.expectTrue("event-only source detaches", source.detach().ok()));
+        static_cast<void>(context.expectTrue("event-only system closes", input.close().ok()));
     }
 
     /// @brief Verifies logical numeric events preserve report sequence across identity-sorted controls.
@@ -1060,6 +1158,7 @@ namespace GameWIP::Test
         runner.runSuite("Input decoder control visibility", InputVisibilityTests::testControlVisibility);
         runner.runSuite("Input frame change summaries", testFrameChangeSummaries);
         runner.runSuite("Input compact frame queries", testCompactFrameQueries);
+        runner.runSuite("Input event-only frame queries", testEventOnlyFrameQueries);
         runner.runSuite("Input logical numeric event sequence", testLogicalNumericEventSequence);
         runner.runSuite("Input logical frame normalization", testLogicalFrameNormalization);
         runner.runSuite("Discontinuous frame change summaries", testDiscontinuousFrameChangeSummaries);

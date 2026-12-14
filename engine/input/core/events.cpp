@@ -17,7 +17,7 @@ namespace GameWIP::Input::Internal
 {
     namespace
     {
-        using Status = GameWIP::Status::Types::Status;
+        using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
         [[nodiscard]] bool aggregateable(const Types::ElementInfo &element) noexcept
@@ -128,14 +128,16 @@ namespace GameWIP::Input::Internal
                 const Types::DeviceId logicalDevice = resolveDeviceId(device.id);
                 for(const Types::ElementInfo &element : device.elements)
                 {
-                    if(!aggregateable(element) || isElementSuppressed(element.id))
+                    const std::optional<Types::ControlIdentity> identity = aggregateControlIdentity(element);
+                    if(!identity.has_value() || element.kind != Types::ValueKind::Boolean || element.reporting != Types::ReportingMode::Absolute ||
+                       isElementSuppressed(element.id))
                     {
                         continue;
                     }
 
                     logicalControlGroups.push_back({
                         .device = logicalDevice,
-                        .identity = *aggregateControlIdentity(element),
+                        .identity = *identity,
                         .currentlyPresent = true,
                     });
                 }
@@ -297,11 +299,6 @@ namespace GameWIP::Input::Internal
         try
         {
             pendingControlEvents.reserve(pendingControlObservations.size());
-            for(LogicalControlGroup &group : logicalControlGroups)
-            {
-                group.pressCount = 0;
-                group.releaseCount = 0;
-            }
 
             if(pendingControlAggregationIncomplete)
             {
@@ -430,14 +427,6 @@ namespace GameWIP::Input::Internal
                             .active = isActive,
                         },
                 });
-                if(isActive)
-                {
-                    ++group->pressCount;
-                }
-                else
-                {
-                    ++group->releaseCount;
-                }
             }
 
             return {};

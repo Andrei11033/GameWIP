@@ -370,8 +370,9 @@ namespace GameWIP::Input::Types
     /// @brief Reports whether a control category mask contains only defined flags.
     [[nodiscard]] constexpr bool validControlCategories(ControlCategory categories) noexcept
     {
-        constexpr std::uint16_t knownCategories = (1U << 11U) - 1U;
-        return (static_cast<std::uint16_t>(categories) & ~knownCategories) == 0;
+        constexpr std::uint32_t knownCategories = (1U << 11U) - 1U;
+        const std::uint32_t categoryMask = static_cast<std::uint32_t>(categories);
+        return (categoryMask & ~knownCategories) == 0;
     }
 
     /// @brief Returns the concise label for one control category.
@@ -895,10 +896,12 @@ namespace GameWIP::Input::Types
     /// @brief Open-time behavior and bounded-storage configuration.
     struct Configuration
     {
-        // Event and text capture
+        // Frame capture
         std::size_t eventCapacity = 4096;  ///< Maximum queued source events; frame output may add aggregate transitions.
         bool enableText = true;            ///< Whether text events are accepted.
         bool captureSourceDetails = false; ///< Whether frames retain per-source states and observations.
+        bool captureDeviceStates = true;   ///< Whether frames retain the compact device inventory.
+        bool captureControlStates = false; ///< Whether frames retain current identified-control states.
         std::size_t maximumPendingTextBytes = std::size_t{64} * std::size_t{1024}; ///< Maximum UTF-8 text retained between captures.
 
         // Raw report capture

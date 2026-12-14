@@ -133,8 +133,9 @@ namespace GameWIP::Input::Types
         /// @brief Returns current aggregate states and interval edges for identified controls.
         /// @details Identical source controls are selected by backend priority, with backend registration order breaking ties. Absolute values are
         /// normalized to their declared [0, 1] or [-1, 1] range when metadata supports it; relative values and physical units retain their source
-        /// scale. Source-scale state and individual reports are available only when Configuration::captureSourceDetails is enabled.
-        /// @return Read-only aggregate control-state span valid while the frame is unchanged.
+        /// scale. Capture is opt-in through Configuration::captureControlStates. Source-scale state and individual reports require
+        /// Configuration::captureSourceDetails.
+        /// @return Read-only aggregate control-state span, empty when control-state capture is disabled.
         [[nodiscard]] std::span<const ControlState> controlStates() const noexcept
         {
             return controlStates_;
@@ -163,7 +164,7 @@ namespace GameWIP::Input::Types
 
         /// @brief Returns the compact device inventory captured with this frame.
         /// @details Use System::devices() for full descriptors, names, source lists, and control descriptors.
-        /// @return Read-only device-state span valid while this frame is unchanged.
+        /// @return Read-only device-state span, captured by default and empty when Configuration::captureDeviceStates is false.
         [[nodiscard]] std::span<const DeviceState> deviceStates() const noexcept
         {
             return deviceStates_;
@@ -213,12 +214,12 @@ namespace GameWIP::Input::Types
         /// @brief Finds one identified logical control state on one device.
         /// @param device Logical device identity.
         /// @param identity Standard or HID identity to find.
-        /// @return Pointer into this frame, or null when no matching state exists.
+        /// @return Pointer into this frame, or null when control-state capture is disabled or no matching state exists.
         [[nodiscard]] const ControlState *findControlState(DeviceId device, ControlIdentity identity) const noexcept;
 
         /// @brief Returns a lazy, allocation-free view of identified controls on one logical device.
         /// @param device Logical device identity to filter.
-        /// @return Range over matching control states, valid while this frame is unchanged.
+        /// @return Range over matching control states; empty when control-state capture is disabled.
         [[nodiscard]] auto controlStates(DeviceId device) const noexcept
         {
             return std::views::filter(
@@ -266,29 +267,29 @@ namespace GameWIP::Input::Types
 
         /// @brief Reports whether a valid absolute Boolean element is currently true.
         /// @param id Element ID to inspect.
-        /// @return `true` only for a valid absolute Boolean state that is true.
+        /// @return `true` only for a valid absolute Boolean state that is true; source details must be enabled.
         [[nodiscard]] bool isDown(ElementId id) const noexcept;
 
         /// @brief Reports whether a standard Boolean control is active on any logical device.
         /// @param control Standard control identity to inspect.
-        /// @return `true` when any logical device has an active aggregate state.
+        /// @return `true` when any captured logical device state is active; enable Configuration::captureControlStates.
         [[nodiscard]] bool isDown(StandardId control) const noexcept;
 
         /// @brief Reports whether an identified Boolean control is active on any logical device.
         /// @param identity Standard or HID control identity.
-        /// @return `true` when any logical device has an active aggregate state for this identity.
+        /// @return `true` when any captured logical device state is active; enable Configuration::captureControlStates.
         [[nodiscard]] bool isDown(ControlIdentity identity) const noexcept;
 
         /// @brief Reports whether a standard Boolean control is active on one logical device.
         /// @param device Logical device identity.
         /// @param control Standard control identity to inspect.
-        /// @return `true` when any valid source on that device reports the control active.
+        /// @return `true` when the captured state is active; enable Configuration::captureControlStates.
         [[nodiscard]] bool isDown(DeviceId device, StandardId control) const noexcept;
 
         /// @brief Reports whether an identified Boolean control is active on one logical device.
         /// @param device Logical device identity.
         /// @param identity Standard or HID control identity.
-        /// @return `true` when any valid source on that device reports the control active.
+        /// @return `true` when the captured state is active; enable Configuration::captureControlStates.
         [[nodiscard]] bool isDown(DeviceId device, ControlIdentity identity) const noexcept;
 
         /// @brief Reports whether a boolean element changed from false to true in this interval.
@@ -352,24 +353,24 @@ namespace GameWIP::Input::Types
 
         /// @brief Returns aggregate press transitions for a standard control across logical devices.
         /// @param control Standard control identity to inspect.
-        /// @return Total aggregate press transitions in this interval.
+        /// @return Aggregate press transitions retained in events(); no state snapshot is required.
         [[nodiscard]] std::uint32_t pressCount(StandardId control) const noexcept;
 
         /// @brief Returns aggregate press transitions for an identified control across logical devices.
         /// @param identity Standard or HID control identity.
-        /// @return Total aggregate press transitions in this interval.
+        /// @return Aggregate press transitions retained in events(); no state snapshot is required.
         [[nodiscard]] std::uint32_t pressCount(ControlIdentity identity) const noexcept;
 
         /// @brief Returns aggregate press transitions for one device-standard control pair.
         /// @param device Logical device identity.
         /// @param control Standard control identity to inspect.
-        /// @return Press transitions in this interval.
+        /// @return Press transitions retained in events(); no state snapshot is required.
         [[nodiscard]] std::uint32_t pressCount(DeviceId device, StandardId control) const noexcept;
 
         /// @brief Returns aggregate press transitions for one device-control pair.
         /// @param device Logical device identity.
         /// @param identity Standard or HID control identity.
-        /// @return Press transitions in this interval.
+        /// @return Press transitions retained in events(); no state snapshot is required.
         [[nodiscard]] std::uint32_t pressCount(DeviceId device, ControlIdentity identity) const noexcept;
 
         /// @brief Returns the number of boolean release transitions in this interval.
@@ -379,24 +380,24 @@ namespace GameWIP::Input::Types
 
         /// @brief Returns aggregate release transitions for a standard control across logical devices.
         /// @param control Standard control identity to inspect.
-        /// @return Total aggregate release transitions in this interval.
+        /// @return Aggregate release transitions retained in events(); no state snapshot is required.
         [[nodiscard]] std::uint32_t releaseCount(StandardId control) const noexcept;
 
         /// @brief Returns aggregate release transitions for an identified control across logical devices.
         /// @param identity Standard or HID control identity.
-        /// @return Total aggregate release transitions in this interval.
+        /// @return Aggregate release transitions retained in events(); no state snapshot is required.
         [[nodiscard]] std::uint32_t releaseCount(ControlIdentity identity) const noexcept;
 
         /// @brief Returns aggregate release transitions for one device-standard control pair.
         /// @param device Logical device identity.
         /// @param control Standard control identity to inspect.
-        /// @return Release transitions in this interval.
+        /// @return Release transitions retained in events(); no state snapshot is required.
         [[nodiscard]] std::uint32_t releaseCount(DeviceId device, StandardId control) const noexcept;
 
         /// @brief Returns aggregate release transitions for one device-control pair.
         /// @param device Logical device identity.
         /// @param identity Standard or HID control identity.
-        /// @return Release transitions in this interval.
+        /// @return Release transitions retained in events(); no state snapshot is required.
         [[nodiscard]] std::uint32_t releaseCount(DeviceId device, ControlIdentity identity) const noexcept;
 
     private:

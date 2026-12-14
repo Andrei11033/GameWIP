@@ -8,13 +8,17 @@
 
 namespace GameWIP::Test::InputTests
 {
-    /// @brief Disables native providers and captures source details for element-level assertions.
+    /// @brief Disables native providers and selects frame detail for deterministic assertions.
     /// @param captureSourceDetails Whether frames retain per-source states and observations.
-    [[nodiscard]] inline Input::Types::Configuration configurationWithoutNativeBackends(bool captureSourceDetails = true)
+    /// @param captureControlStates Whether frames retain aggregate control-state snapshots.
+    [[nodiscard]] inline Input::Types::Configuration configurationWithoutNativeBackends(
+        bool captureSourceDetails = true,
+        bool captureControlStates = true)
     {
         Input::Types::Configuration configuration{};
         configuration.enabledBackends.emplace();
         configuration.captureSourceDetails = captureSourceDetails;
+        configuration.captureControlStates = captureControlStates;
         return configuration;
     }
 
@@ -24,6 +28,7 @@ namespace GameWIP::Test::InputTests
         Input::Types::Configuration configuration{};
         configuration.enabledBackends = std::vector<Input::Types::BackendKind>{Input::Types::BackendKind::Win32WindowMessage};
         configuration.captureSourceDetails = true;
+        configuration.captureControlStates = true;
         return configuration;
     }
 } // namespace GameWIP::Test::InputTests
