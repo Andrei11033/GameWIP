@@ -6,7 +6,6 @@
 #include <memory>
 #include <new>
 #include <string_view>
-#include <utility>
 
 #include <windows.h>
 #include <cfgmgr32.h>

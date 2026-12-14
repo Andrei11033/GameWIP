@@ -45,6 +45,7 @@ namespace GameWIP::Input
             {
                 if(proposal.kind == DecoderProposal::Kind::AddElement)
                 {
+                    // Resolve the reporting source.
                     const auto source = std::find_if(
                         sources_.begin(),
                         sources_.end(),
@@ -57,12 +58,14 @@ namespace GameWIP::Input
                         return failure(StatusCode::NotFound);
                     }
 
+                    // Resolve its logical device and source slot.
                     const Types::DeviceId deviceId = state.resolveDeviceId(source->device);
                     const std::string sourceKey =
                         source->descriptor.persistentKey.empty() ? std::to_string(source->id.value) : source->descriptor.persistentKey;
                     const std::string persistentKey = proposal.persistentKey.empty()
                                                           ? Internal::Helpers::sourceElementKey(sourceKey, proposal.key)
                                                           : Internal::Helpers::sharedDecoderElementKey(proposal.persistentKey);
+
                     const std::size_t deviceIndex = state.findDeviceIndex(deviceId);
                     if(deviceIndex == state.devices.size() || source->sourceIndex >= state.devices[deviceIndex].sources.size())
                     {
@@ -109,11 +112,14 @@ namespace GameWIP::Input
                                        binding.sourceIndex == source->sourceIndex;
                             });
                     }
+
+                    // Reserve source-binding storage before publishing the element.
                     if(requiresSourceBinding && !sourceAlreadyBound)
                     {
                         state.elementSourceBindings.reserve(state.elementSourceBindings.size() + 1);
                     }
 
+                    // Publish the element and bind its source.
                     const auto registration = writer.registerElement(deviceId, element);
                     if(!registration.ok())
                     {
@@ -128,8 +134,7 @@ namespace GameWIP::Input
                             state.elementSourceBindings.end(),
                             [&device, &elementId, &source](const Internal::SystemState::ElementSourceBinding &binding)
                             {
-                                return binding.device == device.id && binding.element == elementId &&
-                                       binding.sourceIndex == source->sourceIndex;
+                                return binding.device == device.id && binding.element == elementId && binding.sourceIndex == source->sourceIndex;
                             });
                         if(!sourceBound)
                         {
@@ -141,6 +146,7 @@ namespace GameWIP::Input
                         }
                     }
 
+                    // Update decoder proposal ownership.
                     const auto existing = std::find_if(
                         entry->elements.begin(),
                         entry->elements.end(),
@@ -159,6 +165,7 @@ namespace GameWIP::Input
                 }
                 else if(proposal.kind == DecoderProposal::Kind::RemoveElement)
                 {
+                    // Resolve the decoder proposal.
                     const auto existing = std::find_if(
                         entry->elements.begin(),
                         entry->elements.end(),
@@ -172,13 +179,16 @@ namespace GameWIP::Input
                     }
 
                     const Types::ElementId elementId = state.resolveElementId(existing->element);
-                    const bool retainedByAnotherSource = std::any_of(
+                    // Preserve elements with other proposal references.
+                    const bool retainedByAnotherProposal = std::any_of(
                         entry->elements.begin(),
                         entry->elements.end(),
                         [&state, existing, elementId](const DecodedElementRecord &candidate)
                         {
                             return &candidate != &*existing && state.resolveElementId(candidate.element) == elementId;
                         });
+
+                    // Check whether this source has another proposal for the same element.
                     const bool retainedBySameSource = std::any_of(
                         entry->elements.begin(),
                         entry->elements.end(),
@@ -187,6 +197,8 @@ namespace GameWIP::Input
                             return &candidate != &*existing && candidate.source == existing->source &&
                                    state.resolveElementId(candidate.element) == elementId;
                         });
+
+                    // Release the source binding after its final proposal.
                     if(!retainedBySameSource)
                     {
                         const auto source = std::find_if(
@@ -211,7 +223,9 @@ namespace GameWIP::Input
                                 state.elementSourceBindings.end());
                         }
                     }
-                    if(!retainedByAnotherSource)
+
+                    // Remove the element after its final proposal.
+                    if(!retainedByAnotherProposal)
                     {
                         const Status removeStatus = writer.removeElement(elementId, Types::EventCause::SourceChanged);
                         if(!removeStatus.ok() && removeStatus.code() != StatusCode::NotFound)

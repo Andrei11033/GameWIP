@@ -4,7 +4,6 @@
 #include "input/platform/win32/internal/device_helpers.h"
 #include "input/platform/win32/internal/device_registration.h"
 #include "input/internal/helpers/backend_writer_helpers.h"
-#include "input/internal/provider_registry.h"
 
 #include <algorithm>
 #include <array>

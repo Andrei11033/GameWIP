@@ -257,6 +257,7 @@ namespace GameWIP::Input::Platform::Win32
             return {fingerprint.first, fingerprint.second};
         }
 
+        // Bound frame work while allowing report bursts across multiple devices.
         constexpr std::size_t kMaximumReportsPerCapture = 256;
         struct TopLevelUsage
         {
@@ -1979,6 +1980,7 @@ namespace GameWIP::Input::Platform::Win32
                 return {};
             }
 
+            // Drain available reports in rotating device order within the frame budget.
             std::size_t remaining = kMaximumReportsPerCapture;
             std::size_t startIndex = provider.nextDeviceIndex % provider.devices.size();
             bool madeProgress = true;
@@ -2046,10 +2048,13 @@ namespace GameWIP::Input::Platform::Win32
                 }
             }
 
+            // A full budget means this capture may have left reports unread.
             if(remaining == 0)
             {
                 writer.markDiscontinuity();
             }
+
+            // Start the next capture at a different device for fairness.
             provider.nextDeviceIndex = (startIndex + 1U) % provider.devices.size();
             return {};
         }

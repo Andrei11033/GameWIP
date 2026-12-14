@@ -5,7 +5,6 @@
 #include "input/backends/precision_touchpad/win32/backend_policy.h"
 #include "input/internal/provider_registry.h"
 #include "input/platform/win32/internal/attachment_state.h"
-#include "input/platform/win32/internal/device_helpers.h"
 
 #include <new>
 

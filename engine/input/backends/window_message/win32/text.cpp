@@ -1,7 +1,6 @@
 /// @file text.cpp
 /// @brief Win32 UTF-16 and IME text publication.
 
-#include "input/platform/win32/internal/attachment_state.h"
 #include "input/platform/win32/internal/device_helpers.h"
 #include "input/backends/window_message/win32/internal/text.h"
 

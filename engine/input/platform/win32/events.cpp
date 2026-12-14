@@ -8,10 +8,8 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <new>
 #include <string>
 #include <string_view>
-#include <utility>
 
 namespace GameWIP::Input::Platform::Win32
 {

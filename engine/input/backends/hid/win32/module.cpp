@@ -5,8 +5,6 @@
 #include "input/backends/hid/win32/backend_policy.h"
 #include "input/backends/hid/win32/internal/provider.h"
 
-#include <new>
-
 namespace
 {
     using GameWIP::Input::Internal::SystemState;

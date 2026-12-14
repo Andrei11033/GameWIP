@@ -11,7 +11,6 @@
 #include "input/platform/win32/internal/helpers/raw_input_packet.h"
 
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <new>
 #include <string>

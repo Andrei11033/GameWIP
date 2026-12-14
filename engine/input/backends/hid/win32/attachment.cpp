@@ -27,7 +27,6 @@ namespace GameWIP::Input::Platform::Win32
     namespace
     {
         using GameWIP::Input::Internal::Backends::Hid::Win32::HidAttachmentState;
-        using GameWIP::Input::Internal::Backends::Hid::Win32::HidProviderState;
         using GameWIP::Input::Internal::Backends::Hid::Win32::RawInputDevice;
         using GameWIP::Status::Types::Code;
         using GameWIP::Status::Types::Status;

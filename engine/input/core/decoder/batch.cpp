@@ -3,7 +3,6 @@
 
 #include "input/internal/decoder_state.h"
 #include "input/internal/system_state.h"
-#include "input/internal/results.h"
 
 #include <algorithm>
 #include <cstdint>

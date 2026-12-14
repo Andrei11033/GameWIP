@@ -4,7 +4,6 @@
 #include "input/backends/window_message/win32/internal/provider.h"
 #include "input/backends/window_message/win32/internal/text.h"
 
-#include "input/internal/results.h"
 #include "input/platform/win32/internal/device_helpers.h"
 
 #include <cstdint>

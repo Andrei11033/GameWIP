@@ -3,13 +3,11 @@
 
 #include "input/backends/raw_input/win32/internal/message.h"
 
-#include "input/internal/results.h"
 #include "input/platform/win32/internal/device_helpers.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <ranges>
 #include <span>
 
 namespace GameWIP::Input::Platform::Win32
