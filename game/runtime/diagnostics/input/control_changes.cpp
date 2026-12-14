@@ -49,13 +49,10 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
 
         void logAggregateValueChange(const GameWIP::Input::System &input, const Types::Event &event, const Types::ControlValueEvent &valueEvent)
         {
-            const bool sensorControl = Helpers::isSensorControl(valueEvent.identity);
             const std::string currentValue = Format::value(valueEvent.value);
             const std::string previousValue = Format::value(valueEvent.previousValue);
             const Types::DeviceInfo *device = Helpers::findDevice(input, valueEvent.device);
             const std::string name = Helpers::controlName(device, valueEvent.identity);
-            const std::string_view category =
-                sensorControl ? std::string_view{"sensor value"} : Helpers::controlCategory(device, valueEvent.identity);
 
             Logger::Record record = Logger::record()
                                         .field("event_sequence", event.sequence)
@@ -76,8 +73,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                 Logger::debug(
                     LogArea::Input,
                     record,
-                    "{} {} unavailable [device #{}]",
-                    Logger::code(category),
+                    "value: {} unavailable [device #{}]",
                     Logger::code(name),
                     Logger::number(valueEvent.device.slot));
                 return;
@@ -88,8 +84,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                 Logger::debug(
                     LogArea::Input,
                     record,
-                    "{} {} (delta={}) [device #{}]",
-                    Logger::code(category),
+                    "value: {} (delta={}) [device #{}]",
                     Logger::code(name),
                     Logger::number(currentValue),
                     Logger::number(valueEvent.device.slot));
@@ -99,8 +94,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                 Logger::debug(
                     LogArea::Input,
                     record,
-                    "{} {} ({} -> {}) [device #{}]",
-                    Logger::code(category),
+                    "value: {} ({} -> {}) [device #{}]",
                     Logger::code(name),
                     Logger::number(previousValue),
                     Logger::number(currentValue),
@@ -111,8 +105,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                 Logger::debug(
                     LogArea::Input,
                     record,
-                    "{} {} (current={}) [device #{}]",
-                    Logger::code(category),
+                    "value: {} (current={}) [device #{}]",
                     Logger::code(name),
                     Logger::number(currentValue),
                     Logger::number(valueEvent.device.slot));
@@ -137,10 +130,13 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
             const std::string name = Helpers::controlName(element, elementEvent.id);
             const std::string_view category = Helpers::controlCategory(element);
             const std::string_view backend = element == nullptr ? std::string_view{"unknown"} : Format::backend(element->authoritativeBackend);
+            const std::string_view provenance = element == nullptr ? std::string_view{"unknown"} : Format::valueProvenance(element->provenance);
+            Logger::Record record = Logger::record().field("value_provenance", provenance);
             if(firstPress)
             {
                 Logger::debug(
                     LogArea::Input,
+                    record,
                     "{} pressed: {} [device #{}, {}]",
                     Logger::code(category),
                     Logger::code(name),
@@ -151,6 +147,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
             {
                 Logger::debug(
                     LogArea::Input,
+                    record,
                     "{} state: {} (unchanged) [device #{}, {}]",
                     Logger::code(category),
                     Logger::code(name),
@@ -161,12 +158,11 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
             {
                 Logger::debug(
                     LogArea::Input,
-                    "{} {}: {} ({} -> {}) [device #{}, {}]",
+                    record,
+                    "{} {}: {} [device #{}, {}]",
                     Logger::code(category),
                     *current ? "pressed" : "released",
                     Logger::code(name),
-                    Logger::number(*previous),
-                    Logger::number(*current),
                     Logger::number(elementEvent.id.device.slot),
                     Logger::code(backend));
             }
@@ -180,23 +176,22 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
             }
 
             const bool relative = element->reporting == Types::ReportingMode::Relative;
-            const std::string_view controlType = Helpers::controlCategory(element);
-            const std::string_view category = relative || controlType == "value" ? std::string_view{} : controlType;
-            const std::string_view categorySeparator = category.empty() ? std::string_view{} : std::string_view{" "};
             const std::string_view backend = Format::backend(element->authoritativeBackend);
             const std::string currentValue = Format::value(elementEvent.value);
+            Logger::Record record = Logger::record()
+                                        .field("value_kind", Format::valueKind(element->kind))
+                                        .field("reporting_mode", Format::reportingMode(element->reporting))
+                                        .field("value_provenance", Format::valueProvenance(element->provenance));
             if(relative)
             {
                 Logger::debug(
                     LogArea::Input,
-                    "{}{}value: {} (delta={}) [device #{}, {}, {}]",
-                    Logger::code(category),
-                    categorySeparator,
+                    record,
+                    "value: {} (delta={}) [device #{}, {}]",
                     Logger::code(Helpers::controlName(element, elementEvent.id)),
                     Logger::number(currentValue),
                     Logger::number(elementEvent.id.device.slot),
-                    Logger::code(backend),
-                    Logger::code(Format::valueProvenance(element->provenance)));
+                    Logger::code(backend));
                 return;
             }
 
@@ -204,29 +199,25 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
             {
                 Logger::debug(
                     LogArea::Input,
-                    "{}{}value: {} (current={}) [device #{}, {}, {}]",
-                    Logger::code(category),
-                    categorySeparator,
+                    record,
+                    "value: {} (current={}) [device #{}, {}]",
                     Logger::code(Helpers::controlName(element, elementEvent.id)),
                     Logger::number(currentValue),
                     Logger::number(elementEvent.id.device.slot),
-                    Logger::code(backend),
-                    Logger::code(Format::valueProvenance(element->provenance)));
+                    Logger::code(backend));
                 return;
             }
 
             const std::string previousValue = Format::value(elementEvent.previousValue);
             Logger::debug(
                 LogArea::Input,
-                "{}{}value: {} ({} -> {}) [device #{}, {}, {}]",
-                Logger::code(category),
-                categorySeparator,
+                record,
+                "value: {} ({} -> {}) [device #{}, {}]",
                 Logger::code(Helpers::controlName(element, elementEvent.id)),
                 Logger::number(previousValue),
                 Logger::number(currentValue),
                 Logger::number(elementEvent.id.device.slot),
-                Logger::code(backend),
-                Logger::code(Format::valueProvenance(element->provenance)));
+                Logger::code(backend));
         }
 
     } // namespace

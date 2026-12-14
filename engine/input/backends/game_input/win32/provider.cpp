@@ -19,6 +19,8 @@
 #include <limits>
 #include <memory>
 #include <new>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -458,6 +460,84 @@ namespace GameWIP::Input::Platform::Win32
             }
         }
 
+        struct LabeledGamepadControl
+        {
+            Types::StandardId standard{};
+            std::string_view name{};
+        };
+
+        using GameInputLabelControl = std::pair<GameInputApi::GameInputLabel, LabeledGamepadControl>;
+
+        // Only explicit semantic labels map to shared controls; numeric positions remain backend-local.
+        constexpr std::array kGameInputButtonControls{
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxA, {Standard::Gamepad::South, "South"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelIconCross, {Standard::Gamepad::South, "South"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxB, {Standard::Gamepad::East, "East"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelIconCircle, {Standard::Gamepad::East, "East"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxX, {Standard::Gamepad::West, "West"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelIconSquare, {Standard::Gamepad::West, "West"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxY, {Standard::Gamepad::North, "North"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelIconTriangle, {Standard::Gamepad::North, "North"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxDPadUp, {Standard::Gamepad::DpadUp, "D-pad Up"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelIconDPadUp, {Standard::Gamepad::DpadUp, "D-pad Up"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxDPadDown, {Standard::Gamepad::DpadDown, "D-pad Down"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelIconDPadDown, {Standard::Gamepad::DpadDown, "D-pad Down"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxDPadLeft, {Standard::Gamepad::DpadLeft, "D-pad Left"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelIconDPadLeft, {Standard::Gamepad::DpadLeft, "D-pad Left"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxDPadRight, {Standard::Gamepad::DpadRight, "D-pad Right"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelIconDPadRight, {Standard::Gamepad::DpadRight, "D-pad Right"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxLeftShoulder, {Standard::Gamepad::LeftShoulder, "Left Shoulder"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelLB, {Standard::Gamepad::LeftShoulder, "Left Shoulder"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelL1, {Standard::Gamepad::LeftShoulder, "Left Shoulder"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxRightShoulder, {Standard::Gamepad::RightShoulder, "Right Shoulder"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelRB, {Standard::Gamepad::RightShoulder, "Right Shoulder"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelR1, {Standard::Gamepad::RightShoulder, "Right Shoulder"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxBack, {Standard::Gamepad::Back, "Back"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxView, {Standard::Gamepad::Back, "Back"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelBack, {Standard::Gamepad::Back, "Back"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelView, {Standard::Gamepad::Back, "Back"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelSelect, {Standard::Gamepad::Back, "Back"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxStart, {Standard::Gamepad::Start, "Start"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxMenu, {Standard::Gamepad::Start, "Start"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelStart, {Standard::Gamepad::Start, "Start"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelMenu, {Standard::Gamepad::Start, "Start"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelOptions, {Standard::Gamepad::Start, "Start"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxGuide, {Standard::Gamepad::Guide, "Guide"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelGuide, {Standard::Gamepad::Guide, "Guide"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelHome, {Standard::Gamepad::Guide, "Guide"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelIconHome, {Standard::Gamepad::Guide, "Guide"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxLeftStickButton, {Standard::Gamepad::LeftStickButton, "Left Stick Button"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelLSB, {Standard::Gamepad::LeftStickButton, "Left Stick Button"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelL3, {Standard::Gamepad::LeftStickButton, "Left Stick Button"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxRightStickButton, {Standard::Gamepad::RightStickButton, "Right Stick Button"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelRSB, {Standard::Gamepad::RightStickButton, "Right Stick Button"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelR3, {Standard::Gamepad::RightStickButton, "Right Stick Button"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelShare, {Standard::Gamepad::Capture, "Capture"}},
+        };
+
+        constexpr std::array kGameInputTriggerAxes{
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxLeftTrigger, {Standard::Gamepad::LeftTrigger, "Left Trigger"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelLT, {Standard::Gamepad::LeftTrigger, "Left Trigger"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelL2, {Standard::Gamepad::LeftTrigger, "Left Trigger"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelXboxRightTrigger, {Standard::Gamepad::RightTrigger, "Right Trigger"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelRT, {Standard::Gamepad::RightTrigger, "Right Trigger"}},
+            GameInputLabelControl{GameInputApi::GameInputLabelR2, {Standard::Gamepad::RightTrigger, "Right Trigger"}},
+        };
+
+        [[nodiscard]] std::optional<LabeledGamepadControl> findLabeledControl(
+            GameInputApi::GameInputLabel label,
+            std::span<const GameInputLabelControl> controls) noexcept
+        {
+            const auto found = std::find_if(
+                controls.begin(),
+                controls.end(),
+                [label](const GameInputLabelControl &candidate)
+                {
+                    return candidate.first == label;
+                });
+            return found == controls.end() ? std::nullopt : std::optional<LabeledGamepadControl>{found->second};
+        }
+
         void appendGameInputNativeControls(
             Types::DeviceInfo &descriptor,
             DeviceBinding &binding,
@@ -467,16 +547,33 @@ namespace GameWIP::Input::Platform::Win32
             const std::size_t axisCount = std::min<std::size_t>(info.controllerAxisCount, kMaximumAxes);
             const std::size_t buttonCount = std::min<std::size_t>(info.controllerButtonCount, kMaximumButtons);
             const std::size_t switchCount = std::min<std::size_t>(info.controllerSwitchCount, kMaximumSwitches);
+            // GameInput supplies each optional label pointer together with its element count.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunsafe-buffer-usage-in-container"
+#endif
+            const std::span<const GameInputApi::GameInputControllerAxisInfo> axisInfo =
+                info.controllerAxisInfo == nullptr ? std::span<const GameInputApi::GameInputControllerAxisInfo>{}
+                                                   : std::span<const GameInputApi::GameInputControllerAxisInfo>{info.controllerAxisInfo, axisCount};
+            const std::span<const GameInputApi::GameInputControllerButtonInfo> buttonInfo =
+                info.controllerButtonInfo == nullptr
+                    ? std::span<const GameInputApi::GameInputControllerButtonInfo>{}
+                    : std::span<const GameInputApi::GameInputControllerButtonInfo>{info.controllerButtonInfo, buttonCount};
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif
 
             for(std::size_t index = 0; index < axisCount; ++index)
             {
+                const GameInputApi::GameInputLabel label = index < axisInfo.size() ? axisInfo[index].label : GameInputApi::GameInputLabelUnknown;
+                const std::optional<LabeledGamepadControl> control = findLabeledControl(label, kGameInputTriggerAxes);
                 appendGameInputElement(
                     descriptor,
                     binding,
                     gameInputElement(
-                        std::format("Axis {}", index + 1),
+                        control.has_value() ? std::string(control->name) : std::format("Axis {}", index + 1),
                         std::format("gameinput:axis:{}", index),
-                        std::nullopt,
+                        control.has_value() ? std::optional<Types::StandardId>{control->standard} : std::nullopt,
                         Types::ValueKind::Float32,
                         Types::ReportingMode::Absolute,
                         {component(0, "Value", numericInfo(Types::NumericStorage::Float32, 0.0F, 1.0F, Types::Unit::NormalizedByBackend))},
@@ -487,13 +584,15 @@ namespace GameWIP::Input::Platform::Win32
 
             for(std::size_t index = 0; index < buttonCount; ++index)
             {
+                const GameInputApi::GameInputLabel label = index < buttonInfo.size() ? buttonInfo[index].label : GameInputApi::GameInputLabelUnknown;
+                const std::optional<LabeledGamepadControl> control = findLabeledControl(label, kGameInputButtonControls);
                 appendGameInputElement(
                     descriptor,
                     binding,
                     gameInputElement(
-                        std::format("Button {}", index + 1),
+                        control.has_value() ? std::string(control->name) : std::format("Button {}", index + 1),
                         std::format("gameinput:button:{}", index),
-                        std::nullopt,
+                        control.has_value() ? std::optional<Types::StandardId>{control->standard} : std::nullopt,
                         Types::ValueKind::Boolean,
                         Types::ReportingMode::Absolute,
                         {},
