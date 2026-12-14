@@ -1542,7 +1542,7 @@ namespace GameWIP::Input::Platform::Win32
                     }
 
                     GameInputApi::IGameInputReading *nativeReading = nullptr;
-                const HRESULT result = gameInput->GetCurrentReading(requestedKind, device, &nativeReading);
+                    const HRESULT result = gameInput->GetCurrentReading(requestedKind, device, &nativeReading);
                     GameInputReadingReference reading(nativeReading);
                     if(FAILED(result) || reading == nullptr)
                     {
