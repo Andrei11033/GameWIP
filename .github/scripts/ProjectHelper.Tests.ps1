@@ -93,7 +93,7 @@ if ($baseConfigurePreset.binaryDir -cne '${sourceDir}/build/native/${presetName}
 $workspaceSettings = Get-Content (Join-Path $repositoryRoot '.vscode/settings.json') -Raw | ConvertFrom-Json
 $compileCommandPaths = @($workspaceSettings.'C_Cpp.default.compileCommands')
 $expectedCompileCommandPaths = @("`${workspaceFolder}/build/native/dev/compile_commands.json") +
-    @($BuildTargets.targets | ForEach-Object { "`${workspaceFolder}/build/$($_.id)/dev/compile_commands.json" })
+@($BuildTargets.targets | ForEach-Object { "`${workspaceFolder}/build/$($_.id)/dev/compile_commands.json" })
 
 if (($compileCommandPaths -join '|') -cne ($expectedCompileCommandPaths -join '|'))
 {

@@ -41,7 +41,7 @@ function Show-GameWipHidUsageMenu
                         -Body { Invoke-GameWipHidUsageAction -Name verify } |
                         Out-Null
                     } |
-                    Out-Null
+                        Out-Null
             }
 
             'hid-usage-regenerate'
@@ -60,7 +60,7 @@ function Show-GameWipHidUsageMenu
                         -Body { Invoke-GameWipHidUsageAction -Name regenerate } |
                         Out-Null
                     } |
-                    Out-Null
+                        Out-Null
             }
         }
     }

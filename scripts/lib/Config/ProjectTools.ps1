@@ -282,7 +282,7 @@ function Assert-GameWipProjectToolConfig
 
                 if ($toolInfo.provider.Contains('latestQuery') -and
                     ([string]$toolInfo.provider.latestQuery.kind -ne 'msys2PackageUpdates' -or
-                        [string]$toolInfo.provider.hostPlatform -ne 'windows'))
+                    [string]$toolInfo.provider.hostPlatform -ne 'windows'))
                 {
                     throw "External tool '$($toolInfo.id)' has an unsupported latest-query declaration."
                 }

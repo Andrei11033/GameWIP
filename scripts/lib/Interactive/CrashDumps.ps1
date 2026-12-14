@@ -77,7 +77,7 @@ function Show-GameWipCrashDumpMenu
                         -Body { Enable-GameWipCrashDumps } |
                         Out-Null
                     } |
-                    Out-Null
+                        Out-Null
             }
 
             'crash-dumps-disable'
@@ -104,7 +104,7 @@ function Show-GameWipCrashDumpMenu
                         -Body { Disable-GameWipCrashDumps } |
                         Out-Null
                     } |
-                    Out-Null
+                        Out-Null
             }
 
             'crash-dumps-list'
@@ -207,7 +207,7 @@ function Show-GameWipCrashDumpMenu
                         -Body { Clear-GameWipCrashDumps } |
                         Out-Null
                     } |
-                    Out-Null
+                        Out-Null
             }
         }
     }

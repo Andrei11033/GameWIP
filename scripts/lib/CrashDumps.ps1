@@ -329,7 +329,7 @@ function Clear-GameWipCrashDumps
 
     if ($hasOwnedDirectory -and
         (($directoryAttributes -band [IO.FileAttributes]::Directory) -eq 0 -or
-            ($directoryAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0))
+        ($directoryAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0))
     {
         throw "Refusing to clean crash-dump storage path '$directory' because it is not a regular directory."
     }
