@@ -305,6 +305,7 @@ set(installed_consumer_packages
 if(INPUT_EXTENSIONS_ENABLED)
     list(APPEND installed_consumer_packages InputDualSense)
     list(APPEND installed_consumer_packages InputDigitizer)
+    list(APPEND installed_consumer_packages InputHidControls)
 endif()
 
 foreach(package_name IN LISTS installed_consumer_packages)

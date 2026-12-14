@@ -123,6 +123,7 @@ endif()
 if(GAMEWIP_BUILD_INPUT_EXTENSIONS)
     gamewip_add_public_header_check(InputDualSense dualsense_decoder_header.cpp GameWIP::InputDualSense)
     gamewip_add_public_header_check(InputDigitizer digitizer_decoder_header.cpp GameWIP::InputDigitizer)
+    gamewip_add_public_header_check(InputHidControls hid_controls_decoder_header.cpp GameWIP::InputHidControls)
 endif()
 
 # ------------------------------------------------------------

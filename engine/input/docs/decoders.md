@@ -203,10 +203,10 @@ largest requestable report and each pending buffer to its report size.
 ## Generic HID binding IDs
 
 `InputHidControls` is an optional decoder extension for applications that want
-simple numbered bindings for nonstandard HID controls. Link
-`GameWIP::InputHidControls` and call
+simple numbered bindings for nonstandard HID controls. The GameWIP runtime
+registers it automatically when Input extensions are built. Standalone
+consumers can link `GameWIP::InputHidControls` and call
 `GameWIP::Input::Extensions::HidControls::addTo` before opening the system.
-It is not registered automatically by the GameWIP runtime.
 
 The extension uses controls with a valid `HidControlId`, regardless of which
 backend reports them. Backends can also provide standard identities and

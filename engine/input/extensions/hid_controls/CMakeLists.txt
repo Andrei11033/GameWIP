@@ -32,3 +32,10 @@ install(
 )
 
 gamewip_install_package(TARGET InputHidControls CONFIG_TEMPLATE "${CMAKE_CURRENT_SOURCE_DIR}/InputHidControlsConfig.cmake.in")
+
+gamewip_register_input_extension(
+    NAME HidControls
+    TARGET InputHidControls
+    HEADER "input/extensions/hid_controls/decoder.h"
+    ENTRY_POINT "GameWIP::Input::Extensions::HidControls::addTo"
+)

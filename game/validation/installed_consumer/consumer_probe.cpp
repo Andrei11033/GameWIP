@@ -51,6 +51,9 @@
 #elif defined(GAMEWIP_CONSUMER_InputDigitizer)
 #include "input/extensions/digitizer/decoder.h"
 #include "input/system.h"
+#elif defined(GAMEWIP_CONSUMER_InputHidControls)
+#include "input/extensions/hid_controls/decoder.h"
+#include "input/system.h"
 #elif defined(GAMEWIP_CONSUMER_Logger)
 #include "logger/logger.h"
 #elif defined(GAMEWIP_CONSUMER_Assert)
@@ -61,6 +64,7 @@
 #if defined(GAMEWIP_INPUT_EXTENSIONS_ENABLED)
 #include "input/extensions/dualsense/decoder.h"
 #include "input/extensions/digitizer/decoder.h"
+#include "input/extensions/hid_controls/decoder.h"
 #include "input/system.h"
 #endif
 #include "hid/device.h"
@@ -143,6 +147,9 @@ namespace GameWIP::Validation
 #elif defined(GAMEWIP_CONSUMER_InputDigitizer)
         GameWIP::Input::System input;
         return GameWIP::Input::Extensions::Digitizer::addTo(input).ok() ? 0 : 1;
+#elif defined(GAMEWIP_CONSUMER_InputHidControls)
+        GameWIP::Input::System input;
+        return GameWIP::Input::Extensions::HidControls::addTo(input).ok() ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_Logger)
         static_cast<void>(GameWIP::Logger::defaultConfig());
         return 0;
@@ -220,11 +227,12 @@ namespace GameWIP::Validation
         GameWIP::Input::System input;
         const auto decoder = GameWIP::Input::Extensions::DualSense::addTo(input);
         const auto digitizer = GameWIP::Input::Extensions::Digitizer::addTo(input);
+        const auto hidControls = GameWIP::Input::Extensions::HidControls::addTo(input);
 #endif
         const auto feedback = GameWIP::Desktop::Renderer::attachOcclusionProvider(window);
         return GameWIP::HID::getStandardsVersion().classDefinition.major == 1 && !connection.isOpen() &&
 #if defined(GAMEWIP_INPUT_EXTENSIONS_ENABLED)
-                       decoder.ok() && digitizer.ok() &&
+                       decoder.ok() && digitizer.ok() && hidControls.ok() &&
 #endif
                        feedback.status().code() == GameWIP::Status::Types::Code::NotOpen &&
                        GameWIP::Desktop::Display::getColorInfo(window).status().code() == GameWIP::Status::Types::Code::NotOpen

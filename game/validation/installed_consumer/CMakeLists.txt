@@ -36,6 +36,7 @@ endif()
 if(GAMEWIP_INPUT_EXTENSIONS_ENABLED)
     find_package(InputDualSense ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
     find_package(InputDigitizer ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
+    find_package(InputHidControls ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 endif()
 
 # ------------------------------------------------------------
@@ -68,7 +69,10 @@ endif()
 
 if(GAMEWIP_INPUT_EXTENSIONS_ENABLED)
     target_compile_definitions(GameWIPInstalledConsumer PRIVATE GAMEWIP_INPUT_EXTENSIONS_ENABLED=1)
-    target_link_libraries(GameWIPInstalledConsumer PRIVATE GameWIP::InputDualSense GameWIP::InputDigitizer)
+    target_link_libraries(
+        GameWIPInstalledConsumer
+        PRIVATE GameWIP::InputDualSense GameWIP::InputDigitizer GameWIP::InputHidControls
+    )
 endif()
 
 gamewip_attach_application_manifest(TARGET GameWIPInstalledConsumer COMMON_CONTROLS_V6 PER_MONITOR_V2)
