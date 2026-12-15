@@ -309,7 +309,13 @@ function Get-GameWipWindowsCrashDumps
                         }
 
                         $profilePath = [Environment]::ExpandEnvironmentVariables($profilePath)
-                        if (-not (Test-Path -LiteralPath $profilePath -PathType Container))
+                        # Windows service profiles can be protected from the current user.
+                        if (-not (
+                                Test-Path `
+                                    -LiteralPath $profilePath `
+                                    -PathType Container `
+                                    -ErrorAction SilentlyContinue
+                            ))
                         {
                             continue
                         }
@@ -351,7 +357,7 @@ function Get-GameWipWindowsCrashDumps
 
     foreach ($directory in $directories)
     {
-        if (-not (Test-Path -LiteralPath $directory.Path -PathType Container))
+        if (-not (Test-Path -LiteralPath $directory.Path -PathType Container -ErrorAction SilentlyContinue))
         {
             continue
         }
