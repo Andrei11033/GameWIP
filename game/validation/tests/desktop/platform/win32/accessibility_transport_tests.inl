@@ -227,6 +227,7 @@ void testClosePublicationRace(Context &context)
     std::thread publisher(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("publisher");
             started = true;
             result = bridge.publish(tree.view(2)).status().code();
         });

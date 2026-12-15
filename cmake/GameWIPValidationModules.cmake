@@ -47,7 +47,10 @@ function(gamewip_add_test_module)
     add_library("${gamewip_test_module_target}" OBJECT ${MODULE_SOURCES})
     target_compile_features("${gamewip_test_module_target}" PRIVATE cxx_std_23)
     target_include_directories("${gamewip_test_module_target}" PRIVATE "${PROJECT_SOURCE_DIR}/game")
-    target_link_libraries("${gamewip_test_module_target}" PRIVATE GameWIPValidationProcess Terminal ${MODULE_LINK_LIBRARIES})
+    target_link_libraries(
+        "${gamewip_test_module_target}"
+        PRIVATE GameWIPValidationProcess Terminal GameWIP::Base ${MODULE_LINK_LIBRARIES}
+    )
     set_property(TARGET "${gamewip_test_module_target}" PROPERTY GAMEWIP_VALIDATION_MODULE_NAME "${MODULE_NAME}")
     set_property(GLOBAL APPEND PROPERTY GAMEWIP_VALIDATION_MODULE_TARGETS "${gamewip_test_module_target}")
     set(GAMEWIP_CURRENT_TEST_MODULE_TARGET "${gamewip_test_module_target}" PARENT_SCOPE)

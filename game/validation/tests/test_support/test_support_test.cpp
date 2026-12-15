@@ -7,6 +7,8 @@
 #include "validation/tests/test_support/test_support_test.h"
 #include "validation/tests/test_support/platform.h"
 
+#include "base/thread_name.h"
+
 #include "validation/executable_path.h"
 #include "validation/platform_tests.h"
 #include "validation/process_arguments.h"

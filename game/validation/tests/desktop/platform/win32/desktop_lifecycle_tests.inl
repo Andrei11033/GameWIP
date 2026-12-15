@@ -245,6 +245,7 @@ void testThreadingContracts(TestSupport::Context &context)
     std::thread worker(
         [&window, &mutationCode, &closeCode, &wakeCode, &nativeHandleCode]
         {
+            GameWIP::Base::setCurrentThreadName("worker");
             mutationCode = window.setTitle("wrong-thread mutation").status().code();
             closeCode = window.close().status().code();
             wakeCode = window.wakeEventWait().status().code();
@@ -337,6 +338,7 @@ void testExceptionalLifetime(TestSupport::Context &context)
     std::thread destroyer(
         [owned = std::move(deferred)] mutable
         {
+            GameWIP::Base::setCurrentThreadName("destroyer");
             owned.reset();
         });
     destroyer.join();
@@ -356,6 +358,7 @@ void testExceptionalLifetime(TestSupport::Context &context)
     std::thread ownerThread(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("ownerThread");
             auto owned = std::make_unique<Desktop::Window>();
 
             if(owned->open(description, Desktop::Events::owned(4)).ok())

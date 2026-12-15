@@ -3,6 +3,8 @@
 
 #include "validation/tests/desktop/accessibility_test.h"
 
+#include "base/thread_name.h"
+
 #include "desktop/accessibility.h"
 #include "desktop/dialogs.h"
 #include "desktop/internal/desktop_test_hooks.h"
@@ -157,6 +159,8 @@ namespace GameWIP::Test
         std::thread client(
             [&]
             {
+                GameWIP::Base::setCurrentThreadName("client");
+
                 // Initialize COM on the client thread and query the published control.
                 const auto initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 

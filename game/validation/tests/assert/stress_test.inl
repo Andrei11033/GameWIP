@@ -35,6 +35,7 @@ void testCheckOnceThreadStress(TestContext &context, const AssertTestOptions &op
         workers.emplace_back(
             [&start]
             {
+                GameWIP::Base::setCurrentThreadName("Assert Worker");
                 while(!start.load(std::memory_order_acquire))
                 {
                     std::this_thread::yield();

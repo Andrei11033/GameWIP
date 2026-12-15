@@ -3,6 +3,7 @@
 
 #include "hid/device.h"
 
+#include "base/thread_name.h"
 #include "hid/descriptor.h"
 #include "hid/device/internal/device_connection_state.h"
 #include "hid/device/platform/backend.h"
@@ -38,6 +39,8 @@ namespace GameWIP::HID
 
         void runFeatureRequests(Internal::DeviceConnectionState &state, const std::stop_token &stop) noexcept
         {
+            GameWIP::Base::setCurrentThreadName("HID Features");
+
             while(!stop.stop_requested())
             {
                 Internal::FeatureReportRequest request{};

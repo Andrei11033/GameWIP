@@ -205,6 +205,7 @@ void testLifetime(Context &context)
     std::thread worker(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("worker");
             published = bridge.publish(tree.view(3)).ok();
             wrongThreadRejected = bridge.disable().status().code() == Error::ResourceBusy;
         });

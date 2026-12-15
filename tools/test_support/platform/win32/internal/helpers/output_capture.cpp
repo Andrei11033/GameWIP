@@ -4,6 +4,8 @@
 #include "test_support/platform/win32/internal/output_capture.h"
 #include "test_support/internal/status.h"
 
+#include "base/thread_name.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <new>
@@ -23,6 +25,8 @@ namespace GameWIP::TestSupport::Internal::Win32
         bool &outputTruncated,
         Types::Status &outputStatus) noexcept
     {
+        GameWIP::Base::setCurrentThreadName("Test Output");
+
         const auto setOutputFailure = [&outputStatus](GameWIP::Status::Types::Code code, std::uint64_t nativeCode = 0) noexcept
         {
             if(outputStatus.ok())

@@ -68,6 +68,7 @@ void testRendererOcclusionFeedback(TestSupport::Context &context)
     std::thread worker(
         [&window, &wrongThreadCode]
         {
+            GameWIP::Base::setCurrentThreadName("worker");
             wrongThreadCode = Desktop::Renderer::reportOcclusion(window, false).status().code();
         });
     worker.join();
@@ -99,6 +100,7 @@ void testRendererOcclusionFeedback(TestSupport::Context &context)
     std::thread occlusionReader(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("occlusionReader");
             concurrentlyOccluded = window.occluded();
         });
     occlusionReader.join();

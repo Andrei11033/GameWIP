@@ -3,6 +3,8 @@
 
 #include "validation/tests/desktop/desktop_test.h"
 
+#include "base/thread_name.h"
+
 #include "validation/executable_path.h"
 #include "validation/tests/desktop/accessibility_test.h"
 #include "validation/tests/internal/path_text.h"

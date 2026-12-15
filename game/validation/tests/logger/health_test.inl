@@ -36,6 +36,8 @@ void testShutdownAndHealthEpoch(TestContext &context)
     std::thread healthObserver(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("Test Worker");
+
             while(observeHealth.load(std::memory_order_acquire))
             {
                 const Logger::Types::Health::Snapshot snapshot = Logger::getHealth();

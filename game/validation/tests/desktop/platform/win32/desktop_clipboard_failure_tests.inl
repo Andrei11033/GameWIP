@@ -16,6 +16,7 @@ void testClipboardFixtureContention(TestSupport::Context &context)
         const std::jthread holder(
             [&]
             {
+                GameWIP::Base::setCurrentThreadName("holder");
                 const HWND owner = CreateWindowExW(
                     0,
                     L"STATIC",
@@ -226,6 +227,7 @@ void testClipboardMultiFormatAndFailures(TestSupport::Context &context)
     std::thread holder(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("holder");
             HWND owner = CreateWindowExW(
                 0,
                 L"STATIC",
@@ -283,6 +285,7 @@ void testClipboardMultiFormatAndFailures(TestSupport::Context &context)
     std::thread ordinaryThread(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("ordinaryThread");
             threadResult.store(Clipboard::writeText("ordinary thread").status().code());
         });
     ordinaryThread.join();

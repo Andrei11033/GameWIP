@@ -70,6 +70,7 @@ void testDisplayColorInformation(TestSupport::Context &context)
     std::thread worker(
         [&window, &wrongThreadCode]
         {
+            GameWIP::Base::setCurrentThreadName("worker");
             wrongThreadCode = Feedback::getColorInfo(window).status().code();
         });
     worker.join();

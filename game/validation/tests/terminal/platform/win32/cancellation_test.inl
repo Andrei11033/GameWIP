@@ -18,6 +18,7 @@ int runCancellationSignalFailureChildMode()
     std::thread reader(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("Test Worker");
             result = Hooks::Win32::waitForConsoleRecordForTest(std::chrono::milliseconds{-1}, stopSource.get_token());
         });
     const auto setupDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{1};
@@ -99,6 +100,7 @@ void testCancellationSignalFailure(TestSupport::Context &context, const std::fil
         std::thread reader(
             [&]
             {
+                GameWIP::Base::setCurrentThreadName("Test Worker");
                 result = Hooks::Win32::waitForConsoleRecordForTest(std::chrono::milliseconds{500}, stopSource.get_token());
             });
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{2};

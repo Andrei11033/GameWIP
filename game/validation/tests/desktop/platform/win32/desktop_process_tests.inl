@@ -95,6 +95,7 @@ static_assert(std::is_same_v<decltype(Desktop::Types::Events::FilesDropped{}.pat
     std::thread owner(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("owner");
             auto window = std::make_unique<Desktop::Window>();
             Desktop::Types::Description description;
             description.title = "Desktop owner-exit color shutdown child";
@@ -138,6 +139,7 @@ static_assert(std::is_same_v<decltype(Desktop::Types::Events::FilesDropped{}.pat
     std::thread owner(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("owner");
             auto window = std::make_unique<Desktop::Window>();
             auto target = std::make_unique<Desktop::DragDropTarget>();
             Desktop::Types::Description description;
@@ -212,6 +214,7 @@ static_assert(std::is_same_v<decltype(Desktop::Types::Events::FilesDropped{}.pat
     std::thread owner(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("owner");
             auto progress = std::make_unique<Desktop::ProgressDialog>();
             Desktop::Types::Dialogs::Progress::Description description;
             description.title = "Desktop owner-exit ProgressDialog child";

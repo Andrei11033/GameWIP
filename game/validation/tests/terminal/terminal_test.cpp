@@ -6,6 +6,8 @@
 
 #include "validation/tests/terminal/terminal_test.h"
 
+#include "base/thread_name.h"
+
 #include "validation/executable_path.h"
 #include "validation/process_arguments.h"
 #include "validation/tests/internal/helpers/runner_helpers.h"

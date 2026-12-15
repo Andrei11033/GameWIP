@@ -327,6 +327,7 @@ void testFileAndFolderDialogs(TestSupport::Context &context)
     std::thread foreignOwner(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("foreignOwner");
             foreignOwnerCode = Desktop::Dialogs::openFile(owned).status().code();
         });
     foreignOwner.join();

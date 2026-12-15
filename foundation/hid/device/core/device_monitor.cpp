@@ -3,6 +3,7 @@
 
 #include "hid/device.h"
 
+#include "base/thread_name.h"
 #include "hid/device/internal/device_monitor_state.h"
 #include "hid/device/platform/backend.h"
 
@@ -59,6 +60,8 @@ namespace GameWIP::HID
 
         void runMonitor(Internal::DeviceMonitorState &state, const std::stop_token &stopToken) noexcept
         {
+            GameWIP::Base::setCurrentThreadName("HID Monitor");
+
             // Register before the initial scan so device changes during discovery remain observable.
             MonitorResult nativeMonitorResult = Platform::openDeviceMonitor();
             std::unique_ptr<Platform::NativeDeviceMonitor> nativeMonitor{};

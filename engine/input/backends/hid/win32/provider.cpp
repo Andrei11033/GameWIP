@@ -1,6 +1,8 @@
 /// @file hid_provider.cpp
 /// @brief Captures HID interfaces independently of window attachment.
 
+#include "base/thread_name.h"
+
 #include "input/internal/backend_writer.h"
 #include "input/backends/hid/win32/backend_policy.h"
 #include "input/internal/provider_registry.h"
@@ -857,6 +859,8 @@ namespace GameWIP::Input::Platform::Win32
                 provider.openWorker = std::jthread(
                     [&provider](const std::stop_token &stopToken)
                     {
+                        GameWIP::Base::setCurrentThreadName("Input HID Open");
+
                         for(;;)
                         {
                             HidOpenRequest request{};

@@ -75,6 +75,7 @@ TestSupport::Types::Reporting::ManualAnswer recordManualCheck(
     std::jthread promptThread(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("promptThread");
             answer = TestSupport::promptManualCheck(question, skipReason);
             answered.store(true, std::memory_order_release);
             static_cast<void>(window.wakeEventWait());

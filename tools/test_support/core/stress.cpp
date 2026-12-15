@@ -3,8 +3,18 @@
 
 #include "test_support/stress.h"
 
+#include "base/thread_name.h"
+
 namespace GameWIP::TestSupport
 {
+    namespace Internal
+    {
+        void setStressWorkerThreadName() noexcept
+        {
+            GameWIP::Base::setCurrentThreadName("Test Worker");
+        }
+    } // namespace Internal
+
     /// ------------------------------------------------------------
     /// Start gate
     /// ------------------------------------------------------------

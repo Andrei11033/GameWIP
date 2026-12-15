@@ -111,6 +111,7 @@ void testProgressDialogValidation(TestSupport::Context &context)
     std::thread foreign(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("foreign");
             foreignOwnerCode = progress.open(description).status().code();
         });
     foreign.join();

@@ -5,6 +5,8 @@
 /// validation or benchmark runs before handing runtime execution to
 /// GameWIP::Game::run(). Runtime composition lives in runtime/game.cpp.
 
+#include "base/thread_name.h"
+
 #include "runtime/game.h"
 #include "runtime/profiling.h"
 #include "validation/process_arguments.h"
@@ -120,6 +122,7 @@ namespace
 
 int main(int argc, char **argv)
 {
+    GameWIP::Base::setCurrentThreadName("GameWIP Main");
     GAMEWIP_PROFILE_THREAD_NAME("GameWIP Main");
     GAMEWIP_PROFILE_ZONE("GameWIP process", GameWIP::Profiling::Color::kProcess);
 

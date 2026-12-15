@@ -6,6 +6,8 @@
 
 #include "validation/tests/assert/assert_test.h"
 
+#include "base/thread_name.h"
+
 #include "validation/executable_path.h"
 #include "validation/platform_tests.h"
 #include "validation/process_arguments.h"
