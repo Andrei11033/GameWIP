@@ -100,7 +100,7 @@ function Get-GameWipQualityFileSelections
     $javaScriptFiles = Select-GameWipQualityFile -Files $files -Extensions @('.js', '.mjs', '.cjs')
     $prettierFiles = Select-GameWipQualityFile -Files $files -Extensions @('.js', '.mjs', '.cjs', '.json', '.jsonc', '.yml', '.yaml', '.css')
     $specialJsonFiles = Select-GameWipQualityFile -Files $files -ExactNames @('.vsconfig', 'GameWIP.code-workspace')
-    $cmakeFiles = if ($files.Count -eq 0)
+    $cmakeFiles = if (@($files).Count -eq 0)
     {
         @()
     }
@@ -158,48 +158,48 @@ function Get-GameWipQualityCheckPlan
     $tools = [System.Collections.Generic.List[string]]::new()
 
     # Select language and format checks from changed file types.
-    if ($selection.Cpp.Count -ne 0)
+    if (@($selection.Cpp).Count -ne 0)
     {
         $checks.Add('clang-format') | Out-Null
         $tools.Add('clang-format') | Out-Null
     }
-    if ($selection.Python.Count -ne 0)
+    if (@($selection.Python).Count -ne 0)
     {
         $checks.Add('ruff lint') | Out-Null
         $checks.Add('ruff format') | Out-Null
         $tools.Add('ruff') | Out-Null
     }
-    if ($selection.PowerShell.Count -ne 0)
+    if (@($selection.PowerShell).Count -ne 0)
     {
         $checks.Add('PowerShell') | Out-Null
         $tools.Add('psscriptanalyzer') | Out-Null
     }
-    if ($selection.JavaScript.Count -ne 0)
+    if (@($selection.JavaScript).Count -ne 0)
     {
         $checks.Add('ESLint') | Out-Null
         $tools.Add('eslint') | Out-Null
     }
-    if ($selection.Prettier.Count -ne 0)
+    if (@($selection.Prettier).Count -ne 0)
     {
         $checks.Add('Prettier') | Out-Null
         $tools.Add('prettier') | Out-Null
     }
-    if ($selection.SpecialJson.Count -ne 0)
+    if (@($selection.SpecialJson).Count -ne 0)
     {
         $checks.Add('Prettier special JSON') | Out-Null
         $tools.Add('prettier') | Out-Null
     }
-    if ($selection.CMake.Count -ne 0)
+    if (@($selection.CMake).Count -ne 0)
     {
         $checks.Add('Gersemi') | Out-Null
         $tools.Add('gersemi') | Out-Null
     }
-    if ($selection.Yaml.Count -ne 0)
+    if (@($selection.Yaml).Count -ne 0)
     {
         $checks.Add('yamllint') | Out-Null
         $tools.Add('yamllint') | Out-Null
     }
-    if ($selection.Markdown.Count -ne 0)
+    if (@($selection.Markdown).Count -ne 0)
     {
         $checks.Add('markdownlint') | Out-Null
         $tools.Add('markdownlint-cli2') | Out-Null
@@ -335,7 +335,7 @@ function Get-GameWipQualityScope
 
     $files = @($files | Where-Object { $_ -notmatch '^(?:external|build|install|docs/releases)/' })
     $removedFiles = @($files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $RepositoryRoot $_) -PathType Leaf) })
-    $expanded = (Test-GameWipQualityPolicyChange -Files $files) -or $removedFiles.Count -ne 0
+    $expanded = (Test-GameWipQualityPolicyChange -Files $files) -or @($removedFiles).Count -ne 0
 
     if (-not $expanded)
     {
@@ -354,7 +354,7 @@ function Get-GameWipPowerShellFile
 {
     param([string[]]$Files)
     $extensions = @('.ps1', '.psd1', '.psm1')
-    $selected = if ($null -ne $Files -and $Files.Count -ne 0)
+    $selected = if ($null -ne $Files -and @($Files).Count -ne 0)
     {
         @($Files)
     }
@@ -372,7 +372,7 @@ function Get-GameWipPowerShellFile
 function Get-GameWipCMakeFile
 {
     param([string[]]$Files)
-    $selected = if ($null -ne $Files -and $Files.Count -ne 0)
+    $selected = if ($null -ne $Files -and @($Files).Count -ne 0)
     {
         @($Files)
     }
