@@ -76,10 +76,7 @@ foreach(property_name LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
                 AND NOT link_item STREQUAL "GameWIP::Unicode"
                 AND NOT link_item STREQUAL "GameWIP::Base"
             )
-                message(
-                    FATAL_ERROR
-                    "TestSupport may depend only on Status, Unicode, and Base, but ${property_name} contains '${link_item}'."
-                )
+                message(FATAL_ERROR "TestSupport may depend only on Status, Unicode, and Base, but ${property_name} contains '${link_item}'.")
             endif()
         endforeach()
     endif()

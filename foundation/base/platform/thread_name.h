@@ -15,8 +15,6 @@
 namespace GameWIP::Base::Platform
 {
     /// @brief Does nothing on platforms without a thread-name implementation.
-    inline void setCurrentThreadName(std::string_view) noexcept
-    {
-    }
+    inline void setCurrentThreadName(std::string_view) noexcept {}
 } // namespace GameWIP::Base::Platform
 #endif

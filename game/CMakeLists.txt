@@ -34,13 +34,7 @@ if(GAMEWIP_BUILD_GAME)
 
     target_link_libraries(
         GameWIP
-        PRIVATE
-            GameWIP::Logger
-            GameWIP::Desktop
-            GameWIP::Input
-            GameWIP::InputExtensions
-            GameWIP::Terminal
-            $<BUILD_INTERFACE:GameWIP::Base>
+        PRIVATE GameWIP::Logger GameWIP::Desktop GameWIP::Input GameWIP::InputExtensions GameWIP::Terminal $<BUILD_INTERFACE:GameWIP::Base>
     )
 
     if(TARGET GameWIP::InputDesktop)
