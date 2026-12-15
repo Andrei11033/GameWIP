@@ -99,12 +99,14 @@ updates. The separate
 and exact pins through a staged, source-preserving compare-and-set plan; setup
 does not silently advance those pins.
 
-The dependency cache follows the same pinned-lock policy. Complete, repair, and
-update setup actions prepare or reuse the sources and packages recorded in
-`../config/dependencies.json`; they do not select newer dependency versions.
-The read-only environment check verifies that every cached source and manifest
-entry matches the current lock file. The explicit `setup.bat deps`
-action runs the same preparation step without duplicating dependency logic.
+Complete, repair, and update setup actions prepare or reuse the sources and
+packages recorded in `../config/dependencies.json`; they do not select newer
+dependency versions. The read-only environment check verifies that every cached
+source and manifest entry matches the current lock file. The explicit
+`setup.bat deps` action runs the same preparation step without duplicating
+dependency logic. Advance Tracy or Google Benchmark pins through the separate
+`gamewip deps update` workflow, which reviews stable source tags before changing
+the lock.
 
 The editor stage integrates only installed editors. If VS Code is installed,
 integration installs Microsoft C++/CMake extensions and packages the local

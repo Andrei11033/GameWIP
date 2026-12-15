@@ -484,12 +484,36 @@ $result = Invoke-GameWipOperation `
                 $Command
             }
 
-            if ($verb -notin @('check', 'prepare'))
+            if ($verb -notin @('check', 'prepare', 'check-updates', 'update'))
             {
-                throw "Unknown deps command '$verb'. Use 'check' or 'prepare'."
+                throw "Unknown deps command '$verb'. Use 'check', 'prepare', 'check-updates', or 'update'."
             }
 
-            if ($verb -eq 'prepare')
+            if ($verb -in @('check-updates', 'update'))
+            {
+                $dependencyIds = if ([string]::IsNullOrWhiteSpace($Target))
+                {
+                    @('all')
+                }
+                else
+                {
+                    @($Target -split '[,;]')
+                }
+            }
+
+            if ($verb -eq 'check-updates')
+            {
+                Write-GameWipSection 'Upstream source dependency versions'
+                $updatePlan = @(
+                    Get-GameWipDependencyUpdatePlan -DependencyId $dependencyIds
+                )
+                Show-GameWipDependencyUpdatePlan -Plan $updatePlan
+            }
+            elseif ($verb -eq 'update')
+            {
+                Invoke-GameWipDependencyUpdate -DependencyId $dependencyIds -PreviewOnly:$Preview
+            }
+            elseif ($verb -eq 'prepare')
             {
                 Invoke-GameWipDependencyPreparationOperation
             }

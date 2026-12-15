@@ -64,7 +64,7 @@ policy.
 | `quality` | Run, fix, or summarize the repository quality policy. |
 | `tool` | List tools, report status, check upstream versions, install or repair declared versions, or update reviewed pins. |
 | `links` | Run the maintained Markdown-link checker. |
-| `deps` | Check or prepare the shared pinned dependency cache. |
+| `deps` | Check/prepare the shared cache or review and advance pinned Git source dependencies. |
 | `target` | Select the Windows or Linux build platform and AMD64 or ARM64 architecture. |
 | `config` | Configure one visible CMake preset. |
 | `build` | Ensure configuration and build one preset. |
@@ -123,6 +123,10 @@ HID Usage Tables verification and regeneration accept `-PythonPath` and
 .\gamewip.bat tool update all -Preview
 .\gamewip.bat deps check
 .\gamewip.bat deps prepare
+.\gamewip.bat deps check-updates
+.\gamewip.bat deps update tracy -Preview
+.\gamewip.bat deps update tracy
+.\gamewip.bat deps update all -Preview
 .\gamewip.bat target
 .\gamewip.bat target -TargetPlatform windows -TargetArchitecture amd64
 .\gamewip.bat target -TargetPlatform windows -TargetArchitecture arm64
@@ -286,6 +290,12 @@ clean tracked tree. Its preview performs discovery, source-preserving tracked
 staging, and staged validation, then reports exact registry fields and declared
 live references without applying them. A current selection is a true no-op. See
 @ref project_tools for the registry and provider contracts.
+
+`gamewip deps check-updates [id|all]` checks stable release tags for pinned Git
+dependencies. `gamewip deps update [id|all]` reviews and advances selected source
+pins in `scripts/config/dependencies.json`, then fetches and verifies the exact
+sources. It requires a clean tracked tree and consent. The cache-only `deps
+prepare` action and ordinary setup updates never advance dependency pins.
 
 ## Run history
 

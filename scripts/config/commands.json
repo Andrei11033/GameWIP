@@ -426,8 +426,8 @@
     },
     {
       "id": "deps",
-      "title": "Dependency cache",
-      "description": "Prepare or verify the local Tracy and Google Benchmark cache.",
+      "title": "Dependencies",
+      "description": "Check or prepare the pinned dependency cache and advance reviewed source pins.",
       "group": "maintenance",
       "visible": true,
       "network": true,
@@ -957,7 +957,7 @@
         },
         {
           "key": "4",
-          "label": "Dependency cache",
+          "label": "Dependencies",
           "handler": "menu-dependencies"
         },
         {
@@ -1060,7 +1060,7 @@
     },
     {
       "id": "dependencies",
-      "title": "Dependency cache",
+      "title": "Dependencies",
       "prompt": "Choose an action:",
       "exitLabel": "Back",
       "items": [
@@ -1073,6 +1073,34 @@
           "key": "2",
           "label": "Prepare or update cache",
           "handler": "deps-prepare"
+        },
+        {
+          "key": "3",
+          "label": "Update source versions",
+          "handler": "menu-dependency-updates"
+        }
+      ]
+    },
+    {
+      "id": "dependency-updates",
+      "title": "Source dependency versions",
+      "prompt": "Choose an action:",
+      "exitLabel": "Back",
+      "items": [
+        {
+          "key": "1",
+          "label": "Check upstream versions",
+          "handler": "deps-check-updates"
+        },
+        {
+          "key": "2",
+          "label": "Update one source",
+          "handler": "deps-update-selected"
+        },
+        {
+          "key": "3",
+          "label": "Update all sources",
+          "handler": "deps-update-all"
         }
       ]
     },

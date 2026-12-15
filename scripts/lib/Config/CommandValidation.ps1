@@ -94,7 +94,7 @@ function Assert-GameWipCommandConfig
     # Validate menu identifiers, keys, and supported handlers.
     $requiredMenus = @(
         'root', 'development', 'validation', 'quality', 'hygiene', 'tools', 'tool-updates',
-        'git-workspace', 'github-workflows', 'advanced', 'advanced-validation', 'dependencies',
+        'git-workspace', 'github-workflows', 'advanced', 'advanced-validation', 'dependencies', 'dependency-updates',
         'unicode-data', 'hid-usage-data', 'run-history', 'crash-dumps'
     )
     $menuIds = @($menus | ForEach-Object { [string]$_.Id })
@@ -121,7 +121,9 @@ function Assert-GameWipCommandConfig
     $supportedMenuHandlers = @(
         'menu-development', 'menu-validation', 'menu-quality', 'menu-hygiene', 'menu-tools', 'menu-tool-updates',
         'menu-git-workspace', 'menu-github-workflows', 'menu-advanced', 'menu-advanced-validation',
-        'menu-dependencies', 'menu-unicode-data', 'menu-hid-usage-data', 'menu-run-history', 'deps-check', 'deps-prepare',
+        'menu-dependencies', 'menu-dependency-updates', 'menu-unicode-data', 'menu-hid-usage-data',
+        'menu-run-history', 'deps-check', 'deps-prepare', 'deps-check-updates',
+        'deps-update-selected', 'deps-update-all',
         'menu-crash-dumps',
         'ready', 'help', 'target', 'config', 'build', 'run', 'doc', 'test', 'module', 'stress', 'wizard', 'bench',
         'cov', 'asan', 'ubsan', 'bundle', 'quality-check', 'quality-fix', 'quality-status', 'format-check', 'format-apply',

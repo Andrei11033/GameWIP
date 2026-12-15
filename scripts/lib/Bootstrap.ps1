@@ -81,6 +81,7 @@ $libraryFiles = @(
     'Console.ps1',
     'CommandBuilder.ps1',
     'Dependencies.ps1',
+    'DependencyUpdates.ps1',
     'Network.ps1',
 
     # Native process launch, capture, and command receipts.
@@ -125,6 +126,7 @@ $libraryFiles = @(
     'Interactive/Quality.ps1',
     'Interactive/Tools.ps1',
     'Interactive/Repository.ps1',
+    'Interactive/Dependencies.ps1',
     'Interactive/HidUsage.ps1',
     'Interactive/CrashDumps.ps1',
     'Interactive/Advanced.ps1',

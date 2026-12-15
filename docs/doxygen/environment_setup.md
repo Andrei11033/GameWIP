@@ -156,6 +156,21 @@ Use the project helper for focused cache operations:
 .\gamewip.bat deps prepare
 ```
 
+Advance Tracy or Google Benchmark only through the dedicated dependency updater.
+It checks stable release tags, previews the exact commit changes, requires a
+clean tracked tree and consent, then fetches and verifies the selected source:
+
+```powershell
+.\gamewip.bat deps check-updates
+.\gamewip.bat deps update tracy -Preview
+.\gamewip.bat deps update tracy
+.\gamewip.bat deps update all -Preview
+```
+
+The interactive helper exposes the same flow under **Advanced → Dependencies →
+Update source versions**. Ordinary setup and cache preparation keep using the
+commits already in the lock file.
+
 After the cache is ready, configure and build without allowing dependency
 downloads:
 

@@ -138,6 +138,12 @@ references without applying tracked or machine changes. A real update requires
 a clean tracked tree, requests consent for that validated plan, applies it,
 verifies the planned declaration, and runs `quality check`.
 
+Git source dependencies such as Tracy and Google Benchmark use a separate
+reviewed flow: `gamewip.bat deps check-updates` inspects stable release tags,
+and `gamewip.bat deps update <id|all>` advances their exact commit pins and
+prepares the verified source cache. The project-tool updater does not modify
+`scripts/config/dependencies.json`.
+
 Interactive multi-selection stages all selected tools together and writes shared
 files once. It does not start a new update against the dirty tree produced by an
 earlier selected tool.
