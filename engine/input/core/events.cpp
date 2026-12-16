@@ -628,35 +628,35 @@ namespace GameWIP::Input::Internal
             }
 
             // Associate each source observation with a logical group in one pass.
-            for(const Types::Event &event : pendingEvents)
+            const auto associateSourceEvent = [this](const Types::Event &event)
             {
                 if(event.kind != Types::EventKind::ElementChanged && event.kind != Types::EventKind::ElementRepeated &&
                    event.kind != Types::EventKind::ElementInvalidated)
                 {
-                    continue;
+                    return;
                 }
 
                 const Types::ElementEvent *elementEvent = std::get_if<Types::ElementEvent>(&event.data);
                 if(elementEvent == nullptr)
                 {
-                    continue;
+                    return;
                 }
 
                 const Types::ElementId elementId = resolveElementId(elementEvent->id);
                 if(elementId.slot == 0)
                 {
-                    continue;
+                    return;
                 }
                 const std::size_t slotIndex = static_cast<std::size_t>(elementId.slot - 1U);
                 if(slotIndex >= logicalValueGroupByElementSlot.size())
                 {
-                    continue;
+                    return;
                 }
 
                 const std::size_t groupIndex = logicalValueGroupByElementSlot[slotIndex];
                 if(groupIndex >= logicalValueGroups.size())
                 {
-                    continue;
+                    return;
                 }
                 LogicalValueGroup &group = logicalValueGroups[groupIndex];
                 const bool currentSelection =
@@ -665,7 +665,7 @@ namespace GameWIP::Input::Internal
                                                           group.selectedElement.isValid() && resolveElementId(group.selectedElement) == elementId;
                 if(!currentSelection && !previousSelectionInvalidated)
                 {
-                    continue;
+                    return;
                 }
 
                 if(event.sequence >= group.latestEventSequence)
@@ -676,6 +676,14 @@ namespace GameWIP::Input::Internal
                 }
                 group.observedThisInterval |= event.kind == Types::EventKind::ElementChanged && currentSelection;
                 group.invalidatedThisInterval |= event.kind == Types::EventKind::ElementInvalidated && previousSelectionInvalidated;
+            };
+            for(const Types::Event &event : pendingEvents)
+            {
+                associateSourceEvent(event);
+            }
+            for(const Types::Event &event : pendingCoalescedValueEvents)
+            {
+                associateSourceEvent(event);
             }
 
             for(LogicalValueGroup &group : logicalValueGroups)

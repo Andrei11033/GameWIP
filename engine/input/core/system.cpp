@@ -141,6 +141,13 @@ namespace GameWIP::Input
             return;
         }
 
+        const Types::ElementEvent *sourceElement = std::get_if<Types::ElementEvent>(&event.data);
+        const Types::ValueKind sourceValueKind = sourceElement == nullptr ? Types::ValueKind::None : Internal::valueKind(sourceElement->value);
+        const bool coalesceValue = !configuration.captureSourceDetails && !captureDecoderSourceObservations && sourceElement != nullptr &&
+                                   sourceValueKind != Types::ValueKind::Boolean && sourceValueKind != Types::ValueKind::None &&
+                                   (event.kind == Types::EventKind::ElementChanged || event.kind == Types::EventKind::ElementRepeated ||
+                                    event.kind == Types::EventKind::ElementInvalidated);
+
         PendingControlObservation controlObservation{};
         bool hasControlObservation = false;
         if(event.kind == Types::EventKind::ElementChanged || event.kind == Types::EventKind::ElementInvalidated)
@@ -174,7 +181,7 @@ namespace GameWIP::Input
             }
         }
 
-        if(pendingEvents.size() >= configuration.eventCapacity)
+        if(!coalesceValue && pendingEvents.size() >= configuration.eventCapacity - pendingCoalescedValueEvents.size())
         {
             ++pendingDroppedEvents;
             ++health.totalDroppedEvents;
@@ -190,6 +197,12 @@ namespace GameWIP::Input
         if(event.timestamp.receivedAt == Types::Clock::time_point{})
         {
             event.timestamp.receivedAt = Types::Clock::now();
+        }
+
+        if(coalesceValue)
+        {
+            appendCoalescedValueEvent(std::move(event));
+            return;
         }
 
         event.sequence = nextSequence++;
@@ -230,6 +243,135 @@ namespace GameWIP::Input
             {
                 logicalControlGroupsDirty = true;
                 pendingControlAggregationIncomplete = true;
+            }
+        }
+    }
+
+    void Internal::SystemState::appendCoalescedValueEvent(Types::Event event) noexcept
+    {
+        constexpr std::size_t kNoEventIndex = static_cast<std::size_t>(-1);
+        const Types::ElementEvent *incoming = std::get_if<Types::ElementEvent>(&event.data);
+        if(incoming == nullptr || incoming->id.slot == 0)
+        {
+            return;
+        }
+
+        const std::size_t slotIndex = static_cast<std::size_t>(incoming->id.slot - 1U);
+        try
+        {
+            if(slotIndex >= coalescedValueEventByElementSlot.size())
+            {
+                coalescedValueEventByElementSlot.resize(slotIndex + 1U, kNoEventIndex);
+            }
+        }
+        catch(const std::bad_alloc &)
+        {
+            ++pendingDroppedEvents;
+            ++health.totalDroppedEvents;
+            pendingDiscontinuity = true;
+            return;
+        }
+        catch(const std::length_error &)
+        {
+            ++pendingDroppedEvents;
+            ++health.totalDroppedEvents;
+            pendingDiscontinuity = true;
+            return;
+        }
+
+        const std::size_t existingIndex = coalescedValueEventByElementSlot[slotIndex];
+        if(existingIndex != kNoEventIndex && existingIndex < pendingCoalescedValueEvents.size())
+        {
+            Types::Event &retainedEvent = pendingCoalescedValueEvents[existingIndex];
+            Types::ElementEvent *retained = std::get_if<Types::ElementEvent>(&retainedEvent.data);
+            if(retained != nullptr && resolveElementId(retained->id) == resolveElementId(incoming->id))
+            {
+                const Types::Value previousValue = retained->previousValue;
+                const bool previousKnown = retained->previousKnown;
+                if(slotIndex < states.size() && states[slotIndex].id == incoming->id &&
+                   states[slotIndex].reporting == Types::ReportingMode::Relative && event.kind != Types::EventKind::ElementInvalidated)
+                {
+                    if(states[slotIndex].validity == Types::ValueValidity::Valid)
+                    {
+                        retained->value = states[slotIndex].value;
+                    }
+                    else
+                    {
+                        retained->value = incoming->value;
+                    }
+                }
+                else
+                {
+                    retained->value = incoming->value;
+                }
+                retained->previousValue = previousValue;
+                retained->previousKnown = previousKnown;
+                retainedEvent.sequence = nextSequence++;
+                retainedEvent.timestamp = event.timestamp;
+                retainedEvent.kind = event.kind;
+                retainedEvent.cause = event.cause;
+                return;
+            }
+        }
+
+        if(pendingCoalescedValueEvents.size() >= configuration.eventCapacity - pendingEvents.size())
+        {
+            ++pendingDroppedEvents;
+            ++health.totalDroppedEvents;
+            pendingDiscontinuity = true;
+            return;
+        }
+
+        try
+        {
+            pendingCoalescedValueEvents.push_back(std::move(event));
+            pendingCoalescedValueEvents.back().sequence = nextSequence++;
+            coalescedValueEventByElementSlot[slotIndex] = pendingCoalescedValueEvents.size() - 1U;
+        }
+        catch(const std::bad_alloc &)
+        {
+            ++pendingDroppedEvents;
+            ++health.totalDroppedEvents;
+            pendingDiscontinuity = true;
+        }
+        catch(const std::length_error &)
+        {
+            ++pendingDroppedEvents;
+            ++health.totalDroppedEvents;
+            pendingDiscontinuity = true;
+        }
+    }
+
+    void Internal::SystemState::rebuildCoalescedValueEventIndex() noexcept
+    {
+        constexpr std::size_t kNoEventIndex = static_cast<std::size_t>(-1);
+        std::fill(coalescedValueEventByElementSlot.begin(), coalescedValueEventByElementSlot.end(), kNoEventIndex);
+        for(std::size_t index = 0; index < pendingCoalescedValueEvents.size(); ++index)
+        {
+            const Types::ElementEvent *element = std::get_if<Types::ElementEvent>(&pendingCoalescedValueEvents[index].data);
+            if(element == nullptr || element->id.slot == 0)
+            {
+                continue;
+            }
+
+            const std::size_t slotIndex = static_cast<std::size_t>(element->id.slot - 1U);
+            try
+            {
+                if(slotIndex >= coalescedValueEventByElementSlot.size())
+                {
+                    coalescedValueEventByElementSlot.resize(slotIndex + 1U, kNoEventIndex);
+                }
+                coalescedValueEventByElementSlot[slotIndex] = index;
+            }
+            catch(const std::bad_alloc &)
+            {
+                coalescedValueEventByElementSlot.clear();
+                return;
+            }
+            catch(const std::length_error &)
+            {
+                coalescedValueEventByElementSlot.clear();
+                return;
             }
         }
     }
@@ -455,6 +597,8 @@ namespace GameWIP::Input
             impl_->invalidReportFailures.clear();
             impl_->backendFailureDetails.clear();
             impl_->pendingEvents.clear();
+            impl_->pendingCoalescedValueEvents.clear();
+            impl_->coalescedValueEventByElementSlot.clear();
             impl_->pendingDecoderEvents.clear();
             impl_->pendingControlObservations.clear();
             impl_->pendingControlEvents.clear();
@@ -477,6 +621,7 @@ namespace GameWIP::Input
             impl_->decoderRawReportCursor = 0;
             impl_->pendingTextUtf8.clear();
             impl_->pendingDecoderFailure = {};
+            impl_->captureDecoderSourceObservations = false;
 
             // Reserve configured queue capacities before opening the session.
             impl_->pendingEvents.reserve(configuration.eventCapacity);
@@ -503,6 +648,7 @@ namespace GameWIP::Input
                     return Internal::result(decoderResult.status());
                 }
             }
+            impl_->captureDecoderSourceObservations = impl_->decoders != nullptr && impl_->decoders->wantsSourceObservations();
             impl_->captureParsedHidFields = impl_->decoders != nullptr && impl_->decoders->wantsParsedHidFields();
 
             // Reserve raw report storage only for enabled consumers.
@@ -668,6 +814,8 @@ namespace GameWIP::Input
         impl_->elementSourceBindings.clear();
         impl_->deviceIdentityAliases.clear();
         impl_->pendingEvents.clear();
+        impl_->pendingCoalescedValueEvents.clear();
+        impl_->coalescedValueEventByElementSlot.clear();
         impl_->pendingDecoderEvents.clear();
         impl_->pendingControlObservations.clear();
         impl_->pendingControlEvents.clear();
@@ -691,6 +839,7 @@ namespace GameWIP::Input
         impl_->pendingTextUtf8.clear();
         impl_->pendingDecoderFailure = {};
         impl_->captureRawReportsRequested = false;
+        impl_->captureDecoderSourceObservations = false;
         impl_->backendStatuses.clear();
         impl_->backendPriorities.clear();
         impl_->nextBackendRegistrationOrder = 1;
@@ -829,9 +978,17 @@ namespace GameWIP::Input
 
             // Prepare replacement capacities before changing the caller's frame.
             Types::Frame replacementStorage{};
-            std::size_t frameEventCapacity = impl_->pendingEvents.size();
+            if(impl_->pendingCoalescedValueEvents.size() > std::numeric_limits<std::size_t>::max() - impl_->pendingEvents.size())
+            {
+                return Internal::failedResult<Types::CaptureInfo>(status(StatusCode::SizeLimitExceeded));
+            }
+            std::size_t frameEventCapacity = impl_->pendingEvents.size() + impl_->pendingCoalescedValueEvents.size();
             std::size_t suppressedEventCount = 0;
             for(const Types::Event &event : impl_->pendingEvents)
+            {
+                suppressedEventCount += static_cast<std::size_t>(aggregateElementEvent(*impl_, event));
+            }
+            for(const Types::Event &event : impl_->pendingCoalescedValueEvents)
             {
                 suppressedEventCount += static_cast<std::size_t>(aggregateElementEvent(*impl_, event));
             }
@@ -1084,8 +1241,17 @@ namespace GameWIP::Input
             // Publish one logical event per identified control and keep source reports only when requested.
             {
                 destination.events_.clear();
+                std::sort(
+                    impl_->pendingCoalescedValueEvents.begin(),
+                    impl_->pendingCoalescedValueEvents.end(),
+                    [](const Types::Event &left, const Types::Event &right)
+                    {
+                        return left.sequence < right.sequence;
+                    });
                 std::size_t controlEventIndex = 0;
                 std::size_t valueEventIndex = 0;
+                std::size_t eventIndex = 0;
+                std::size_t coalescedEventIndex = 0;
                 const auto appendNextLogicalEvent = [&]
                 {
                     const bool haveControlEvent = controlEventIndex < impl_->pendingControlEvents.size();
@@ -1101,33 +1267,42 @@ namespace GameWIP::Input
                     }
                 };
 
-                for(Types::Event &event : impl_->pendingEvents)
+                while(eventIndex < impl_->pendingEvents.size() || coalescedEventIndex < impl_->pendingCoalescedValueEvents.size() ||
+                      controlEventIndex < impl_->pendingControlEvents.size() || valueEventIndex < impl_->pendingValueEvents.size())
                 {
-                    while(controlEventIndex < impl_->pendingControlEvents.size() || valueEventIndex < impl_->pendingValueEvents.size())
+                    const bool haveEvent = eventIndex < impl_->pendingEvents.size();
+                    const bool haveCoalescedEvent = coalescedEventIndex < impl_->pendingCoalescedValueEvents.size();
+                    const bool haveControlEvent = controlEventIndex < impl_->pendingControlEvents.size();
+                    const bool haveValueEvent = valueEventIndex < impl_->pendingValueEvents.size();
+                    const std::uint64_t nextSourceSequence =
+                        !haveCoalescedEvent ? (haveEvent ? impl_->pendingEvents[eventIndex].sequence : std::numeric_limits<std::uint64_t>::max())
+                        : !haveEvent        ? impl_->pendingCoalescedValueEvents[coalescedEventIndex].sequence
+                                            : std::min(impl_->pendingEvents[eventIndex].sequence,
+                                                       impl_->pendingCoalescedValueEvents[coalescedEventIndex].sequence);
+                    const std::uint64_t nextLogicalSequence =
+                        !haveControlEvent ? (haveValueEvent ? impl_->pendingValueEvents[valueEventIndex].sequence
+                                                            : std::numeric_limits<std::uint64_t>::max())
+                        : !haveValueEvent ? impl_->pendingControlEvents[controlEventIndex].sequence
+                                          : std::min(impl_->pendingControlEvents[controlEventIndex].sequence,
+                                                     impl_->pendingValueEvents[valueEventIndex].sequence);
+
+                    if((haveControlEvent || haveValueEvent) &&
+                       ((!haveEvent && !haveCoalescedEvent) || nextLogicalSequence <= nextSourceSequence))
                     {
-                        const std::uint64_t nextSequence =
-                            controlEventIndex < impl_->pendingControlEvents.size() && valueEventIndex < impl_->pendingValueEvents.size()
-                                ? std::min(
-                                      impl_->pendingControlEvents[controlEventIndex].sequence,
-                                      impl_->pendingValueEvents[valueEventIndex].sequence)
-                            : controlEventIndex < impl_->pendingControlEvents.size() ? impl_->pendingControlEvents[controlEventIndex].sequence
-                                                                                     : impl_->pendingValueEvents[valueEventIndex].sequence;
-                        if(nextSequence > event.sequence)
-                        {
-                            break;
-                        }
                         appendNextLogicalEvent();
+                        continue;
                     }
 
+                    const bool takeCoalescedEvent = haveCoalescedEvent &&
+                                                    (!haveEvent || impl_->pendingCoalescedValueEvents[coalescedEventIndex].sequence <
+                                                                       impl_->pendingEvents[eventIndex].sequence);
+                    Types::Event &event = takeCoalescedEvent ? impl_->pendingCoalescedValueEvents[coalescedEventIndex++]
+                                                            : impl_->pendingEvents[eventIndex++];
                     if(!aggregateElementEvent(*impl_, event))
                     {
                         presentLogicalElementEvent(*impl_, event);
                         destination.events_.push_back(std::move(event));
                     }
-                }
-                while(controlEventIndex < impl_->pendingControlEvents.size() || valueEventIndex < impl_->pendingValueEvents.size())
-                {
-                    appendNextLogicalEvent();
                 }
             }
             if(impl_->captureRawReportsRequested)
@@ -1155,6 +1330,7 @@ namespace GameWIP::Input
                 impl_->logicalControlGroups.end());
 
             impl_->pendingEvents.clear();
+            impl_->pendingCoalescedValueEvents.clear();
             impl_->pendingDecoderEvents.clear();
             impl_->pendingControlObservations.clear();
             impl_->pendingControlEvents.clear();

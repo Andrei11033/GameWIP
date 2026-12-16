@@ -382,6 +382,14 @@ namespace GameWIP::Input::Internal
                     }
                 }
             }
+            for(Types::Event &event : state_->pendingCoalescedValueEvents)
+            {
+                if(auto *element = std::get_if<Types::ElementEvent>(&event.data); element != nullptr)
+                {
+                    element->id = state_->resolveElementId(element->id);
+                }
+            }
+            state_->rebuildCoalescedValueEventIndex();
 
             std::sort(eraseIndices.begin(), eraseIndices.end(), std::greater<>{});
             for(const std::size_t eraseIndex : eraseIndices)

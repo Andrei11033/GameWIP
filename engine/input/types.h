@@ -897,7 +897,7 @@ namespace GameWIP::Input::Types
     struct Configuration
     {
         // Frame capture
-        std::size_t eventCapacity = 4096;  ///< Maximum queued source events; frame output may add aggregate transitions.
+        std::size_t eventCapacity = 4096;  ///< Maximum pending event summaries; numeric source changes coalesce unless full details are requested.
         bool enableText = true;            ///< Whether text events are accepted.
         bool captureSourceDetails = false; ///< Whether frames retain per-source states and observations.
         bool captureDeviceStates = true;   ///< Whether frames retain the compact device inventory.

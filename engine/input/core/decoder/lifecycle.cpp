@@ -186,6 +186,9 @@ namespace GameWIP::Input
             }
 
             DecoderBatchView decoderBatch = batch;
+            const std::span<const ObservationView> visibleObservations = entry.options.sourceObservations ? batch.observations
+                                                                                                           : std::span<const ObservationView>{};
+            decoderBatch.observations = visibleObservations;
             if(!suppressedObservations_.empty())
             {
                 entrySuppressedObservations_.clear();
@@ -207,21 +210,21 @@ namespace GameWIP::Input
                 if(!entrySuppressedObservations_.empty())
                 {
                     entryObservations_.clear();
-                    if(entrySuppressedObservations_.size() > std::numeric_limits<std::size_t>::max() - batch.observations.size())
+                    if(entrySuppressedObservations_.size() > std::numeric_limits<std::size_t>::max() - visibleObservations.size())
                     {
                         return failure(StatusCode::SizeLimitExceeded);
                     }
-                    entryObservations_.reserve(batch.observations.size() + entrySuppressedObservations_.size());
+                    entryObservations_.reserve(visibleObservations.size() + entrySuppressedObservations_.size());
                     std::size_t visibleIndex = 0;
                     std::size_t suppressedIndex = 0;
-                    while(visibleIndex < batch.observations.size() || suppressedIndex < entrySuppressedObservations_.size())
+                    while(visibleIndex < visibleObservations.size() || suppressedIndex < entrySuppressedObservations_.size())
                     {
-                        const bool haveVisible = visibleIndex < batch.observations.size();
+                        const bool haveVisible = visibleIndex < visibleObservations.size();
                         const bool haveSuppressed = suppressedIndex < entrySuppressedObservations_.size();
                         if(haveVisible &&
-                           (!haveSuppressed || batch.observations[visibleIndex].sequence < entrySuppressedObservations_[suppressedIndex].sequence))
+                           (!haveSuppressed || visibleObservations[visibleIndex].sequence < entrySuppressedObservations_[suppressedIndex].sequence))
                         {
-                            entryObservations_.push_back(batch.observations[visibleIndex++]);
+                            entryObservations_.push_back(visibleObservations[visibleIndex++]);
                         }
                         else
                         {
@@ -316,6 +319,17 @@ namespace GameWIP::Input
             [](const Entry &entry)
             {
                 return entry.enabled;
+            });
+    }
+
+    bool Internal::DecoderManager::wantsSourceObservations() const noexcept
+    {
+        return std::any_of(
+            entries_.begin(),
+            entries_.end(),
+            [](const Entry &entry)
+            {
+                return entry.enabled && entry.options.sourceObservations;
             });
     }
 
@@ -451,6 +465,7 @@ namespace GameWIP::Input
 
         const auto updateRawCapture = [&state] noexcept
         {
+            state.captureDecoderSourceObservations = state.decoders->wantsSourceObservations();
             const bool enabled = state.captureRawReportsRequested || state.decoders->wantsRawReports();
             state.configuration.captureRawReports = enabled;
             state.captureParsedHidFields = state.decoders->wantsParsedHidFields();

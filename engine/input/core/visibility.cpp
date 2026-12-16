@@ -70,6 +70,10 @@ namespace GameWIP::Input
             return eventId == id;
         };
         pendingEvents.erase(std::remove_if(pendingEvents.begin(), pendingEvents.end(), isElementEvent), pendingEvents.end());
+        pendingCoalescedValueEvents.erase(
+            std::remove_if(pendingCoalescedValueEvents.begin(), pendingCoalescedValueEvents.end(), isElementEvent),
+            pendingCoalescedValueEvents.end());
+        rebuildCoalescedValueEventIndex();
 
         const auto isElementObservation = [this, id](const Internal::PendingControlObservation &observation)
         {
@@ -187,6 +191,10 @@ namespace GameWIP::Input
                 return eventId == destination;
             };
             pendingEvents.erase(std::remove_if(pendingEvents.begin(), pendingEvents.end(), isDestinationEvent), pendingEvents.end());
+            pendingCoalescedValueEvents.erase(
+                std::remove_if(pendingCoalescedValueEvents.begin(), pendingCoalescedValueEvents.end(), isDestinationEvent),
+                pendingCoalescedValueEvents.end());
+            rebuildCoalescedValueEventIndex();
 
             const auto isDestinationObservation = [this, destination](const Internal::PendingControlObservation &observation)
             {

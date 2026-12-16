@@ -2304,6 +2304,13 @@ namespace GameWIP::Input::Platform::Win32
             else
             {
                 hasUpdatedSnapshot = update.value();
+                if(hasUpdatedSnapshot)
+                {
+                    for(GameWIP::HID::DeviceInfo &device : hid.discoveredDevices)
+                    {
+                        canonicalizeHidInterfacePath(device.path);
+                    }
+                }
             }
         }
         if(!firstFailure.ok())

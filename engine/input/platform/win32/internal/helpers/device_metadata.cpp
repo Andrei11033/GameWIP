@@ -22,6 +22,17 @@ namespace GameWIP::Input::Platform::Win32
     /// Device names and descriptor data
     /// ------------------------------------------------------------
 
+    void canonicalizeHidInterfacePath(std::string &path) noexcept
+    {
+        for(char &character : path)
+        {
+            if(character >= 'A' && character <= 'Z')
+            {
+                character = static_cast<char>(character + ('a' - 'A'));
+            }
+        }
+    }
+
     [[nodiscard]] std::string rawDeviceName(HANDLE nativeDevice, std::wstring *outNativePath)
     {
         // Query the path size, then read the complete native device path.
@@ -54,7 +65,9 @@ namespace GameWIP::Input::Platform::Win32
             *outNativePath = nativePath;
         }
 
-        return wideToUtf8(nativePath);
+        std::string path = wideToUtf8(nativePath);
+        canonicalizeHidInterfacePath(path);
+        return path;
     }
 
     [[nodiscard]] std::string containerPersistentKey(std::wstring_view nativePath) noexcept

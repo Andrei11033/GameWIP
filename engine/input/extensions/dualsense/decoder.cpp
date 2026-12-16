@@ -28,6 +28,7 @@ namespace GameWIP::Input::Extensions::DualSense
         try
         {
             DecoderOptions options{};
+            options.sourceObservations = false;
             options.rawReports = true;
             options.featureReports = true;
             options.maximumProposals = kMaximumProposals;

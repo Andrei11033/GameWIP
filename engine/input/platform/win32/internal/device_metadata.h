@@ -22,6 +22,9 @@ namespace GameWIP::Input::Platform::Win32
     /// Device identity and names
     /// ------------------------------------------------------------
 
+    /// @brief Canonicalizes ASCII letters in a Windows device interface path.
+    void canonicalizeHidInterfacePath(std::string &path) noexcept;
+
     [[nodiscard]] std::string rawDeviceName(HANDLE nativeDevice, std::wstring *outNativePath = nullptr);
     [[nodiscard]] std::string containerPersistentKey(std::wstring_view nativePath) noexcept;
     [[nodiscard]] HidDeviceStrings queryHidDeviceStrings(std::wstring_view nativePath) noexcept;

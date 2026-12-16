@@ -106,6 +106,8 @@ namespace GameWIP::Input::Internal
         std::uint32_t nextElementSlot = 1;
         /// @brief Whether text events are accepted for the current session.
         bool textEnabled = true;
+        /// @brief Whether an enabled decoder needs every source element observation.
+        bool captureDecoderSourceObservations = false;
 
         // System-owned providers
         /// @brief Next provider registration token for this System lifetime.
@@ -182,6 +184,10 @@ namespace GameWIP::Input::Internal
         // Pending frame data
         /// @brief Events accumulated since the previous successful capture.
         std::vector<Types::Event> pendingEvents{};
+        /// @brief Latest per-element numeric events when exact source details are not requested.
+        std::vector<Types::Event> pendingCoalescedValueEvents{};
+        /// @brief Direct element-slot lookup into pendingCoalescedValueEvents.
+        std::vector<std::size_t> coalescedValueEventByElementSlot{};
         /// @brief Hidden native observations retained only for decoders that own their suppression.
         std::vector<Types::Event> pendingDecoderEvents{};
         /// @brief Identified Boolean source transitions used to build logical control events.
@@ -253,6 +259,13 @@ namespace GameWIP::Input::Internal
         /// @brief Appends an event or records a bounded-queue drop.
         /// @param event Event to append.
         void appendEvent(Types::Event event) noexcept;
+
+        /// @brief Coalesces numeric source changes to one frame summary per element.
+        /// @param event Numeric element event to retain.
+        void appendCoalescedValueEvent(Types::Event event) noexcept;
+
+        /// @brief Rebuilds the slot lookup after queued value events are removed or retargeted.
+        void rebuildCoalescedValueEventIndex() noexcept;
 
         /// @brief Retains a suppressed native observation for its decoder owners only.
         /// @param event Suppressed native control observation.

@@ -65,7 +65,8 @@ namespace GameWIP::Input
             if(!descriptorsChanged)
             {
                 const bool hasPendingEvents =
-                    (!state.pendingEvents.empty() && state.pendingEvents.back().sequence > state.decoderProcessedSequence) ||
+                    (wantsSourceObservations() && !state.pendingEvents.empty() &&
+                     state.pendingEvents.back().sequence > state.decoderProcessedSequence) ||
                     (!state.pendingDecoderEvents.empty() && state.pendingDecoderEvents.back().sequence > state.decoderProcessedSequence);
                 const bool hasPendingRawReports = wantsRawReports() && state.decoderRawReportCursor < state.pendingRawReports.size();
                 const bool hasFeatureCompletions = std::any_of(
@@ -84,51 +85,54 @@ namespace GameWIP::Input
             // Build value and raw-report views once per frame capture.
             if(!immediate)
             {
-                observations_.reserve(state.pendingEvents.size());
-                for(const Types::Event &event : state.pendingEvents)
+                if(wantsSourceObservations())
                 {
-                    if(event.sequence <= state.decoderProcessedSequence)
+                    observations_.reserve(state.pendingEvents.size());
+                    for(const Types::Event &event : state.pendingEvents)
                     {
-                        continue;
-                    }
+                        if(event.sequence <= state.decoderProcessedSequence)
+                        {
+                            continue;
+                        }
 
-                    if(event.kind != Types::EventKind::ElementChanged && event.kind != Types::EventKind::ElementRepeated &&
-                       event.kind != Types::EventKind::ElementInvalidated)
-                    {
-                        continue;
-                    }
+                        if(event.kind != Types::EventKind::ElementChanged && event.kind != Types::EventKind::ElementRepeated &&
+                           event.kind != Types::EventKind::ElementInvalidated)
+                        {
+                            continue;
+                        }
 
-                    const Types::ElementEvent *elementEvent = std::get_if<Types::ElementEvent>(&event.data);
-                    if(elementEvent == nullptr)
-                    {
-                        continue;
-                    }
+                        const Types::ElementEvent *elementEvent = std::get_if<Types::ElementEvent>(&event.data);
+                        if(elementEvent == nullptr)
+                        {
+                            continue;
+                        }
 
-                    const Types::ElementId id = state.resolveElementId(elementEvent->id);
-                    if(id.slot == 0 || id.slot > elementRecordsBySlot_.size())
-                    {
-                        continue;
-                    }
+                        const Types::ElementId id = state.resolveElementId(elementEvent->id);
+                        if(id.slot == 0 || id.slot > elementRecordsBySlot_.size())
+                        {
+                            continue;
+                        }
 
-                    const std::uint32_t recordIndex = elementRecordsBySlot_[id.slot - 1];
-                    if(recordIndex == 0 || recordIndex > elements_.size())
-                    {
-                        continue;
-                    }
-                    const DecoderElementRecord &element = elements_[recordIndex - 1];
+                        const std::uint32_t recordIndex = elementRecordsBySlot_[id.slot - 1];
+                        if(recordIndex == 0 || recordIndex > elements_.size())
+                        {
+                            continue;
+                        }
+                        const DecoderElementRecord &element = elements_[recordIndex - 1];
 
-                    observations_.push_back({
-                        .sequence = event.sequence,
-                        .element = element.id,
-                        .kind = event.kind == Types::EventKind::ElementRepeated      ? ObservationKind::Repeat
-                                : event.kind == Types::EventKind::ElementInvalidated ? ObservationKind::Invalidated
-                                                                                     : ObservationKind::Value,
-                        .value = elementEvent->value,
-                        .previousValue = elementEvent->previousValue,
-                        .timestamp = event.timestamp,
-                        .cause = event.cause,
-                        .previousKnown = elementEvent->previousKnown,
-                    });
+                        observations_.push_back({
+                            .sequence = event.sequence,
+                            .element = element.id,
+                            .kind = event.kind == Types::EventKind::ElementRepeated      ? ObservationKind::Repeat
+                                    : event.kind == Types::EventKind::ElementInvalidated ? ObservationKind::Invalidated
+                                                                                         : ObservationKind::Value,
+                            .value = elementEvent->value,
+                            .previousValue = elementEvent->previousValue,
+                            .timestamp = event.timestamp,
+                            .cause = event.cause,
+                            .previousKnown = elementEvent->previousKnown,
+                        });
+                    }
                 }
 
                 suppressedObservations_.reserve(state.pendingDecoderEvents.size());

@@ -226,7 +226,7 @@ namespace GameWIP::Input
         std::span<const ElementChangeView> elements{}; ///< Changed backend controls.
 
         // Observations and reports
-        std::span<const ObservationView> observations{};     ///< Values observed since the last capture.
+        std::span<const ObservationView> observations{};     ///< Source changes delivered to decoders that request them.
         std::span<const RawReportView> rawReports{};         ///< Opted-in backend reports.
         std::span<const FeatureReportView> featureReports{}; ///< Completed opted-in Feature requests.
 
@@ -365,9 +365,10 @@ namespace GameWIP::Input
     struct DecoderOptions
     {
         // Requested data access
-        bool rawReports = false;      ///< Whether raw backend report bytes are delivered.
-        bool parsedHidFields = false; ///< Whether parsed HID fields accompany raw reports; requires rawReports.
-        bool featureReports = false;  ///< Whether this decoder may request Feature reports.
+        bool sourceObservations = true; ///< Whether this decoder receives every source element observation.
+        bool rawReports = false;        ///< Whether raw backend report bytes are delivered.
+        bool parsedHidFields = false;   ///< Whether parsed HID fields accompany raw reports; requires rawReports.
+        bool featureReports = false;    ///< Whether this decoder may request Feature reports.
 
         // Resource limits
         std::size_t maximumProposals = 256;            ///< Maximum proposals accepted from one callback.

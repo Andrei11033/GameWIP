@@ -14,6 +14,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
     {
         sources_.clear();
         contactReportIdentifiers_.clear();
+        reportObservations_.clear();
         return OperationResult::success();
     }
 
@@ -21,6 +22,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
     {
         sources_.clear();
         contactReportIdentifiers_.clear();
+        reportObservations_.clear();
     }
 
     OperationResult DigitizerDecoder::processBatch(const DecoderBatchView &batch, DecoderWriter &writer) noexcept
@@ -42,7 +44,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                     return result;
                 }
             }
-            if(auto result = updateObservations(batch.observations, writer, batch.immediate); !result.ok())
+            if(auto result = updateReports(batch.rawReports, writer, batch.immediate); !result.ok())
             {
                 return result;
             }
@@ -62,6 +64,9 @@ namespace GameWIP::Input::Extensions::Digitizer
         try
         {
             GameWIP::Input::DecoderOptions options{};
+            options.sourceObservations = false;
+            options.rawReports = true;
+            options.parsedHidFields = true;
             options.maximumProposals = 32'768;
             return system.addDecoder("hid-digitizer", std::make_unique<Internal::DigitizerDecoder>(), options);
         }

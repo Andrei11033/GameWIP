@@ -1,5 +1,5 @@
 /// @file decoder_values.cpp
-/// @brief Publishes decoded HID Digitizer values from captured observations.
+/// @brief Publishes decoded HID Digitizer values from captured report fields.
 #include "input/extensions/digitizer/internal/decoder_impl.h"
 
 #include <algorithm>
@@ -112,6 +112,81 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         }
 
     } // namespace
+
+    OperationResult DigitizerDecoder::updateReports(std::span<const RawReportView> reports, DecoderWriter &writer, bool immediate)
+    {
+        for(const RawReportView &report : reports)
+        {
+            SourceState *source = findSource(report.source);
+            if(source == nullptr || report.fields.empty())
+            {
+                continue;
+            }
+
+            reportObservations_.clear();
+            reportObservations_.reserve(report.fields.size());
+            for(const Types::HidFieldValue &reported : report.fields)
+            {
+                FieldState *field = nullptr;
+                for(FieldState &candidate : source->fields)
+                {
+                    if(candidate.identity == reported.identity)
+                    {
+                        field = &candidate;
+                        break;
+                    }
+                }
+
+                if(field == nullptr)
+                {
+                    // Usage selectors report the selected usage instead of the descriptor's first usage.
+                    for(FieldState &candidate : source->fields)
+                    {
+                        const Types::HidControlId &identity = candidate.identity;
+                        if(identity.usagePage != reported.identity.usagePage || identity.collection != reported.identity.collection ||
+                           identity.reportId != reported.identity.reportId || identity.component != reported.identity.component)
+                        {
+                            continue;
+                        }
+                        if(field != nullptr)
+                        {
+                            field = nullptr;
+                            break;
+                        }
+                        field = &candidate;
+                    }
+                }
+
+                if(field == nullptr)
+                {
+                    continue;
+                }
+
+                const bool invalidated = std::holds_alternative<std::monostate>(reported.value);
+                if(invalidated ? !field->known
+                               : field->reporting != Types::ReportingMode::Relative && field->known && field->value == reported.value)
+                {
+                    continue;
+                }
+
+                reportObservations_.push_back({
+                    .element = field->element,
+                    .kind = invalidated ? ObservationKind::Invalidated : ObservationKind::Value,
+                    .value = reported.value,
+                    .previousValue = field->value,
+                    .timestamp = report.timestamp,
+                    .cause = Types::EventCause::Reported,
+                    .previousKnown = field->known,
+                });
+            }
+
+            if(auto result = updateObservations(reportObservations_, writer, immediate); !result.ok())
+            {
+                return result;
+            }
+        }
+        return OperationResult::success();
+    }
 
     OperationResult DigitizerDecoder::updateObservations(std::span<const ObservationView> observations, DecoderWriter &writer, bool immediate)
     {

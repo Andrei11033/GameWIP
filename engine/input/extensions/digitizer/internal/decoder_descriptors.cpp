@@ -718,8 +718,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             }
 
             const bool wanted = field.valueKind != Types::ValueKind::None && sourceOutputApplies(source, field);
-            const bool observeValues = wanted && field.kind != FieldKind::ScanTime;
-            if(auto result = setSuppressed(field, wanted, writer, observeValues); !result.ok())
+            if(auto result = setSuppressed(field, wanted, writer); !result.ok())
             {
                 return result;
             }

@@ -50,6 +50,7 @@ namespace GameWIP::Input::Extensions::HidControls
         try
         {
             GameWIP::Input::DecoderOptions options{};
+            options.sourceObservations = false;
             options.maximumProposals = 262'144;
             return system.addDecoder("hid-generic-controls", std::make_unique<Internal::HidControlsDecoder>(), options);
         }

@@ -233,6 +233,7 @@ namespace GameWIP::Input::Internal
 
         // Runtime state
         [[nodiscard]] bool hasEnabledDecoders() const noexcept;
+        [[nodiscard]] bool wantsSourceObservations() const noexcept;
         [[nodiscard]] bool wantsRawReports() const noexcept;
         [[nodiscard]] bool requestsRawReports() const noexcept;
         [[nodiscard]] bool wantsParsedHidFields() const noexcept;
