@@ -228,7 +228,7 @@ namespace GameWIP::Action
     class ACTION_EXPORT Processor final
     {
     public:
-        Processor() noexcept = default;
+        Processor() noexcept;
         Processor(const Processor &) = delete;
         Processor &operator=(const Processor &) = delete;
 

@@ -53,6 +53,8 @@ namespace GameWIP::Action
         }
     } // namespace
 
+    Processor::Processor() noexcept = default;
+
     Processor::Processor(std::unique_ptr<Internal::ProcessorState> state) noexcept
         : state_(std::move(state))
     {
