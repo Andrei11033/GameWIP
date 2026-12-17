@@ -1,4 +1,5 @@
-/// @brief Verifies generic Input device and element selection for Action bindings.
+/// @file action_selectors_test.inl
+/// @brief Verifies device and element selection for Action bindings.
 void testSelectors(TestSupport::Context &context)
 {
     InputFixture fixture;

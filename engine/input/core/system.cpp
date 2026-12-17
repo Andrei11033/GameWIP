@@ -1276,28 +1276,27 @@ namespace GameWIP::Input
                     const bool haveValueEvent = valueEventIndex < impl_->pendingValueEvents.size();
                     const std::uint64_t nextSourceSequence =
                         !haveCoalescedEvent ? (haveEvent ? impl_->pendingEvents[eventIndex].sequence : std::numeric_limits<std::uint64_t>::max())
-                        : !haveEvent        ? impl_->pendingCoalescedValueEvents[coalescedEventIndex].sequence
-                                            : std::min(impl_->pendingEvents[eventIndex].sequence,
-                                                       impl_->pendingCoalescedValueEvents[coalescedEventIndex].sequence);
+                        : !haveEvent
+                            ? impl_->pendingCoalescedValueEvents[coalescedEventIndex].sequence
+                            : std::min(impl_->pendingEvents[eventIndex].sequence, impl_->pendingCoalescedValueEvents[coalescedEventIndex].sequence);
                     const std::uint64_t nextLogicalSequence =
-                        !haveControlEvent ? (haveValueEvent ? impl_->pendingValueEvents[valueEventIndex].sequence
-                                                            : std::numeric_limits<std::uint64_t>::max())
-                        : !haveValueEvent ? impl_->pendingControlEvents[controlEventIndex].sequence
-                                          : std::min(impl_->pendingControlEvents[controlEventIndex].sequence,
-                                                     impl_->pendingValueEvents[valueEventIndex].sequence);
+                        !haveControlEvent
+                            ? (haveValueEvent ? impl_->pendingValueEvents[valueEventIndex].sequence : std::numeric_limits<std::uint64_t>::max())
+                        : !haveValueEvent
+                            ? impl_->pendingControlEvents[controlEventIndex].sequence
+                            : std::min(impl_->pendingControlEvents[controlEventIndex].sequence, impl_->pendingValueEvents[valueEventIndex].sequence);
 
-                    if((haveControlEvent || haveValueEvent) &&
-                       ((!haveEvent && !haveCoalescedEvent) || nextLogicalSequence <= nextSourceSequence))
+                    if((haveControlEvent || haveValueEvent) && ((!haveEvent && !haveCoalescedEvent) || nextLogicalSequence <= nextSourceSequence))
                     {
                         appendNextLogicalEvent();
                         continue;
                     }
 
-                    const bool takeCoalescedEvent = haveCoalescedEvent &&
-                                                    (!haveEvent || impl_->pendingCoalescedValueEvents[coalescedEventIndex].sequence <
-                                                                       impl_->pendingEvents[eventIndex].sequence);
-                    Types::Event &event = takeCoalescedEvent ? impl_->pendingCoalescedValueEvents[coalescedEventIndex++]
-                                                            : impl_->pendingEvents[eventIndex++];
+                    const bool takeCoalescedEvent =
+                        haveCoalescedEvent &&
+                        (!haveEvent || impl_->pendingCoalescedValueEvents[coalescedEventIndex].sequence < impl_->pendingEvents[eventIndex].sequence);
+                    Types::Event &event =
+                        takeCoalescedEvent ? impl_->pendingCoalescedValueEvents[coalescedEventIndex++] : impl_->pendingEvents[eventIndex++];
                     if(!aggregateElementEvent(*impl_, event))
                     {
                         presentLogicalElementEvent(*impl_, event);

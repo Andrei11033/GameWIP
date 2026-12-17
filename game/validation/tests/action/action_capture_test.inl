@@ -1,4 +1,5 @@
-/// @brief Verifies unordered chord capture and weak persistent identity reporting.
+/// @file action_capture_test.inl
+/// @brief Verifies chord capture and persistent identity reporting.
 void testBindingCapture(TestSupport::Context &context)
 {
     InputFixture fixture;

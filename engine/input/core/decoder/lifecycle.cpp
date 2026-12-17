@@ -186,8 +186,8 @@ namespace GameWIP::Input
             }
 
             DecoderBatchView decoderBatch = batch;
-            const std::span<const ObservationView> visibleObservations = entry.options.sourceObservations ? batch.observations
-                                                                                                           : std::span<const ObservationView>{};
+            const std::span<const ObservationView> visibleObservations =
+                entry.options.sourceObservations ? batch.observations : std::span<const ObservationView>{};
             decoderBatch.observations = visibleObservations;
             if(!suppressedObservations_.empty())
             {

@@ -1,4 +1,5 @@
-/// @brief Verifies absolute values, per-device aggregation, relative deltas, generic values, and text callbacks.
+/// @file action_value_test.inl
+/// @brief Verifies value processing, aggregation, and text callbacks.
 void testValuesAndText(TestSupport::Context &context)
 {
     InputFixture fixture;

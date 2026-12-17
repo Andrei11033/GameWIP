@@ -59,7 +59,12 @@ set_target_properties(
 )
 
 if(GAMEWIP_BUILD_DOCS AND COMMAND gamewip_register_doxygen_library)
-    gamewip_register_doxygen_library(NAME Action PAGE_ID action_library PUBLIC_HEADERS ${ACTION_PUBLIC_HEADERS} DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs")
+    gamewip_register_doxygen_library(
+        NAME Action
+        PAGE_ID action_library
+        PUBLIC_HEADERS ${ACTION_PUBLIC_HEADERS}
+        DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"
+    )
 endif()
 
 install(

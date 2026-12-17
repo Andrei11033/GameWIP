@@ -1,4 +1,5 @@
-/// @brief Verifies that a longer chord shadows its subset until every subset control is released.
+/// @file action_chord_test.inl
+/// @brief Verifies chord priority and release behavior.
 void testChordResolution(TestSupport::Context &context)
 {
     InputFixture fixture;

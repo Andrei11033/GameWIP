@@ -18,7 +18,7 @@ namespace GameWIP::Input::Extensions::Digitizer
     ///          named source-level values, suppressing native fields represented by those outputs while reading parsed HID report fields.
     ///          Digitizer Scan Time is suppressed without a replacement output because it is report metadata, not a user-facing control. Unmapped
     ///          scalar HID fields remain visible. It consumes parsed HID fields from Input's report capture and does not open a transport or request
-    ///          Feature reports. Input can group a matching HID source and Windows Precision Touchpad source on one logical device; the decoder leaves
-    ///          the OS touch stream intact.
+    ///          Feature reports. Input can group a matching HID source and Windows Precision Touchpad source on one logical device; the decoder
+    ///          leaves the OS touch stream intact.
     [[nodiscard]] GameWIP::Status::Types::Result<void> addTo(GameWIP::Input::System &system) noexcept;
 } // namespace GameWIP::Input::Extensions::Digitizer

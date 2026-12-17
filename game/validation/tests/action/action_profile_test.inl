@@ -1,4 +1,5 @@
-/// @brief Verifies map validation, default profiles, and editable bindings.
+/// @file action_profile_test.inl
+/// @brief Verifies map validation and profile editing.
 void testProfiles(TestSupport::Context &context)
 {
     InputFixture fixture;

@@ -1,4 +1,5 @@
-/// @brief Verifies triggers, held state, contexts, and chord shadow latching.
+/// @file action_gesture_test.inl
+/// @brief Verifies gesture triggers, held state, and contexts.
 void testGesturesAndContexts(TestSupport::Context &context)
 {
     InputFixture fixture;
