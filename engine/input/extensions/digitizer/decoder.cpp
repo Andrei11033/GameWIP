@@ -15,6 +15,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         sources_.clear();
         contactReportIdentifiers_.clear();
         reportObservations_.clear();
+        reportElements_.clear();
         return OperationResult::success();
     }
 
@@ -23,12 +24,15 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         sources_.clear();
         contactReportIdentifiers_.clear();
         reportObservations_.clear();
+        reportElements_.clear();
     }
 
     OperationResult DigitizerDecoder::processBatch(const DecoderBatchView &batch, DecoderWriter &writer) noexcept
     {
         try
         {
+            reportElements_.clear();
+
             if(auto result = updateSources(batch.sources, writer, batch.immediate); !result.ok())
             {
                 return result;
@@ -45,6 +49,10 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 }
             }
             if(auto result = updateReports(batch.rawReports, writer, batch.immediate); !result.ok())
+            {
+                return result;
+            }
+            if(auto result = updateObservations(batch.observations, writer, batch.immediate, reportElements_); !result.ok())
             {
                 return result;
             }

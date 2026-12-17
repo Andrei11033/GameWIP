@@ -225,7 +225,11 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         [[nodiscard]] OperationResult updateSources(std::span<const SourceChangeView> changes, DecoderWriter &writer, bool immediate);
         [[nodiscard]] OperationResult updateElements(std::span<const ElementChangeView> changes, DecoderWriter &writer, bool immediate);
         [[nodiscard]] OperationResult updateReports(std::span<const RawReportView> reports, DecoderWriter &writer, bool immediate);
-        [[nodiscard]] OperationResult updateObservations(std::span<const ObservationView> observations, DecoderWriter &writer, bool immediate);
+        [[nodiscard]] OperationResult updateObservations(
+            std::span<const ObservationView> observations,
+            DecoderWriter &writer,
+            bool immediate,
+            std::span<const BackendElementRef> reportElements = {});
         [[nodiscard]] OperationResult synchronizeContacts(DecoderWriter &writer, bool immediate);
         [[nodiscard]] OperationResult synchronizeContact(SourceState &source, ContactState &contact, DecoderWriter &writer, bool immediate);
         [[nodiscard]] OperationResult synchronizeSourceMetadata(SourceState &source, DecoderWriter &writer, bool immediate);
@@ -236,5 +240,6 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         std::vector<SourceState> sources_{};
         std::vector<ContactReportIdentifier> contactReportIdentifiers_{};
         std::vector<ObservationView> reportObservations_{};
+        std::vector<BackendElementRef> reportElements_{};
     };
 } // namespace GameWIP::Input::Extensions::Digitizer::Internal

@@ -163,8 +163,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                 }
 
                 const bool invalidated = std::holds_alternative<std::monostate>(reported.value);
-                if(invalidated ? !field->known
-                               : field->reporting != Types::ReportingMode::Relative && field->known && field->value == reported.value)
+                if(invalidated ? !field->known : field->reporting != Types::ReportingMode::Relative && field->known && field->value == reported.value)
                 {
                     continue;
                 }
@@ -178,6 +177,10 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                     .cause = Types::EventCause::Reported,
                     .previousKnown = field->known,
                 });
+                if(std::find(reportElements_.begin(), reportElements_.end(), field->element) == reportElements_.end())
+                {
+                    reportElements_.push_back(field->element);
+                }
             }
 
             if(auto result = updateObservations(reportObservations_, writer, immediate); !result.ok())
@@ -188,11 +191,29 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
         return OperationResult::success();
     }
 
-    OperationResult DigitizerDecoder::updateObservations(std::span<const ObservationView> observations, DecoderWriter &writer, bool immediate)
+    OperationResult DigitizerDecoder::updateObservations(
+        std::span<const ObservationView> observations,
+        DecoderWriter &writer,
+        bool immediate,
+        std::span<const BackendElementRef> reportElements)
     {
         std::vector<ContactReportIdentifier> &identifiers = contactReportIdentifiers_;
+        const auto reportedInRawReport = [reportElements](BackendElementRef element)
+        {
+            return std::find(reportElements.begin(), reportElements.end(), element) != reportElements.end();
+        };
+
         for(std::size_t begin = 0; begin < observations.size();)
         {
+            while(begin < observations.size() && reportedInRawReport(observations[begin].element))
+            {
+                ++begin;
+            }
+            if(begin == observations.size())
+            {
+                break;
+            }
+
             const ObservationView &first = observations[begin];
             SourceState *source = findSource(first.element.source);
             if(source == nullptr)
@@ -236,6 +257,10 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
                     {
                         break;
                     }
+                    if(reportedInRawReport(candidate.element))
+                    {
+                        continue;
+                    }
 
                     FieldState *field = findField(*source, candidate.element);
                     if(field == nullptr || field->kind != FieldKind::ContactIdentifier)
@@ -255,6 +280,10 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             for(std::size_t index = begin; index < end; ++index)
             {
                 const ObservationView &observation = observations[index];
+                if(reportedInRawReport(observation.element))
+                {
+                    continue;
+                }
                 FieldState *field = findField(*source, observation.element);
                 if(field == nullptr || field->kind != FieldKind::ContactIdentifier)
                 {
@@ -300,6 +329,10 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             for(std::size_t index = begin; index < end; ++index)
             {
                 const ObservationView &observation = observations[index];
+                if(reportedInRawReport(observation.element))
+                {
+                    continue;
+                }
                 FieldState *field = findField(*source, observation.element);
                 if(field == nullptr || field->kind == FieldKind::ContactIdentifier)
                 {
