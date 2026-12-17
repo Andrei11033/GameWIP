@@ -26,7 +26,6 @@ namespace GameWIP::Game::Runtime
         exitRequested_ = false;
 
         // Base application actions
-
         Action::MapDefinition definition{
             .contexts =
                 {
@@ -66,7 +65,6 @@ namespace GameWIP::Game::Runtime
         };
 
         // Create the immutable map and its editable default profile
-
         auto map = Action::Map::create(std::move(definition));
         if(!map.ok())
         {
@@ -80,7 +78,6 @@ namespace GameWIP::Game::Runtime
         }
 
         // Create the frame processor
-
         auto processor = Action::Processor::create(map.value(), std::move(profile).value());
         if(!processor.ok())
         {

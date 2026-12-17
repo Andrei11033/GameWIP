@@ -30,7 +30,7 @@ namespace GameWIP::HID
         using VoidResult = GameWIP::Status::Types::Result<void>;
         using SizeResult = GameWIP::Status::Types::Result<std::size_t>;
         using RequestResult = GameWIP::Status::Types::Result<std::uint64_t>;
-        using CompletionResult = GameWIP::Status::Types::Result<FeatureReportCompletion>;
+        using CompletionResult = GameWIP::Status::Types::Result<Types::FeatureReportCompletion>;
 
         [[nodiscard]] Status failure(Code code, std::string_view message = {}) noexcept
         {
@@ -112,7 +112,7 @@ namespace GameWIP::HID
 
     DeviceConnection &DeviceConnection::operator=(DeviceConnection &&) noexcept = default;
 
-    GameWIP::Status::Types::Result<void> DeviceConnection::open(const DeviceInfo &device, DeviceConfiguration configuration) noexcept
+    GameWIP::Status::Types::Result<void> DeviceConnection::open(const Types::DeviceInfo &device, Types::DeviceConfiguration configuration) noexcept
     {
         // Validate the connection state and requested limits.
         if(state_ != nullptr && state_->opened)
@@ -192,7 +192,7 @@ namespace GameWIP::HID
         return state_ != nullptr && state_->opened;
     }
 
-    const DeviceInfo *DeviceConnection::info() const noexcept
+    const Types::DeviceInfo *DeviceConnection::info() const noexcept
     {
         return isOpen() ? &state_->info : nullptr;
     }
@@ -400,7 +400,7 @@ namespace GameWIP::HID
         }
     }
 
-    GameWIP::Status::Types::Result<FeatureReportCompletion> DeviceConnection::pollFeatureReport(std::span<std::byte> destination) noexcept
+    GameWIP::Status::Types::Result<Types::FeatureReportCompletion> DeviceConnection::pollFeatureReport(std::span<std::byte> destination) noexcept
     {
         if(!isOpen())
         {
@@ -425,7 +425,7 @@ namespace GameWIP::HID
             std::copy(result.bytes.begin(), result.bytes.end(), destination.begin());
         }
 
-        FeatureReportCompletion completion{
+        Types::FeatureReportCompletion completion{
             .requestId = result.id,
             .operationStatus = result.status,
             .bytesWritten = result.status.ok() ? result.bytes.size() : 0,

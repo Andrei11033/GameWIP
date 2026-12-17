@@ -134,6 +134,10 @@ namespace GameWIP::Action::Internal::Helpers
         }
     } // namespace
 
+    // ------------------------------------------------------------
+    // Map and profile lookup
+    // ------------------------------------------------------------
+
     std::optional<std::size_t> actionIndex(const MapState &map, std::string_view key) noexcept
     {
         for(std::size_t index = 0; index < map.definition.actions.size(); ++index)
@@ -178,6 +182,10 @@ namespace GameWIP::Action::Internal::Helpers
         return std::nullopt;
     }
 
+    // ------------------------------------------------------------
+    // Binding trigger policy
+    // ------------------------------------------------------------
+
     bool triggerAllowed(const ActionDefinition &action, Types::Binding::TriggerKind trigger) noexcept
     {
         return action.allowedTriggers.empty() ||
@@ -214,6 +222,10 @@ namespace GameWIP::Action::Internal::Helpers
             gestureValue);
     }
 
+    // ------------------------------------------------------------
+    // Map and binding validation
+    // ------------------------------------------------------------
+
     GameWIP::Status::Types::Status validateMap(const MapDefinition &definition) noexcept
     {
         if(definition.contexts.empty() || definition.actions.empty() || definition.chordResolution > Types::Binding::ChordResolution::MostSpecific)
@@ -221,6 +233,7 @@ namespace GameWIP::Action::Internal::Helpers
             return failure(Code::InvalidArgument);
         }
 
+        // Validate the declared contexts.
         for(std::size_t index = 0; index < definition.contexts.size(); ++index)
         {
             const ContextDefinition &context = definition.contexts[index];
@@ -237,6 +250,7 @@ namespace GameWIP::Action::Internal::Helpers
             }
         }
 
+        // Validate actions and their allowed binding choices.
         for(std::size_t index = 0; index < definition.actions.size(); ++index)
         {
             const ActionDefinition &action = definition.actions[index];
@@ -287,6 +301,7 @@ namespace GameWIP::Action::Internal::Helpers
             }
         }
 
+        // Validate programmer-authored bindings.
         for(const Types::Binding::Definition &binding : definition.bindings)
         {
             if(const Status status = validateBinding(definition, binding); !status.ok())
@@ -305,6 +320,7 @@ namespace GameWIP::Action::Internal::Helpers
 
     GameWIP::Status::Types::Status validateBinding(const MapDefinition &definition, const Types::Binding::Definition &binding) noexcept
     {
+        // Resolve the target action and context.
         if(!validKey(binding.actionKey) || !validKey(binding.contextKey))
         {
             return failure(Code::InvalidArgument);
@@ -335,6 +351,7 @@ namespace GameWIP::Action::Internal::Helpers
             return failure(Code::Unsupported);
         }
 
+        // Validate source settings and action compatibility.
         const Status status = std::visit(
             [&action = *action](const auto &source) -> Status
             {
@@ -424,6 +441,7 @@ namespace GameWIP::Action::Internal::Helpers
             return status;
         }
 
+        // Enforce the action's trigger policy.
         Types::Binding::TriggerKind trigger = Types::Binding::TriggerKind::Text;
         if(const auto *chord = std::get_if<Types::Binding::Chord>(&binding.source); chord != nullptr)
         {
@@ -440,6 +458,10 @@ namespace GameWIP::Action::Internal::Helpers
 
         return triggerAllowed(*action, trigger) ? Status{} : failure(Code::Unsupported);
     }
+
+    // ------------------------------------------------------------
+    // Compare chord selector sets
+    // ------------------------------------------------------------
 
     bool isStrictChordSubset(const Types::Binding::Chord &subset, const Types::Binding::Chord &superset) noexcept
     {

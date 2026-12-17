@@ -31,9 +31,12 @@ namespace
 
     struct InputFixture
     {
+        // Input session and synthetic controls
         Input::System system{};
         Input::Synthetic::Source source{};
         Input::Types::Frame frame{};
+
+        // Device and element identities
         Input::Types::DeviceId primaryDevice{};
         Input::Types::ElementId keyA{};
         Input::Types::ElementId keyB{};
@@ -43,6 +46,7 @@ namespace
         Input::Types::ElementId relativeAxis{};
         Input::Types::ElementId vectorValue{};
 
+        // Fixture lifetime and initial device
         ~InputFixture()
         {
             static_cast<void>(source.detach());
@@ -125,6 +129,7 @@ namespace
             return capture();
         }
 
+        // Additional descriptors and frame capture
         [[nodiscard]] bool addSecondaryAxis(std::string_view deviceKey, std::string_view elementKey, Input::Types::ElementId &element)
         {
             Input::Types::SyntheticDeviceDescription description{
@@ -161,6 +166,7 @@ namespace
             return result.ok() ? result.value() : std::span<const Input::Types::DeviceInfo>{};
         }
 
+        // Descriptor and binding helpers
         [[nodiscard]] const Input::Types::DeviceInfo *primaryDescriptor() const
         {
             return Input::Query::findDevice(devices(), primaryDevice);
@@ -196,12 +202,15 @@ namespace
 
     struct CallbackCounts
     {
+        // Callback totals
         int triggered = 0;
         int activated = 0;
         int activeFrames = 0;
         int deactivated = 0;
         int valuesChanged = 0;
         int textReceived = 0;
+
+        // Last callback values
         Action::Types::Binding::TriggerKind lastTrigger = Action::Types::Binding::TriggerKind::Press;
         Action::Types::ActionValue lastActionValue{};
         Input::Types::Value lastInputValue{};
@@ -272,6 +281,17 @@ namespace
             .onValueChanged = onValueChanged,
             .onText = onText,
         };
+    }
+
+    [[nodiscard]] bool expectActionActive(
+        TestSupport::Context &context,
+        const Action::Processor &processor,
+        Action::Types::ActionId action,
+        bool expected,
+        std::string_view description)
+    {
+        const Action::Types::ActionState *state = processor.state(action);
+        return context.expectTrue(description, state != nullptr && state->active == expected);
     }
 
     [[nodiscard]] Action::Types::Binding::Definition chordBinding(

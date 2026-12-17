@@ -14,8 +14,6 @@ namespace GameWIP::Input::Internal
 namespace GameWIP::Input::Platform::Win32
 {
     [[nodiscard]] GameWIP::Status::Types::Status registerXInputProvider(Internal::SystemState &state) noexcept;
-    [[nodiscard]] float xInputTrigger(BYTE value) noexcept;
-    [[nodiscard]] float xInputAxis(SHORT value) noexcept;
     [[nodiscard]] GameWIP::Status::Types::Status pollXInput(XInputProviderState &provider, Internal::BackendWriter &writer) noexcept;
     void loadXInput(XInputProviderState &provider) noexcept;
     void releaseXInput(XInputProviderState &provider) noexcept;

@@ -138,32 +138,29 @@ namespace
     [[nodiscard]] std::string makeDeviceTraceReport(const Types::DeviceInfo &device, std::string_view action)
     {
         // Build the device summary.
-        const std::string_view label = Format::deviceLabel(device);
-        const std::string_view name = label.empty() ? std::string_view{"Unknown"} : label;
         const std::string categorySummary = Format::deviceCategorySummary(device);
+        const Format::DeviceDisplayLabels labels = Format::deviceDisplayLabels(device, categorySummary);
         const std::string_view kind = categorySummary.empty() ? Format::deviceKind(device) : std::string_view{categorySummary};
-        const bool hasName = categorySummary.empty() || !Format::isGenericDeviceLabel(name);
         const std::size_t standardControls = Format::standardControlCount(device);
         const std::string backends = Format::backendSummary(device.sources);
-        const std::string_view manufacturer = device.manufacturer;
 
         std::string report;
-        if(hasName)
+        if(labels.includeName)
         {
             report = std::format(
                 "{} #{}{}: {}",
                 Logger::code(kind),
                 Logger::number(device.id.slot),
                 action.empty() ? "" : std::format(" {}", action),
-                Logger::quoted(name));
+                Logger::quoted(labels.name));
         }
         else
         {
             report = std::format("{} #{}{}", Logger::code(kind), Logger::number(device.id.slot), action.empty() ? "" : std::format(" {}", action));
         }
-        if(!manufacturer.empty() && (!hasName || manufacturer != name))
+        if(labels.includeManufacturer)
         {
-            report += std::format(" by {}", Logger::quoted(manufacturer));
+            report += std::format(" by {}", Logger::quoted(labels.manufacturer));
         }
         report += std::format(
             " ({} controls, {} standard; {})",

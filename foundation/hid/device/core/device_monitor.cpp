@@ -19,7 +19,7 @@ namespace GameWIP::HID
     {
         using GameWIP::Status::Types::Code;
         using GameWIP::Status::Types::Status;
-        using DeviceListResult = GameWIP::Status::Types::Result<std::vector<DeviceInfo>>;
+        using DeviceListResult = GameWIP::Status::Types::Result<std::vector<Types::DeviceInfo>>;
         using MonitorResult = GameWIP::Status::Types::Result<std::unique_ptr<Platform::NativeDeviceMonitor>>;
 
         [[nodiscard]] Status failure(Code code, std::string_view message = {}) noexcept
@@ -170,7 +170,7 @@ namespace GameWIP::HID
         }
     }
 
-    GameWIP::Status::Types::Result<bool> DeviceMonitor::poll(std::vector<DeviceInfo> &destination) noexcept
+    GameWIP::Status::Types::Result<bool> DeviceMonitor::poll(std::vector<Types::DeviceInfo> &destination) noexcept
     {
         using PollResult = GameWIP::Status::Types::Result<bool>;
 

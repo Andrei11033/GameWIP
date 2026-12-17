@@ -51,7 +51,7 @@ void testGesturesAndContexts(TestSupport::Context &context)
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
     static_cast<void>(context.expectTrue("initial key state is processed", fixture.update(processor)));
-    static_cast<void>(context.expectTrue("button state starts inactive", !processor.state(*fireAction)->active));
+    static_cast<void>(expectActionActive(context, processor, *fireAction, false, "button state starts inactive"));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
     static_cast<void>(context.expectTrue("key press is processed", fixture.update(processor)));
@@ -158,7 +158,7 @@ void testDescriptorRefreshKeepsHeldControls(TestSupport::Context &context)
     static_cast<void>(context.expectEq("real release emits one deactivation", 1, counts.deactivated));
 }
 
-/// @brief Rejects profile replacement from callbacks during context transitions.
+/// @brief Avoids synthesizing edges from unknown initial absolute values.
 void testUnknownInputBaseline(TestSupport::Context &context)
 {
     InputFixture fixture;
@@ -217,8 +217,8 @@ void testUnknownInputBaseline(TestSupport::Context &context)
     static_cast<void>(context.expectTrue("first unknown samples are processed", fixture.update(processor)));
     static_cast<void>(context.expectEq("unknown button baseline does not synthesize a press", 0, keyCallbacks.triggered));
     static_cast<void>(context.expectEq("unknown axis baseline does not synthesize a threshold", 0, axisCallbacks.triggered));
-    static_cast<void>(context.expectTrue("unknown button baseline stays inactive", !processor.state(*keyAction)->active));
-    static_cast<void>(context.expectTrue("unknown axis baseline stays inactive", !processor.state(*axisAction)->active));
+    static_cast<void>(expectActionActive(context, processor, *keyAction, false, "unknown button baseline stays inactive"));
+    static_cast<void>(expectActionActive(context, processor, *axisAction, false, "unknown axis baseline stays inactive"));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.2F));
@@ -447,16 +447,16 @@ void testThresholdHysteresis(TestSupport::Context &context)
     static_cast<void>(context.expectTrue("threshold baseline is processed", fixture.update(processor)));
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.6F));
     static_cast<void>(context.expectTrue("value below activation bound remains inactive", fixture.update(processor)));
-    static_cast<void>(context.expectTrue("threshold does not activate early", !processor.state(*action)->active));
+    static_cast<void>(expectActionActive(context, processor, *action, false, "threshold does not activate early"));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.75F));
     static_cast<void>(context.expectTrue("value above activation bound is processed", fixture.update(processor)));
-    static_cast<void>(context.expectTrue("threshold activates", processor.state(*action)->active));
+    static_cast<void>(expectActionActive(context, processor, *action, true, "threshold activates"));
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.6F));
     static_cast<void>(context.expectTrue("value between bounds is processed", fixture.update(processor)));
-    static_cast<void>(context.expectTrue("threshold remains active above release bound", processor.state(*action)->active));
+    static_cast<void>(expectActionActive(context, processor, *action, true, "threshold remains active above release bound"));
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.4F));
     static_cast<void>(context.expectTrue("value below release bound is processed", fixture.update(processor)));
-    static_cast<void>(context.expectTrue("threshold releases below its release bound", !processor.state(*action)->active));
+    static_cast<void>(expectActionActive(context, processor, *action, false, "threshold releases below its release bound"));
     static_cast<void>(context.expectEq("hysteresis emits one press", 1, callbacksForAxis.triggered));
 }

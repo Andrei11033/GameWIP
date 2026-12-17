@@ -37,7 +37,7 @@ namespace GameWIP::HID::Platform
     {
         using GameWIP::Status::Types::Code;
         using GameWIP::Status::Types::Status;
-        using InfoResult = GameWIP::Status::Types::Result<std::vector<DeviceInfo>>;
+        using InfoResult = GameWIP::Status::Types::Result<std::vector<Types::DeviceInfo>>;
         using OpenResult = GameWIP::Status::Types::Result<OpenedDevice>;
         using SizeResult = GameWIP::Status::Types::Result<std::size_t>;
 
@@ -183,7 +183,7 @@ namespace GameWIP::HID::Platform
             int value_ = -1;
         };
 
-        void readSysfsIdentity(DeviceInfo &info, const std::filesystem::path &base)
+        void readSysfsIdentity(Types::DeviceInfo &info, const std::filesystem::path &base)
         {
             std::error_code error{};
             std::filesystem::path current = std::filesystem::weakly_canonical(base, error);
@@ -277,9 +277,9 @@ namespace GameWIP::HID::Platform
             return true;
         }
 
-        [[nodiscard]] DeviceInfo queryDeviceInfo(const std::filesystem::path &path, int descriptor)
+        [[nodiscard]] Types::DeviceInfo queryDeviceInfo(const std::filesystem::path &path, int descriptor)
         {
-            DeviceInfo info{};
+            Types::DeviceInfo info{};
             info.path = path.string();
             info.accessible = descriptor >= 0;
 
@@ -500,11 +500,11 @@ namespace GameWIP::HID::Platform
     /// Device discovery
     /// ------------------------------------------------------------
 
-    GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumerateDevices() noexcept
+    GameWIP::Status::Types::Result<std::vector<Types::DeviceInfo>> enumerateDevices() noexcept
     {
         try
         {
-            std::vector<DeviceInfo> devices{};
+            std::vector<Types::DeviceInfo> devices{};
             std::error_code error{};
             const std::filesystem::path deviceRoot{"/dev"};
             for(std::filesystem::directory_iterator entry(deviceRoot, error), end; entry != end; entry.increment(error))
@@ -521,7 +521,7 @@ namespace GameWIP::HID::Platform
 
                 const int descriptor = ::open(entry->path().c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
                 const UniqueFileDescriptor handle(descriptor);
-                DeviceInfo info = queryDeviceInfo(entry->path(), handle.get());
+                Types::DeviceInfo info = queryDeviceInfo(entry->path(), handle.get());
                 devices.push_back(std::move(info));
             }
             if(error)
@@ -556,7 +556,7 @@ namespace GameWIP::HID::Platform
             }
 
             const std::filesystem::path devicePath{deviceName};
-            DeviceInfo info = queryDeviceInfo(devicePath, descriptor.get());
+            Types::DeviceInfo info = queryDeviceInfo(devicePath, descriptor.get());
             hidraw_devinfo nativeInfo{};
             if(ioctl(descriptor.get(), HIDIOCGRAWINFO, &nativeInfo) < 0)
             {

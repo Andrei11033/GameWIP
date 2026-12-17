@@ -13,7 +13,7 @@ namespace GameWIP::HID
     /// Device discovery
     /// ------------------------------------------------------------
 
-    GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumerateDevices() noexcept
+    GameWIP::Status::Types::Result<std::vector<Types::DeviceInfo>> enumerateDevices() noexcept
     {
         return Platform::enumerateDevices();
     }

@@ -1,4 +1,4 @@
-/// @file processor_update.cpp
+/// @file update.cpp
 /// @brief Applies one Input frame to the Action processor.
 #include "action/action.h"
 
@@ -18,7 +18,6 @@ namespace GameWIP::Action
         using GameWIP::Status::Types::Code;
         using GameWIP::Status::Types::Result;
         using GameWIP::Status::Types::Status;
-        using namespace Internal;
 
         [[nodiscard]] Status failure(Code code) noexcept
         {
@@ -66,7 +65,7 @@ namespace GameWIP::Action
         // Resolve descriptors only when Input publishes a new descriptor revision.
         try
         {
-            resolveBindings(*state_, devices, frame.deviceRevision());
+            Internal::resolveBindings(*state_, devices, frame.deviceRevision());
         }
         catch(const std::bad_alloc &)
         {
@@ -74,9 +73,9 @@ namespace GameWIP::Action
         }
 
         // Reset relative samples and invalidate state across dropped-event intervals.
-        for(BindingRuntime &binding : state_->bindings)
+        for(Internal::BindingRuntime &binding : state_->bindings)
         {
-            for(ResolvedControl &control : binding.controls)
+            for(Internal::ResolvedControl &control : binding.controls)
             {
                 if(control.reporting == Input::Types::ReportingMode::Relative && control.valueKind != Input::Types::ValueKind::Boolean)
                 {
@@ -94,7 +93,7 @@ namespace GameWIP::Action
             }
             if(frame.discontinuity())
             {
-                for(BindingDeviceRuntime &device : binding.devices)
+                for(Internal::BindingDeviceRuntime &device : binding.devices)
                 {
                     device.active = false;
                     device.rawActive = false;
@@ -109,17 +108,17 @@ namespace GameWIP::Action
                 }
             }
         }
-        refreshAllActions(*state_);
+        Internal::refreshAllActions(*state_);
 
         // Advance timers, then apply events in their captured order.
-        advanceGestures(*state_, elapsed.count());
+        Internal::advanceGestures(*state_, elapsed.count());
         for(const Input::Types::Event &event : frame.events())
         {
-            processInputEvent(*state_, event, devices, !frame.discontinuity());
+            Internal::processInputEvent(*state_, event, devices, !frame.discontinuity());
         }
 
-        updateBindingTransitions(*state_, 0, !frame.discontinuity());
-        refreshAllActions(*state_);
+        Internal::updateBindingTransitions(*state_, 0, !frame.discontinuity());
+        Internal::refreshAllActions(*state_);
 
         // Active callbacks run once after the frame's changes have been applied.
         for(std::size_t index = 0; index < state_->actions.size(); ++index)
@@ -154,7 +153,7 @@ namespace GameWIP::Action
         }
 
         const std::size_t index = static_cast<std::size_t>(context.value - 1);
-        ContextRuntime &runtime = state_->contexts[index];
+        Internal::ContextRuntime &runtime = state_->contexts[index];
         if(runtime.active == active)
         {
             return Result<void>::success();
@@ -189,8 +188,8 @@ namespace GameWIP::Action
         } guard{state_->changingContexts};
 
         // Apply context precedence and clear state from newly inactive contexts.
-        updateEffectiveContexts(*state_);
-        refreshAllActions(*state_);
+        Internal::updateEffectiveContexts(*state_);
+        Internal::refreshAllActions(*state_);
         return Result<void>::success();
     }
 } // namespace GameWIP::Action

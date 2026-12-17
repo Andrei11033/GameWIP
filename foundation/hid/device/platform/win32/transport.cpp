@@ -2,7 +2,7 @@
 /// @brief Win32 discovery and report transport for HID devices.
 
 #include "hid/device/platform/backend.h"
-#include "hid/device/internal/win32/raw_input_decoder.h"
+#include "hid/device/platform/win32/internal/raw_input_decoder.h"
 #include "hid/descriptor.h"
 #include "hid/report.h"
 #include "unicode/unicode.h"
@@ -35,7 +35,7 @@ namespace GameWIP::HID::Platform
     {
         using GameWIP::Status::Types::Code;
         using GameWIP::Status::Types::Status;
-        using InfoResult = GameWIP::Status::Types::Result<std::vector<DeviceInfo>>;
+        using InfoResult = GameWIP::Status::Types::Result<std::vector<Types::DeviceInfo>>;
         using OpenResult = GameWIP::Status::Types::Result<OpenedDevice>;
         using SizeResult = GameWIP::Status::Types::Result<std::size_t>;
 
@@ -1148,9 +1148,9 @@ namespace GameWIP::HID::Platform
         /// Device metadata and enumeration helpers
         /// ------------------------------------------------------------
 
-        [[nodiscard]] DeviceInfo deviceInfo(HANDLE device, std::wstring_view path, bool accessible)
+        [[nodiscard]] Types::DeviceInfo deviceInfo(HANDLE device, std::wstring_view path, bool accessible)
         {
-            DeviceInfo info{};
+            Types::DeviceInfo info{};
             info.path = toUtf8(path);
             info.accessible = accessible;
 
@@ -1208,7 +1208,7 @@ namespace GameWIP::HID::Platform
     /// Device discovery
     /// ------------------------------------------------------------
 
-    GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumerateDevices() noexcept
+    GameWIP::Status::Types::Result<std::vector<Types::DeviceInfo>> enumerateDevices() noexcept
     {
         try
         {
@@ -1232,7 +1232,7 @@ namespace GameWIP::HID::Platform
                 }
             } guard{devices};
 
-            std::vector<DeviceInfo> result{};
+            std::vector<Types::DeviceInfo> result{};
             for(DWORD index = 0;; ++index)
             {
                 SP_DEVICE_INTERFACE_DATA interfaceData{};
@@ -1417,7 +1417,7 @@ namespace GameWIP::HID::Platform
     }
 } // namespace GameWIP::HID::Platform
 
-namespace GameWIP::HID::Internal::Win32
+namespace GameWIP::HID::Platform::Win32::Internal
 {
     struct RawInputDecoder::Impl
     {
@@ -1429,7 +1429,7 @@ namespace GameWIP::HID::Internal::Win32
     RawInputDecoder::RawInputDecoder(RawInputDecoder &&) noexcept = default;
     RawInputDecoder &RawInputDecoder::operator=(RawInputDecoder &&) noexcept = default;
 
-    GameWIP::Status::Types::Result<void> RawInputDecoder::open(const DeviceInfo &device) noexcept
+    GameWIP::Status::Types::Result<void> RawInputDecoder::open(const Types::DeviceInfo &device) noexcept
     {
         close();
         if(device.path.empty())
@@ -1505,4 +1505,4 @@ namespace GameWIP::HID::Internal::Win32
 
         return impl_->opened.connection->decodeInputReport(descriptor, report, destination);
     }
-} // namespace GameWIP::HID::Internal::Win32
+} // namespace GameWIP::HID::Platform::Win32::Internal

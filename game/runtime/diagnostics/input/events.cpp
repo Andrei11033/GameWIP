@@ -5,6 +5,7 @@
 
 #include "control_events.h"
 #include "event_format.h"
+#include "runtime/diagnostics/internal/input_control_helpers.h"
 #include "reports.h"
 #include "logger/logging.h"
 #include "logger/message_format.h"
@@ -21,21 +22,8 @@ namespace
     namespace Logger = GameWIP::Logger;
     namespace Types = GameWIP::Input::Types;
     namespace Format = GameWIP::Game::RuntimeDiagnostics::InputEventFormat;
+    namespace ControlHelpers = GameWIP::Game::RuntimeDiagnostics::InputControlEvents::Internal;
     using LogArea = GameWIP::Game::Logging::Area;
-
-    /// ------------------------------------------------------------
-    /// Device lookup
-    /// ------------------------------------------------------------
-
-    [[nodiscard]] const Types::DeviceInfo *findDevice(const GameWIP::Input::System &input, Types::DeviceId id)
-    {
-        const auto deviceResult = input.findDevice(id);
-        if(!deviceResult.ok())
-        {
-            return nullptr;
-        }
-        return deviceResult.value();
-    }
 
     /// ------------------------------------------------------------
     /// Device connection events
@@ -50,7 +38,7 @@ namespace
             return;
         }
 
-        const Types::DeviceInfo *device = findDevice(input, deviceEvent->id);
+        const Types::DeviceInfo *device = ControlHelpers::findDevice(input, deviceEvent->id);
         Logger::Record record = Logger::record();
         record.field("event_sequence", event.sequence).field("cause", Format::eventCause(event.cause));
         if(device == nullptr)
@@ -83,14 +71,10 @@ namespace
         }
 
         // Prepare shared labels and identity fields for the event report.
-        const std::string_view label = Format::deviceLabel(*device);
-        const std::string_view name = label.empty() ? std::string_view{"Unknown"} : label;
-        const std::string_view manufacturer = device->manufacturer;
         const std::string categorySummary = Format::deviceCategorySummary(*device);
+        const Format::DeviceDisplayLabels labels = Format::deviceDisplayLabels(*device, categorySummary);
         const std::string_view kind = categorySummary.empty() ? Format::deviceKind(*device) : std::string_view{categorySummary};
-        const bool hasName = categorySummary.empty() || !Format::isGenericDeviceLabel(name);
         const std::size_t standardControls = Format::standardControlCount(*device);
-        const bool hasManufacturer = !manufacturer.empty() && (!hasName || manufacturer != name);
         record.field("device_system_instance", device->id.instance)
             .field("device_slot", device->id.slot)
             .field("device_generation", device->id.generation);
@@ -98,7 +82,7 @@ namespace
         switch(event.kind)
         {
         case Types::EventKind::DeviceConnected:
-            if(hasName && hasManufacturer)
+            if(labels.includeName && labels.includeManufacturer)
             {
                 Logger::info(
                     LogArea::Input,
@@ -106,12 +90,12 @@ namespace
                     "{} #{} connected: {} by {} ({} controls, {} standard)",
                     Logger::code(kind),
                     Logger::number(device->id.slot),
-                    Logger::quoted(name),
-                    Logger::quoted(manufacturer),
+                    Logger::quoted(labels.name),
+                    Logger::quoted(labels.manufacturer),
                     Logger::number(device->elements.size()),
                     Logger::number(standardControls));
             }
-            else if(hasName)
+            else if(labels.includeName)
             {
                 Logger::info(
                     LogArea::Input,
@@ -119,11 +103,11 @@ namespace
                     "{} #{} connected: {} ({} controls, {} standard)",
                     Logger::code(kind),
                     Logger::number(device->id.slot),
-                    Logger::quoted(name),
+                    Logger::quoted(labels.name),
                     Logger::number(device->elements.size()),
                     Logger::number(standardControls));
             }
-            else if(hasManufacturer)
+            else if(labels.includeManufacturer)
             {
                 Logger::info(
                     LogArea::Input,
@@ -131,7 +115,7 @@ namespace
                     "{} #{} connected by {} ({} controls, {} standard)",
                     Logger::code(kind),
                     Logger::number(device->id.slot),
-                    Logger::quoted(manufacturer),
+                    Logger::quoted(labels.manufacturer),
                     Logger::number(device->elements.size()),
                     Logger::number(standardControls));
             }
@@ -148,7 +132,7 @@ namespace
             }
             break;
         case Types::EventKind::DeviceDisconnected:
-            if(hasName && hasManufacturer)
+            if(labels.includeName && labels.includeManufacturer)
             {
                 Logger::info(
                     LogArea::Input,
@@ -156,10 +140,10 @@ namespace
                     "{} #{} disconnected: {} by {}",
                     Logger::code(kind),
                     Logger::number(device->id.slot),
-                    Logger::quoted(name),
-                    Logger::quoted(manufacturer));
+                    Logger::quoted(labels.name),
+                    Logger::quoted(labels.manufacturer));
             }
-            else if(hasName)
+            else if(labels.includeName)
             {
                 Logger::info(
                     LogArea::Input,
@@ -167,9 +151,9 @@ namespace
                     "{} #{} disconnected: {}",
                     Logger::code(kind),
                     Logger::number(device->id.slot),
-                    Logger::quoted(name));
+                    Logger::quoted(labels.name));
             }
-            else if(hasManufacturer)
+            else if(labels.includeManufacturer)
             {
                 Logger::info(
                     LogArea::Input,
@@ -177,7 +161,7 @@ namespace
                     "{} #{} disconnected by {}",
                     Logger::code(kind),
                     Logger::number(device->id.slot),
-                    Logger::quoted(manufacturer));
+                    Logger::quoted(labels.manufacturer));
             }
             else
             {
@@ -185,7 +169,7 @@ namespace
             }
             break;
         case Types::EventKind::DeviceChanged:
-            if(hasName && hasManufacturer)
+            if(labels.includeName && labels.includeManufacturer)
             {
                 Logger::debug(
                     LogArea::Input,
@@ -193,12 +177,12 @@ namespace
                     "{} #{} updated: {} by {} ({} controls, {} standard)",
                     Logger::code(kind),
                     Logger::number(device->id.slot),
-                    Logger::quoted(name),
-                    Logger::quoted(manufacturer),
+                    Logger::quoted(labels.name),
+                    Logger::quoted(labels.manufacturer),
                     Logger::number(device->elements.size()),
                     Logger::number(standardControls));
             }
-            else if(hasName)
+            else if(labels.includeName)
             {
                 Logger::debug(
                     LogArea::Input,
@@ -206,11 +190,11 @@ namespace
                     "{} #{} updated: {} ({} controls, {} standard)",
                     Logger::code(kind),
                     Logger::number(device->id.slot),
-                    Logger::quoted(name),
+                    Logger::quoted(labels.name),
                     Logger::number(device->elements.size()),
                     Logger::number(standardControls));
             }
-            else if(hasManufacturer)
+            else if(labels.includeManufacturer)
             {
                 Logger::debug(
                     LogArea::Input,
@@ -218,7 +202,7 @@ namespace
                     "{} #{} updated by {} ({} controls, {} standard)",
                     Logger::code(kind),
                     Logger::number(device->id.slot),
-                    Logger::quoted(manufacturer),
+                    Logger::quoted(labels.manufacturer),
                     Logger::number(device->elements.size()),
                     Logger::number(standardControls));
             }
@@ -256,7 +240,7 @@ namespace
             return;
         }
 
-        const Types::DeviceInfo *device = findDevice(input, deviceEvent->id);
+        const Types::DeviceInfo *device = ControlHelpers::findDevice(input, deviceEvent->id);
         GameWIP::Game::RuntimeDiagnostics::logInputDeviceTrace(device, deviceEvent->id, &event, captureSequence);
     }
 

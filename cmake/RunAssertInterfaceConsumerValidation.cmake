@@ -29,7 +29,7 @@ set(consumer_build_dir "${WORK_DIR}/consumer")
 file(REMOVE_RECURSE "${WORK_DIR}")
 
 # ------------------------------------------------------------
-# Configure, build, and install the project
+# Configure the project and install Assert only
 # ------------------------------------------------------------
 
 set(configure_command
@@ -64,23 +64,15 @@ if(NOT configure_result EQUAL 0)
 endif()
 
 execute_process(
-    COMMAND "${CMAKE_COMMAND}" --build "${project_build_dir}" --config "${BUILD_TYPE}" --parallel 2
-    RESULT_VARIABLE build_result
-    OUTPUT_VARIABLE build_output
-    ERROR_VARIABLE build_error
+    COMMAND
+        "${CMAKE_COMMAND}" "-DCMAKE_INSTALL_PREFIX=${install_prefix}" "-DCMAKE_INSTALL_CONFIG_NAME=${BUILD_TYPE}" -P
+        "${project_build_dir}/tools/debug/assert/cmake_install.cmake"
+    RESULT_VARIABLE install_result
+    OUTPUT_VARIABLE install_output
+    ERROR_VARIABLE install_error
 )
-if(NOT build_result EQUAL 0)
-    message(FATAL_ERROR "Interface-only Assert build failed.\n${build_output}\n${build_error}")
-endif()
-
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" --install "${project_build_dir}" --prefix "${install_prefix}" --config "${BUILD_TYPE}"
-    RESULT_VARIABLE prefix_install_result
-    OUTPUT_VARIABLE prefix_install_output
-    ERROR_VARIABLE prefix_install_error
-)
-if(NOT prefix_install_result EQUAL 0)
-    message(FATAL_ERROR "Interface-only Assert prefix installation failed.\n" "${prefix_install_output}\n${prefix_install_error}")
+if(NOT install_result EQUAL 0)
+    message(FATAL_ERROR "Interface-only Assert installation failed.\n${install_output}\n${install_error}")
 endif()
 
 # ------------------------------------------------------------

@@ -441,7 +441,6 @@ namespace GameWIP::Input::Platform::Win32
         try
         {
             // Fill in source metadata needed for grouping.
-
             source.categories |= category;
             if(source.deviceName.empty())
             {
@@ -450,13 +449,11 @@ namespace GameWIP::Input::Platform::Win32
             source.active = connected;
 
             // Resolve the identity used to group backend sources.
-
             const std::string_view deviceIdentity = logicalPersistentKey.empty() ? std::string_view{source.persistentKey} : logicalPersistentKey;
             const Types::IdentityConfidence deviceIdentityConfidence =
                 logicalIdentityConfidence == Types::IdentityConfidence::None ? source.identityConfidence : logicalIdentityConfidence;
 
             // Find or create the shared logical device.
-
             Types::DeviceInfo *descriptor = findLogicalDevice(state, deviceIdentity);
             const bool newLogicalDevice = descriptor == nullptr;
             const bool logicalWasConnected = descriptor != nullptr && descriptor->connected;
@@ -467,7 +464,6 @@ namespace GameWIP::Input::Platform::Win32
             }
 
             // Create or update the logical descriptor and source binding.
-
             const Types::DeviceId logicalId = newLogicalDevice ? Types::DeviceId{state.instance, state.nextDeviceSlot++, 1} : descriptor->id;
             DeviceBinding binding{
                 .categories = source.categories,
@@ -532,7 +528,6 @@ namespace GameWIP::Input::Platform::Win32
             descriptor->name = std::string(Internal::Helpers::preferredDeviceName(state, descriptor->sources, descriptor->name));
 
             // Add the controls reported by this backend.
-
             if(Types::hasCategory(standardControls, Types::DeviceCategory::Keyboard))
             {
                 addKeyboardElements(state, *descriptor, binding);

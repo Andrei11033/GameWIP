@@ -1,4 +1,4 @@
-/// @file hid_provider.cpp
+/// @file provider.cpp
 /// @brief Captures HID interfaces independently of window attachment.
 
 #include "base/thread_name.h"
@@ -44,6 +44,10 @@ namespace GameWIP::Input::Platform::Win32
         using HidUsage = GameWIP::HID::Types::Usage;
         using GameWIP::Status::Types::Code;
         using GameWIP::Status::Types::Status;
+
+        // ------------------------------------------------------------
+        // Device identity and diagnostic context
+        // ------------------------------------------------------------
 
         [[nodiscard]] std::string queryLogicalPersistentKey(std::string_view path) noexcept
         {
@@ -105,6 +109,10 @@ namespace GameWIP::Input::Platform::Win32
                 return status;
             }
         }
+
+        // ------------------------------------------------------------
+        // Descriptor fingerprinting
+        // ------------------------------------------------------------
 
         struct DescriptorFingerprint
         {
@@ -258,6 +266,10 @@ namespace GameWIP::Input::Platform::Win32
 
             return {fingerprint.first, fingerprint.second};
         }
+
+        // ------------------------------------------------------------
+        // Map HID descriptors to Input metadata
+        // ------------------------------------------------------------
 
         // Bound frame work while allowing report bursts across multiple devices.
         constexpr std::size_t kMaximumReportsPerCapture = 256;
@@ -610,12 +622,16 @@ namespace GameWIP::Input::Platform::Win32
             return categories;
         }
 
+        // ------------------------------------------------------------
+        // Register parsed devices and their controls
+        // ------------------------------------------------------------
+
         [[nodiscard]] Status registerHidDevice(
             HidProviderState &provider,
-            const GameWIP::HID::DeviceInfo &nativeInfo,
+            const GameWIP::HID::Types::DeviceInfo &nativeInfo,
             Internal::BackendWriter &writer,
             GameWIP::HID::DeviceConnection *openedConnection,
-            GameWIP::HID::Internal::Win32::RawInputDecoder *openedRawInputDecoder,
+            GameWIP::HID::Platform::Win32::Internal::RawInputDecoder *openedRawInputDecoder,
             std::string_view logicalPersistentKey) noexcept
         {
             if(nativeInfo.path.empty())
@@ -842,6 +858,10 @@ namespace GameWIP::Input::Platform::Win32
             }
         }
 
+        // ------------------------------------------------------------
+        // Open devices asynchronously and buffer early reports
+        // ------------------------------------------------------------
+
         [[nodiscard]] Status startHidOpenWorker(HidProviderState &provider) noexcept
         {
             static_assert(std::is_nothrow_move_constructible_v<HidOpenResult>);
@@ -928,7 +948,7 @@ namespace GameWIP::Input::Platform::Win32
         [[nodiscard]] Status replaceHidDevice(
             HidProviderState &provider,
             std::vector<HidProviderDevice>::iterator existing,
-            const GameWIP::HID::DeviceInfo &nativeInfo,
+            const GameWIP::HID::Types::DeviceInfo &nativeInfo,
             GameWIP::HID::DeviceConnection &openedConnection,
             std::string_view logicalPersistentKey,
             Internal::BackendWriter &writer) noexcept;
@@ -963,7 +983,7 @@ namespace GameWIP::Input::Platform::Win32
                        }) != provider.pendingOpenRequests.end();
         }
 
-        [[nodiscard]] Status queueHidOpen(HidProviderState &provider, const GameWIP::HID::DeviceInfo &device, HidOpenKind kind) noexcept
+        [[nodiscard]] Status queueHidOpen(HidProviderState &provider, const GameWIP::HID::Types::DeviceInfo &device, HidOpenKind kind) noexcept
         {
             if(device.path.empty())
             {
@@ -1072,6 +1092,10 @@ namespace GameWIP::Input::Platform::Win32
             }
             return status;
         }
+
+        // ------------------------------------------------------------
+        // Preserve Raw Input report order while interfaces open
+        // ------------------------------------------------------------
 
         [[nodiscard]] bool hasPendingRawInputReport(const HidProviderState &provider, std::string_view path) noexcept
         {
@@ -1224,12 +1248,16 @@ namespace GameWIP::Input::Platform::Win32
             }
         }
 
-        [[nodiscard]] const GameWIP::HID::DeviceInfo *currentHidDevice(const HidProviderState &provider, std::string_view path) noexcept
+        // ------------------------------------------------------------
+        // Apply open results and reconcile device snapshots
+        // ------------------------------------------------------------
+
+        [[nodiscard]] const GameWIP::HID::Types::DeviceInfo *currentHidDevice(const HidProviderState &provider, std::string_view path) noexcept
         {
             const auto device = std::find_if(
                 provider.discoveredDevices.begin(),
                 provider.discoveredDevices.end(),
-                [path](const GameWIP::HID::DeviceInfo &candidate)
+                [path](const GameWIP::HID::Types::DeviceInfo &candidate)
                 {
                     return candidate.path == path;
                 });
@@ -1239,7 +1267,7 @@ namespace GameWIP::Input::Platform::Win32
         [[nodiscard]] Status queueHidOpenOrRecordDrop(
             HidProviderState &provider,
             Internal::BackendWriter &writer,
-            const GameWIP::HID::DeviceInfo &device,
+            const GameWIP::HID::Types::DeviceInfo &device,
             HidOpenKind kind) noexcept
         {
             const Status status = queueHidOpen(provider, device, kind);
@@ -1265,7 +1293,7 @@ namespace GameWIP::Input::Platform::Win32
 
         [[nodiscard]] Status applyDirectHidOpenResult(
             HidProviderState &provider,
-            const GameWIP::HID::DeviceInfo &nativeInfo,
+            const GameWIP::HID::Types::DeviceInfo &nativeInfo,
             HidOpenResult &result,
             std::vector<HidProviderDevice>::iterator existing,
             Internal::BackendWriter &writer) noexcept
@@ -1378,7 +1406,7 @@ namespace GameWIP::Input::Platform::Win32
         [[nodiscard]] Status applyRawInputOpenResult(
             Internal::SystemState &state,
             HidProviderState &provider,
-            const GameWIP::HID::DeviceInfo &nativeInfo,
+            const GameWIP::HID::Types::DeviceInfo &nativeInfo,
             HidOpenResult &result,
             std::vector<HidProviderDevice>::iterator existing,
             Internal::BackendWriter &writer) noexcept
@@ -1499,7 +1527,7 @@ namespace GameWIP::Input::Platform::Win32
 
         [[nodiscard]] Status handleHidOpenFailure(
             HidProviderState &provider,
-            const GameWIP::HID::DeviceInfo &nativeInfo,
+            const GameWIP::HID::Types::DeviceInfo &nativeInfo,
             const HidOpenResult &result,
             std::vector<HidProviderDevice>::iterator existing,
             Internal::BackendWriter &writer) noexcept
@@ -1617,7 +1645,7 @@ namespace GameWIP::Input::Platform::Win32
                 }
                 provider.pendingOpenRequests.erase(pending);
 
-                const GameWIP::HID::DeviceInfo *nativeInfo = currentHidDevice(provider, result.device.path);
+                const GameWIP::HID::Types::DeviceInfo *nativeInfo = currentHidDevice(provider, result.device.path);
                 if(nativeInfo == nullptr && result.kind == HidOpenKind::RawInputDecoder)
                 {
                     nativeInfo = &result.device;
@@ -1658,7 +1686,7 @@ namespace GameWIP::Input::Platform::Win32
         [[nodiscard]] Status replaceHidDevice(
             HidProviderState &provider,
             std::vector<HidProviderDevice>::iterator existing,
-            const GameWIP::HID::DeviceInfo &nativeInfo,
+            const GameWIP::HID::Types::DeviceInfo &nativeInfo,
             GameWIP::HID::DeviceConnection &openedConnection,
             std::string_view logicalPersistentKey,
             Internal::BackendWriter &writer) noexcept
@@ -1684,14 +1712,14 @@ namespace GameWIP::Input::Platform::Win32
         [[nodiscard]] Status applyHidDeviceSnapshot(
             HidProviderState &provider,
             Internal::BackendWriter &writer,
-            std::span<const GameWIP::HID::DeviceInfo> devices) noexcept
+            std::span<const GameWIP::HID::Types::DeviceInfo> devices) noexcept
         {
             for(HidProviderDevice &binding : provider.devices)
             {
                 const auto current = std::find_if(
                     devices.begin(),
                     devices.end(),
-                    [&binding](const GameWIP::HID::DeviceInfo &candidate)
+                    [&binding](const GameWIP::HID::Types::DeviceInfo &candidate)
                     {
                         return candidate.path == binding.path;
                     });
@@ -1722,7 +1750,7 @@ namespace GameWIP::Input::Platform::Win32
                     return std::find_if(
                                devices.begin(),
                                devices.end(),
-                               [&pending](const GameWIP::HID::DeviceInfo &candidate)
+                               [&pending](const GameWIP::HID::Types::DeviceInfo &candidate)
                                {
                                    return candidate.path == pending.path;
                                }) == devices.end();
@@ -1735,7 +1763,7 @@ namespace GameWIP::Input::Platform::Win32
                     const bool removed = std::find_if(
                                              devices.begin(),
                                              devices.end(),
-                                             [&pending](const GameWIP::HID::DeviceInfo &candidate)
+                                             [&pending](const GameWIP::HID::Types::DeviceInfo &candidate)
                                              {
                                                  return candidate.path == pending.path;
                                              }) == devices.end();
@@ -1753,7 +1781,7 @@ namespace GameWIP::Input::Platform::Win32
                 }));
             provider.pendingRawInputBytes -= std::min(provider.pendingRawInputBytes, removedPendingBytes);
 
-            for(const GameWIP::HID::DeviceInfo &nativeInfo : devices)
+            for(const GameWIP::HID::Types::DeviceInfo &nativeInfo : devices)
             {
                 const auto existing = std::find_if(
                     provider.devices.begin(),
@@ -1802,6 +1830,10 @@ namespace GameWIP::Input::Platform::Win32
             }
             return {};
         }
+
+        // ------------------------------------------------------------
+        // Decode and publish reports
+        // ------------------------------------------------------------
 
         [[nodiscard]] std::optional<Types::Value> decodedValue(const GameWIP::HID::Types::DecodedInputValue &decoded) noexcept
         {
@@ -2064,10 +2096,14 @@ namespace GameWIP::Input::Platform::Win32
         }
     } // namespace
 
+    // ------------------------------------------------------------
+    // Raw Input fallback entry points
+    // ------------------------------------------------------------
+
     Status processRawInputHidReport(
         Internal::SystemState &state,
         HidProviderState &provider,
-        const GameWIP::HID::DeviceInfo &nativeInfo,
+        const GameWIP::HID::Types::DeviceInfo &nativeInfo,
         std::span<const std::byte> report) noexcept
     {
         if(nativeInfo.path.empty() || report.empty())
@@ -2245,6 +2281,10 @@ namespace GameWIP::Input::Platform::Win32
         }
     }
 
+    // ------------------------------------------------------------
+    // Provider initialization and polling
+    // ------------------------------------------------------------
+
     Status initializeHidProvider(Internal::SystemState &state, HidSystemProviderState &provider, Internal::BackendWriter &writer) noexcept
     {
         static_cast<void>(writer);
@@ -2306,7 +2346,7 @@ namespace GameWIP::Input::Platform::Win32
                 hasUpdatedSnapshot = update.value();
                 if(hasUpdatedSnapshot)
                 {
-                    for(GameWIP::HID::DeviceInfo &device : hid.discoveredDevices)
+                    for(GameWIP::HID::Types::DeviceInfo &device : hid.discoveredDevices)
                     {
                         canonicalizeHidInterfacePath(device.path);
                     }

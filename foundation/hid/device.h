@@ -13,14 +13,8 @@
 #include <string>
 #include <vector>
 
-namespace GameWIP::HID
+namespace GameWIP::HID::Types
 {
-    namespace Internal
-    {
-        class DeviceConnectionState;
-        class DeviceMonitorState;
-    } // namespace Internal
-
     /// ------------------------------------------------------------
     /// Device metadata
     /// ------------------------------------------------------------
@@ -64,6 +58,15 @@ namespace GameWIP::HID
         GameWIP::Status::Types::Status operationStatus{}; ///< Device operation status; may be a failure.
         std::size_t bytesWritten = 0;                     ///< Bytes copied to the caller's destination.
     };
+} // namespace GameWIP::HID::Types
+
+namespace GameWIP::HID
+{
+    namespace Internal
+    {
+        class DeviceConnectionState;
+        class DeviceMonitorState;
+    } // namespace Internal
 
     /// ------------------------------------------------------------
     /// Device connection
@@ -89,7 +92,9 @@ namespace GameWIP::HID
 
         // Connection state
         /// @brief Opens the interface identified by its enumerated UTF-8 path.
-        [[nodiscard]] GameWIP::Status::Types::Result<void> open(const DeviceInfo &device, DeviceConfiguration configuration = {}) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<void> open(
+            const Types::DeviceInfo &device,
+            Types::DeviceConfiguration configuration = {}) noexcept;
 
         /// @brief Closes the interface, stops the Feature worker, and cancels queued requests.
         void close() noexcept;
@@ -98,7 +103,7 @@ namespace GameWIP::HID
         [[nodiscard]] bool isOpen() const noexcept;
 
         /// @brief Returns the opened device's metadata while connected.
-        [[nodiscard]] const DeviceInfo *info() const noexcept;
+        [[nodiscard]] const Types::DeviceInfo *info() const noexcept;
 
         /// @brief Returns the portable report layout while connected.
         [[nodiscard]] const Types::Descriptor *descriptor() const noexcept;
@@ -128,7 +133,7 @@ namespace GameWIP::HID
         [[nodiscard]] GameWIP::Status::Types::Result<std::uint64_t> requestFeatureReport(std::uint8_t reportId) noexcept;
 
         /// @brief Copies the oldest completed Feature report, or returns WouldBlock.
-        [[nodiscard]] GameWIP::Status::Types::Result<FeatureReportCompletion> pollFeatureReport(std::span<std::byte> destination) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::FeatureReportCompletion> pollFeatureReport(std::span<std::byte> destination) noexcept;
 
     private:
         std::unique_ptr<Internal::DeviceConnectionState> state_{};
@@ -139,7 +144,7 @@ namespace GameWIP::HID
     /// ------------------------------------------------------------
 
     /// @brief Enumerates the HID interfaces visible to the current process.
-    [[nodiscard]] GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumerateDevices() noexcept;
+    [[nodiscard]] GameWIP::Status::Types::Result<std::vector<Types::DeviceInfo>> enumerateDevices() noexcept;
 
     /// @brief Monitors HID interfaces without blocking the caller during discovery.
     /// @details The first snapshot is enumerated in the background. Native device notifications trigger later snapshots. Discovery does not
@@ -165,7 +170,7 @@ namespace GameWIP::HID
 
         /// @brief Takes a completed device snapshot without waiting.
         /// @details Returns `false` when no snapshot is ready. A successful update replaces `destination`.
-        [[nodiscard]] GameWIP::Status::Types::Result<bool> poll(std::vector<DeviceInfo> &destination) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<bool> poll(std::vector<Types::DeviceInfo> &destination) noexcept;
 
         /// @brief Reports whether the monitor is open.
         [[nodiscard]] bool isOpen() const noexcept;

@@ -13,9 +13,9 @@
 #include <new>
 #include <utility>
 
-namespace GameWIP::Input::Synthetic
+namespace GameWIP::Input::Internal
 {
-    struct Source::Impl
+    struct SyntheticSourceState
     {
         // Attached session
         System *system = nullptr;
@@ -32,6 +32,10 @@ namespace GameWIP::Input::Synthetic
         };
         std::vector<OwnedDevice> devices{};
     };
+} // namespace GameWIP::Input::Internal
+
+namespace GameWIP::Input::Synthetic
+{
 
     namespace
     {
@@ -42,8 +46,7 @@ namespace GameWIP::Input::Synthetic
             return GameWIP::Status::Types::Status(code);
         }
 
-        template <typename SourceState>
-        [[nodiscard]] bool ownsDevice(const SourceState &source, const Internal::SystemState &state, Types::DeviceId id) noexcept
+        [[nodiscard]] bool ownsDevice(const Internal::SyntheticSourceState &source, const Internal::SystemState &state, Types::DeviceId id) noexcept
         {
             const Types::DeviceId current = state.resolveDeviceId(id);
             return std::any_of(
@@ -55,8 +58,7 @@ namespace GameWIP::Input::Synthetic
                 });
         }
 
-        template <typename SourceState>
-        [[nodiscard]] bool ownsElement(const SourceState &source, const Internal::SystemState &state, Types::ElementId id) noexcept
+        [[nodiscard]] bool ownsElement(const Internal::SyntheticSourceState &source, const Internal::SystemState &state, Types::ElementId id) noexcept
         {
             id = state.resolveElementId(id);
             const Types::DeviceId device = state.resolveDeviceId(id.device);
@@ -103,7 +105,7 @@ namespace GameWIP::Input::Synthetic
     /// ------------------------------------------------------------
 
     Source::Source() noexcept
-        : impl_(std::unique_ptr<Impl>(new (std::nothrow) Impl{}))
+        : impl_(std::unique_ptr<Internal::SyntheticSourceState>(new (std::nothrow) Internal::SyntheticSourceState{}))
     {
     }
 
@@ -413,7 +415,7 @@ namespace GameWIP::Input::Synthetic
                 device.elements.push_back(std::move(element));
             }
 
-            Impl::OwnedDevice ownedDevice{};
+            Internal::SyntheticSourceState::OwnedDevice ownedDevice{};
             ownedDevice.sourcePersistentKey = std::move(sourcePersistentKey);
             ownedDevice.elements.reserve(device.elements.size());
 
@@ -526,7 +528,7 @@ namespace GameWIP::Input::Synthetic
         const auto owned = std::find_if(
             impl_->devices.begin(),
             impl_->devices.end(),
-            [&state, resolvedDevice](const Impl::OwnedDevice &candidate)
+            [&state, resolvedDevice](const Internal::SyntheticSourceState::OwnedDevice &candidate)
             {
                 return state.resolveDeviceId(candidate.id) == resolvedDevice;
             });

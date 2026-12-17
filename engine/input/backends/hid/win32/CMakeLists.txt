@@ -1,4 +1,3 @@
-target_sources(
-    Input
-    PRIVATE backend_policy.h internal/provider.h internal/state.h attachment.cpp module.cpp provider.cpp
-)
+add_subdirectory(internal)
+
+target_sources(Input PRIVATE backend_policy.h attachment.cpp module.cpp provider.cpp)

@@ -1,4 +1,4 @@
-/// @file processor_input_events.cpp
+/// @file input_events.cpp
 /// @brief Processes Input events and text bindings.
 #include "action/internal/processor_helpers.h"
 
@@ -6,7 +6,6 @@
 #include "input/query.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <variant>

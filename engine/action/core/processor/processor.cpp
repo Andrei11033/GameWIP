@@ -5,6 +5,7 @@
 
 #include "action/internal/action_state.h"
 #include "action/internal/helpers/action_helpers.h"
+#include "action/internal/processor_helpers.h"
 #include "status/result.h"
 
 #include <algorithm>
@@ -22,34 +23,6 @@ namespace GameWIP::Action
         [[nodiscard]] Status failure(Code code) noexcept
         {
             return Status(code);
-        }
-
-        void initializeEffectiveContexts(Internal::ProcessorState &state)
-        {
-            const auto &definitions = state.map->definition.contexts;
-            std::optional<std::size_t> exclusive{};
-
-            for(std::size_t index = 0; index < definitions.size(); ++index)
-            {
-                if(!state.contexts[index].active || definitions[index].mode != Types::ContextMode::Exclusive)
-                {
-                    continue;
-                }
-
-                if(!exclusive.has_value() || definitions[index].priority > definitions[*exclusive].priority)
-                {
-                    exclusive = index;
-                }
-            }
-
-            for(std::size_t index = 0; index < definitions.size(); ++index)
-            {
-                const bool enabled = state.contexts[index].active;
-                state.contexts[index].effective =
-                    enabled &&
-                    (!exclusive.has_value() || index == *exclusive ||
-                     (definitions[index].mode == Types::ContextMode::Overlay && definitions[index].priority >= definitions[*exclusive].priority));
-            }
         }
     } // namespace
 
@@ -106,7 +79,7 @@ namespace GameWIP::Action
             {
                 state->contexts[index].active = state->map->definition.contexts[index].activeByDefault;
             }
-            initializeEffectiveContexts(*state);
+            Internal::updateEffectiveContexts(*state);
 
             // Create one runtime record for every profile binding.
             for(const Types::Binding::Info &binding : state->profile.state_->bindings)

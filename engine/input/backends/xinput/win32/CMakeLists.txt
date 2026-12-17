@@ -1,4 +1,3 @@
-target_sources(
-    Input
-    PRIVATE backend_policy.h internal/provider.h internal/state.h internal/helpers/xinput.cpp module.cpp provider.cpp
-)
+add_subdirectory(internal)
+
+target_sources(Input PRIVATE backend_policy.h module.cpp provider.cpp provider_capture.cpp)

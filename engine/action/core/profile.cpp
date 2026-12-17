@@ -193,6 +193,7 @@ namespace GameWIP::Action
         }
         return *this;
     }
+
     BindingBuilder::~BindingBuilder() = default;
 
     BindingBuilder &BindingBuilder::chord(std::span<const Types::Binding::ControlSelector> controls, Types::Binding::Gesture gesture)

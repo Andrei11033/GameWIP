@@ -25,7 +25,7 @@ Use @ref project_testing for configure/build commands, reporting, CTest behavior
 
 The focused suite covers:
 
-- Every `ErrorCode` symbolic name, status defaults, and public status helpers.
+- Every shared `Status::Types::Code` name, status defaults, and public status helpers.
 - Reader and Writer construction, move-only behavior, default capabilities, flush validation, close, position, size, and seek behavior.
 - MemoryReader source forms, temporary-source rejection, reads, overlapping destinations, end-of-stream, seeks, position, size, move state, and close
   state.

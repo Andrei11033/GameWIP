@@ -26,7 +26,19 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
     /// Device summaries
     /// ------------------------------------------------------------
 
+    struct DeviceDisplayLabels
+    {
+        // Candidate labels
+        std::string_view name;
+        std::string_view manufacturer;
+
+        // Display decisions
+        bool includeName = false;
+        bool includeManufacturer = false;
+    };
+
     [[nodiscard]] std::string_view deviceLabel(const Input::Types::DeviceInfo &device) noexcept;
+    [[nodiscard]] DeviceDisplayLabels deviceDisplayLabels(const Input::Types::DeviceInfo &device, std::string_view categorySummary) noexcept;
     [[nodiscard]] std::string deviceCategorySummary(const Input::Types::DeviceInfo &device);
     [[nodiscard]] bool isGenericDeviceLabel(std::string_view label) noexcept;
     [[nodiscard]] std::size_t standardControlCount(const Input::Types::DeviceInfo &device);

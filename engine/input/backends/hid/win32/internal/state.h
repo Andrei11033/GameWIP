@@ -3,7 +3,7 @@
 #pragma once
 
 #include "hid/device.h"
-#include "hid/device/internal/win32/raw_input_decoder.h"
+#include "hid/device/platform/win32/internal/raw_input_decoder.h"
 #include "input/platform/win32/internal/device_registry.h"
 
 #include <array>
@@ -46,7 +46,7 @@ namespace GameWIP::Input::Internal::Backends::Hid::Win32
     {
         std::string path{};
         GameWIP::HID::DeviceConnection connection{};
-        GameWIP::HID::Internal::Win32::RawInputDecoder rawInputDecoder{};
+        GameWIP::HID::Platform::Win32::Internal::RawInputDecoder rawInputDecoder{};
         Types::DeviceId inputDevice{};
         std::string sourcePersistentKey{};
         std::array<std::uint64_t, 2> descriptorFingerprint{};
@@ -68,18 +68,18 @@ namespace GameWIP::Input::Internal::Backends::Hid::Win32
     {
         std::uint64_t id = 0;
         OpenKind kind = OpenKind::DeviceConnection;
-        GameWIP::HID::DeviceInfo device{};
+        GameWIP::HID::Types::DeviceInfo device{};
     };
 
     struct OpenResult
     {
         std::uint64_t id = 0;
         OpenKind kind = OpenKind::DeviceConnection;
-        GameWIP::HID::DeviceInfo device{};
+        GameWIP::HID::Types::DeviceInfo device{};
         std::string logicalPersistentKey{};
         GameWIP::Status::Types::Status status{};
         GameWIP::HID::DeviceConnection connection{};
-        GameWIP::HID::Internal::Win32::RawInputDecoder rawInputDecoder{};
+        GameWIP::HID::Platform::Win32::Internal::RawInputDecoder rawInputDecoder{};
     };
 
     struct PendingOpen
@@ -107,7 +107,7 @@ namespace GameWIP::Input::Internal::Backends::Hid::Win32
 
         ::GameWIP::Input::Internal::SystemState *systemState = nullptr;
         GameWIP::HID::DeviceMonitor monitor{};
-        std::vector<GameWIP::HID::DeviceInfo> discoveredDevices{};
+        std::vector<GameWIP::HID::Types::DeviceInfo> discoveredDevices{};
         std::vector<Device> devices{};
         std::vector<GameWIP::HID::Types::DecodedInputValue> decodedValues{};
         std::vector<Types::HidFieldValue> fieldScratch{};
@@ -131,7 +131,7 @@ namespace GameWIP::Input::Internal::Backends::Hid::Win32
     struct RawInputDevice
     {
         HANDLE nativeDevice = nullptr;
-        GameWIP::HID::DeviceInfo info{};
+        GameWIP::HID::Types::DeviceInfo info{};
         std::uint64_t seenGeneration = 0;
     };
 

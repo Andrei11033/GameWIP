@@ -72,17 +72,21 @@ void testProfiles(TestSupport::Context &context)
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
     static_cast<void>(context.expectTrue("profile binding activates", fixture.update(processor)));
     const auto fireAction = map.findAction("player.fire");
-    static_cast<void>(context.expectTrue("profile action is active", fireAction.has_value() && processor.state(*fireAction)->active));
+    if(!context.expectTrue("profile action resolves", fireAction.has_value()))
+    {
+        return;
+    }
+    static_cast<void>(expectActionActive(context, processor, *fireAction, true, "profile action is active"));
 
     Action::Profile unchangedProfile = processor.profile();
     static_cast<void>(context.expectTrue("unchanged profile reapplies", processor.applyProfile(std::move(unchangedProfile)).ok()));
-    static_cast<void>(context.expectTrue("unchanged binding retains runtime state", processor.state(*fireAction)->active));
+    static_cast<void>(expectActionActive(context, processor, *fireAction, true, "unchanged binding retains runtime state"));
 
     Action::Profile disabledProfile = processor.profile();
     static_cast<void>(context.expectTrue("profile binding can be disabled for apply", disabledProfile.setBindingEnabled({1}, false).ok()));
     static_cast<void>(context.expectTrue("edited profile applies", processor.applyProfile(std::move(disabledProfile)).ok()));
-    static_cast<void>(
-        context.expectTrue("disabled binding releases on the next frame", fixture.update(processor) && !processor.state(*fireAction)->active));
+    static_cast<void>(context.expectTrue("disabled binding's next frame processes", fixture.update(processor)));
+    static_cast<void>(expectActionActive(context, processor, *fireAction, false, "disabled binding releases on the next frame"));
 
     const auto unknownAction = profile.addBinding(chordBinding("missing.action", "gameplay", std::span{&keyA, 1}));
     static_cast<void>(context.expectEq("unknown binding action is rejected", Code::NotFound, unknownAction.status().code()));

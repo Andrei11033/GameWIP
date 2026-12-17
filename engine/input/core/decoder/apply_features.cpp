@@ -167,7 +167,7 @@ namespace GameWIP::Input
                         nextTransport.source = proposal.source;
                         nextTransport.transportLocator = source->transportLocator;
 
-                        GameWIP::HID::DeviceInfo device{};
+                        GameWIP::HID::Types::DeviceInfo device{};
                         device.path = source->transportLocator;
                         device.name = source->descriptor.name;
                         device.manufacturer = source->descriptor.manufacturer;
@@ -181,7 +181,7 @@ namespace GameWIP::Input
                             device.productId = *source->descriptor.productId;
                         }
 
-                        const GameWIP::HID::DeviceConfiguration configuration{
+                        const GameWIP::HID::Types::DeviceConfiguration configuration{
                             .maximumPendingFeatureRequests = entry.options.maximumPendingFeatureRequests,
                             .maximumFeatureReportBytes = entry.options.maximumFeatureReportBytes,
                         };
@@ -294,7 +294,7 @@ namespace GameWIP::Input
                             break;
                         }
 
-                        const GameWIP::HID::FeatureReportCompletion &completion = pollResult.value();
+                        const GameWIP::HID::Types::FeatureReportCompletion &completion = pollResult.value();
                         auto request = std::find_if(
                             entry.pendingFeatureRequests.begin(),
                             entry.pendingFeatureRequests.end(),

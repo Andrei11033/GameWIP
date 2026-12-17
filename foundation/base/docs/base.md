@@ -30,7 +30,7 @@ Include `base/thread_name.h` and call
 The call is best effort and does not report platform errors. Its platform
 implementation uses `SetThreadDescription` on Win32, `prctl(PR_SET_NAME)` on
 Linux, and `pthread_setname_np` on macOS. Base caps Linux and macOS names at 15
-characters for portable labels; unsupported platforms leave the name unchanged.
+characters for portable labels; unsupported platforms fail during configuration.
 Keep profiler naming separate so profiler labels remain available when profiling
 is enabled.
 

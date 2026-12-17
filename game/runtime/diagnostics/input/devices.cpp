@@ -74,17 +74,14 @@ namespace GameWIP::Game::RuntimeDiagnostics
             else if(logDevices)
             {
                 const std::string backends = Format::backendSummary(device.sources);
-                const std::string_view label = Format::deviceLabel(device);
-                const std::string_view name = label.empty() ? std::string_view{"Unknown"} : label;
                 const std::string categorySummary = Format::deviceCategorySummary(device);
+                const Format::DeviceDisplayLabels labels = Format::deviceDisplayLabels(device, categorySummary);
                 const std::string_view kind = categorySummary.empty() ? Format::deviceKind(device) : std::string_view{categorySummary};
-                const bool hasName = categorySummary.empty() || !Format::isGenericDeviceLabel(name);
-                const bool hasManufacturer = !device.manufacturer.empty() && (!hasName || device.manufacturer != name);
                 Logger::Record record = Logger::record();
                 record.field("device_system_instance", device.id.instance)
                     .field("device_slot", device.id.slot)
                     .field("device_generation", device.id.generation);
-                if(hasName && hasManufacturer)
+                if(labels.includeName && labels.includeManufacturer)
                 {
                     Logger::debug(
                         LogArea::Input,
@@ -92,13 +89,13 @@ namespace GameWIP::Game::RuntimeDiagnostics
                         "{} #{}: {} by {} ({} controls, {} standard; {})",
                         Logger::code(kind),
                         Logger::number(device.id.slot),
-                        Logger::quoted(name),
-                        Logger::quoted(device.manufacturer),
+                        Logger::quoted(labels.name),
+                        Logger::quoted(labels.manufacturer),
                         Logger::number(device.elements.size()),
                         Logger::number(Format::standardControlCount(device)),
                         Logger::code(backends));
                 }
-                else if(hasName)
+                else if(labels.includeName)
                 {
                     Logger::debug(
                         LogArea::Input,
@@ -106,12 +103,12 @@ namespace GameWIP::Game::RuntimeDiagnostics
                         "{} #{}: {} ({} controls, {} standard; {})",
                         Logger::code(kind),
                         Logger::number(device.id.slot),
-                        Logger::quoted(name),
+                        Logger::quoted(labels.name),
                         Logger::number(device.elements.size()),
                         Logger::number(Format::standardControlCount(device)),
                         Logger::code(backends));
                 }
-                else if(hasManufacturer)
+                else if(labels.includeManufacturer)
                 {
                     Logger::debug(
                         LogArea::Input,
@@ -119,7 +116,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
                         "{} #{} by {} ({} controls, {} standard; {})",
                         Logger::code(kind),
                         Logger::number(device.id.slot),
-                        Logger::quoted(device.manufacturer),
+                        Logger::quoted(labels.manufacturer),
                         Logger::number(device.elements.size()),
                         Logger::number(Format::standardControlCount(device)),
                         Logger::code(backends));

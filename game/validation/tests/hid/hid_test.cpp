@@ -131,7 +131,7 @@ namespace
             return;
         }
 
-        std::vector<HID::DeviceInfo> devices{};
+        std::vector<HID::Types::DeviceInfo> devices{};
         bool receivedSnapshot = false;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
         while(std::chrono::steady_clock::now() < deadline)

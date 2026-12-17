@@ -28,7 +28,7 @@ if(!monitor.open().ok())
     return;
 }
 
-std::vector<GameWIP::HID::DeviceInfo> devices;
+std::vector<GameWIP::HID::Types::DeviceInfo> devices;
 for(;;)
 {
     const auto updated = monitor.poll(devices);
@@ -47,8 +47,8 @@ for(;;)
 monitor.close();
 ```
 
-Use the UTF-8 `DeviceInfo::path` from a snapshot to open a connection. Names,
-serial numbers, and vendor/product IDs can be unavailable; the path is the
+Use a snapshot's UTF-8 `DeviceInfo::path` to open a connection. Names, serial
+numbers, and vendor/product IDs can be unavailable; the path is the
 transport locator for the current enumeration and should not be treated as a
 portable persistent identity. `accessible` indicates the probe result only;
 permissions or another process may still prevent the requested open.

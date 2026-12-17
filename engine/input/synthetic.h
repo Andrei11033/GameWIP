@@ -10,6 +10,11 @@
 #include <string_view>
 #include <vector>
 
+namespace GameWIP::Input::Internal
+{
+    struct SyntheticSourceState;
+} // namespace GameWIP::Input::Internal
+
 namespace GameWIP::Input::Types
 {
     /// @brief Description used to create one synthetic element.
@@ -193,7 +198,6 @@ namespace GameWIP::Input::Synthetic
             std::optional<Types::ReportingMode> expectedReporting,
             Types::Timestamp when) noexcept;
 
-        struct Impl;
-        std::unique_ptr<Impl> impl_{};
+        std::unique_ptr<Internal::SyntheticSourceState> impl_{};
     };
 } // namespace GameWIP::Input::Synthetic

@@ -404,7 +404,6 @@ namespace GameWIP::Input::Types
         friend class GameWIP::Input::System;
 
         // Change summaries
-
         struct ElementChangeSummary
         {
             std::uint32_t changeCount = 0;

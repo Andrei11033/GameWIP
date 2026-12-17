@@ -23,6 +23,22 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputEventFormat
         return device.displayName.empty() ? std::string_view{device.name} : std::string_view{device.displayName};
     }
 
+    DeviceDisplayLabels deviceDisplayLabels(const Input::Types::DeviceInfo &device, std::string_view categorySummary) noexcept
+    {
+        const std::string_view label = deviceLabel(device);
+        const std::string_view name = label.empty() ? std::string_view{"Unknown"} : label;
+        const std::string_view manufacturer = device.manufacturer;
+        const bool includeName = categorySummary.empty() || !isGenericDeviceLabel(name);
+        const bool includeManufacturer = !manufacturer.empty() && (!includeName || manufacturer != name);
+
+        return {
+            .name = name,
+            .manufacturer = manufacturer,
+            .includeName = includeName,
+            .includeManufacturer = includeManufacturer,
+        };
+    }
+
     std::string deviceCategorySummary(const Input::Types::DeviceInfo &device)
     {
         using Category = Input::Types::DeviceCategory;

@@ -19,7 +19,7 @@
 
 namespace
 {
-    namespace Color = GameWIP::Profiling::Color;
+    namespace Color = GameWIP::Game::Runtime::Profiling::Color;
     namespace Logger = GameWIP::Logger;
     namespace Diagnostics = GameWIP::Game::RuntimeDiagnostics;
     using LogArea = GameWIP::Game::Logging::Area;
@@ -94,7 +94,7 @@ namespace GameWIP::Game::Runtime
             Desktop::Types::Events::PumpResult events = Desktop::Types::Events::PumpResult::success({});
 
             // Mark this frame before event processing and Input capture begin.
-            Profiling::frameMark();
+            GameWIP::Game::Runtime::Profiling::frameMark();
             GAMEWIP_PROFILE_ZONE("Runtime event cycle", Color::kFrame);
 
             if(!window.hasCloseRequest())

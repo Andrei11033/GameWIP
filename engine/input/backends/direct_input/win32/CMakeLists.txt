@@ -1,1 +1,3 @@
-target_sources(Input PRIVATE backend_policy.h module.cpp provider.cpp poll.cpp)
+add_subdirectory(internal)
+
+target_sources(Input PRIVATE backend_policy.h module.cpp poll.cpp provider.cpp)

@@ -1,13 +1,14 @@
 /// @file raw_input_decoder.h
-/// @brief Private HID-library adapter for reports delivered by Windows Raw Input.
+/// @brief Private Win32 adapter for reports delivered by Raw Input.
 #pragma once
 
 #include "hid/device.h"
 
+#include <cstddef>
 #include <memory>
 #include <span>
 
-namespace GameWIP::HID::Internal::Win32
+namespace GameWIP::HID::Platform::Win32::Internal
 {
     /// @brief Parses a Win32 HID interface for reports delivered by Raw Input.
     /// @details The decoder opens the interface without read or write access. Windows supplies reports through the attached Raw Input
@@ -24,7 +25,7 @@ namespace GameWIP::HID::Internal::Win32
         RawInputDecoder &operator=(RawInputDecoder &&) noexcept;
 
         /// @brief Opens the descriptor for an interface identified by its HID path.
-        [[nodiscard]] GameWIP::Status::Types::Result<void> open(const DeviceInfo &device) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<void> open(const Types::DeviceInfo &device) noexcept;
 
         /// @brief Closes the descriptor and releases its native decode state.
         void close() noexcept;
@@ -48,4 +49,4 @@ namespace GameWIP::HID::Internal::Win32
         struct Impl;
         std::unique_ptr<Impl> impl_{};
     };
-} // namespace GameWIP::HID::Internal::Win32
+} // namespace GameWIP::HID::Platform::Win32::Internal

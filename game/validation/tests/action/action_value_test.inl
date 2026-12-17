@@ -117,26 +117,30 @@ void testValuesAndText(TestSupport::Context &context)
     static_cast<void>(fixture.source.commitText(Input::Types::SurfaceId{7}, "hello"));
     static_cast<void>(context.expectTrue("absolute, relative, vector, and text events process", fixture.update(processor)));
 
-    const auto *moveValue = std::get_if<float>(&processor.state(*moveAction)->value);
+    const Action::Types::ActionState *moveState = processor.state(*moveAction);
+    const auto *moveValue = moveState == nullptr ? nullptr : std::get_if<float>(&moveState->value);
     static_cast<void>(context.expectTrue(
         "contributions sum per device before strongest-device selection",
         moveValue != nullptr && std::fabs(*moveValue - 0.5F) < 0.0001F));
-    static_cast<void>(context.expectTrue("scalar action activates above its threshold", processor.state(*moveAction)->active));
+    static_cast<void>(expectActionActive(context, processor, *moveAction, true, "scalar action activates above its threshold"));
     static_cast<void>(context.expectTrue(
         "scalar value callback reports the combined value",
         moveCallbacks.valuesChanged != 0 && std::get_if<float>(&moveCallbacks.lastActionValue) != nullptr &&
             std::fabs(*std::get_if<float>(&moveCallbacks.lastActionValue) - 0.5F) < 0.0001F));
 
-    const auto *relativeValue = std::get_if<float>(&processor.state(*lookAction)->value);
+    const Action::Types::ActionState *lookState = processor.state(*lookAction);
+    const auto *relativeValue = lookState == nullptr ? nullptr : std::get_if<float>(&lookState->value);
     static_cast<void>(context.expectTrue("relative input contributes its current frame delta", relativeValue != nullptr && *relativeValue == 1.25F));
-    const auto *genericValue = std::get_if<Input::Types::Vector3F32>(&processor.state(*genericAction)->value);
+    const Action::Types::ActionState *genericState = processor.state(*genericAction);
+    const auto *genericValue = genericState == nullptr ? nullptr : std::get_if<Input::Types::Vector3F32>(&genericState->value);
     static_cast<void>(context.expectTrue(
         "generic Value action preserves an unhandled vector value",
         genericValue != nullptr && *genericValue == Input::Types::Vector3F32{1.0F, 2.0F, 3.0F}));
     static_cast<void>(context.expectTrue("text action receives committed UTF-8", textCallbacks.textReceived == 1 && textCallbacks.text == "hello"));
 
     static_cast<void>(context.expectTrue("next frame processes without new relative reports", fixture.update(processor)));
-    relativeValue = std::get_if<float>(&processor.state(*lookAction)->value);
+    lookState = processor.state(*lookAction);
+    relativeValue = lookState == nullptr ? nullptr : std::get_if<float>(&lookState->value);
     static_cast<void>(context.expectTrue("relative contribution resets instead of accumulating", relativeValue != nullptr && *relativeValue == 0.0F));
 
     const Action::Types::Binding::ControlSelector ambiguousAxis = Action::Types::Binding::ControlSelector::matching(
@@ -176,15 +180,17 @@ void testValuesAndText(TestSupport::Context &context)
         "value binding reports ambiguous controls",
         Action::Types::Binding::Status::Ambiguous,
         ambiguousValueProcessor.bindingStatus({1})));
+    const Action::Types::ActionState *ambiguousValueState = ambiguousValueProcessor.state(*ambiguousValueAction);
     static_cast<void>(context.expectTrue(
         "ambiguous raw values are not exposed by the action",
-        std::holds_alternative<std::monostate>(ambiguousValueProcessor.state(*ambiguousValueAction)->value)));
+        ambiguousValueState != nullptr && std::holds_alternative<std::monostate>(ambiguousValueState->value)));
 
     static_cast<void>(context.expectTrue("primary synthetic device disconnects", fixture.source.removeDevice(fixture.primaryDevice).ok()));
     static_cast<void>(context.expectTrue("device disconnect is processed", fixture.update(processor)));
+    genericState = processor.state(*genericAction);
     static_cast<void>(context.expectTrue(
         "generic value state clears on device disconnect",
-        std::holds_alternative<std::monostate>(processor.state(*genericAction)->value)));
+        genericState != nullptr && std::holds_alternative<std::monostate>(genericState->value)));
 }
 
 /// @brief Keeps large numeric mappings finite and preserves radial direction.
@@ -258,11 +264,13 @@ void testNumericMappingLimits(TestSupport::Context &context)
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.vectorValue, Input::Types::Vector3F32{maximum, maximum, 0.0F}));
     static_cast<void>(context.expectTrue("large numeric samples process", fixture.update(processor)));
 
-    const float *largeValue = std::get_if<float>(&processor.state(*largeAction)->value);
+    const Action::Types::ActionState *largeState = processor.state(*largeAction);
+    const float *largeValue = largeState == nullptr ? nullptr : std::get_if<float>(&largeState->value);
     static_cast<void>(context.expectTrue(
         "scalar curve overflow saturates to a finite value",
         largeValue != nullptr && std::isfinite(*largeValue) && *largeValue == maximum));
-    const float *radialValue = std::get_if<float>(&processor.state(*radialAction)->value);
+    const Action::Types::ActionState *radialState = processor.state(*radialAction);
+    const float *radialValue = radialState == nullptr ? nullptr : std::get_if<float>(&radialState->value);
     static_cast<void>(context.expectTrue(
         "radial mapping preserves direction for large vectors",
         radialValue != nullptr && std::isfinite(*radialValue) && std::fabs(*radialValue - 0.70710678F) < 0.0001F));

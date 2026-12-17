@@ -124,7 +124,7 @@ int main(int argc, char **argv)
 {
     GameWIP::Base::setCurrentThreadName("GameWIP Main");
     GAMEWIP_PROFILE_THREAD_NAME("GameWIP Main");
-    GAMEWIP_PROFILE_ZONE("GameWIP process", GameWIP::Profiling::Color::kProcess);
+    GAMEWIP_PROFILE_ZONE("GameWIP process", GameWIP::Game::Runtime::Profiling::Color::kProcess);
 
     // Keep utility-only invocations independent from validation so packaging and
     // smoke-test scripts can query metadata from any build configuration.
@@ -154,8 +154,8 @@ int main(int argc, char **argv)
 
     if(GameWIP::Validation::shouldRunTests(startupArgumentCount, startupArgumentValues))
     {
-        GameWIP::Profiling::frameMark();
-        GAMEWIP_PROFILE_ZONE("Startup validation", GameWIP::Profiling::Color::kValidation);
+        GameWIP::Game::Runtime::Profiling::frameMark();
+        GAMEWIP_PROFILE_ZONE("Startup validation", GameWIP::Game::Runtime::Profiling::Color::kValidation);
         tests = GameWIP::Validation::runTests(startupArgumentCount, startupArgumentValues);
     }
 
@@ -173,8 +173,8 @@ int main(int argc, char **argv)
     // collected from a build whose reusable-library checks already failed.
     GameWIP::Validation::BenchmarkResult benchmarks;
     {
-        GameWIP::Profiling::frameMark();
-        GAMEWIP_PROFILE_ZONE("Startup benchmarks", GameWIP::Profiling::Color::kBenchmark);
+        GameWIP::Game::Runtime::Profiling::frameMark();
+        GAMEWIP_PROFILE_ZONE("Startup benchmarks", GameWIP::Game::Runtime::Profiling::Color::kBenchmark);
         benchmarks = GameWIP::Validation::runBenchmarks(startupArgumentCount, startupArgumentValues);
     }
 

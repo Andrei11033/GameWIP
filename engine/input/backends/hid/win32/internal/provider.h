@@ -33,7 +33,7 @@ namespace GameWIP::Input::Platform::Win32
     [[nodiscard]] GameWIP::Status::Types::Status processRawInputHidReport(
         Internal::SystemState &state,
         HidProviderState &provider,
-        const GameWIP::HID::DeviceInfo &nativeInfo,
+        const GameWIP::HID::Types::DeviceInfo &nativeInfo,
         std::span<const std::byte> report) noexcept;
     void disconnectRawInputHidDevice(Internal::SystemState &state, HidProviderState &provider, std::string_view path) noexcept;
     void detachRawInputHidDevices(Internal::SystemState &state, HidProviderState &provider) noexcept;

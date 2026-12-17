@@ -10,6 +10,9 @@
 
 namespace GameWIP::Action::Internal::Helpers
 {
+    // ------------------------------------------------------------
+    // Translate selectors and match Input descriptors
+    // ------------------------------------------------------------
 
     Input::Types::DeviceSelector inputSelector(const Types::Binding::DeviceSelector &selector) noexcept
     {
@@ -41,6 +44,10 @@ namespace GameWIP::Action::Internal::Helpers
     {
         return Input::Query::matches(device, inputSelector(selector.device)) && Input::Query::matches(element, inputSelector(selector.element));
     }
+
+    // ------------------------------------------------------------
+    // Resolve Input identities and values
+    // ------------------------------------------------------------
 
     bool sameIdentity(Input::Types::ControlIdentity left, Input::Types::ControlIdentity right) noexcept
     {
@@ -197,6 +204,10 @@ namespace GameWIP::Action::Internal::Helpers
             value);
     }
 
+    // ------------------------------------------------------------
+    // Inspect binding sources
+    // ------------------------------------------------------------
+
     const Types::Binding::ControlSelector *selectorAt(const Types::Binding::Source &source, std::size_t index) noexcept
     {
         return std::visit(
@@ -252,5 +263,4 @@ namespace GameWIP::Action::Internal::Helpers
             },
             source);
     }
-
 } // namespace GameWIP::Action::Internal::Helpers

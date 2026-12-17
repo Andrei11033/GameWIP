@@ -22,7 +22,7 @@ namespace GameWIP::HID::Internal
 
         // Worker synchronization and published result
         mutable std::mutex mutex{};
-        std::vector<DeviceInfo> snapshot{};
+        std::vector<Types::DeviceInfo> snapshot{};
         GameWIP::Status::Types::Status failure{};
         std::jthread worker{};
 

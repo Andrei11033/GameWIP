@@ -44,8 +44,8 @@ namespace GameWIP::HID::Internal
         ~DeviceConnectionState();
 
         // Open device
-        DeviceConfiguration configuration{};
-        DeviceInfo info{};
+        Types::DeviceConfiguration configuration{};
+        Types::DeviceInfo info{};
         Types::Descriptor descriptor{};
         std::unique_ptr<Platform::NativeConnection> native{};
 

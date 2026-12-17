@@ -151,7 +151,7 @@ namespace GameWIP::Action
             if(const auto *value = std::get_if<Input::Types::ControlValueEvent>(&event.data); value != nullptr)
             {
                 if(event.kind != Input::Types::EventKind::ControlValueChanged || value->device != device.id ||
-                   Helpers::sameIdentity(element.identity, value->identity) == false || value->validity != Input::Types::ValueValidity::Valid)
+                   !Helpers::sameIdentity(element.identity, value->identity) || value->validity != Input::Types::ValueValidity::Valid)
                 {
                     return false;
                 }

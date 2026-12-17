@@ -133,7 +133,7 @@ namespace GameWIP::Input::Platform::Win32
             const auto discovered = std::find_if(
                 attachment.provider->discoveredDevices.begin(),
                 attachment.provider->discoveredDevices.end(),
-                [&device](const GameWIP::HID::DeviceInfo &candidate)
+                [&device](const GameWIP::HID::Types::DeviceInfo &candidate)
                 {
                     return candidate.path == device.info.path;
                 });

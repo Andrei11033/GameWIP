@@ -70,12 +70,12 @@ namespace GameWIP::HID::Platform
         std::unique_ptr<NativeConnection> connection{};
 
         // Parsed device information
-        DeviceInfo info{};
+        Types::DeviceInfo info{};
         Types::Descriptor descriptor{};
     };
 
     /// @brief Enumerates HID interfaces visible to the selected backend.
-    [[nodiscard]] GameWIP::Status::Types::Result<std::vector<DeviceInfo>> enumerateDevices() noexcept;
+    [[nodiscard]] GameWIP::Status::Types::Result<std::vector<Types::DeviceInfo>> enumerateDevices() noexcept;
 
     /// @brief Opens a native notification source for HID interface changes.
     [[nodiscard]] GameWIP::Status::Types::Result<std::unique_ptr<NativeDeviceMonitor>> openDeviceMonitor() noexcept;

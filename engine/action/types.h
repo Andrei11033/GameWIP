@@ -23,9 +23,6 @@ namespace GameWIP::Action::Types
     /// @brief Input value representation used by binding events.
     using InputValue = Input::Types::Value;
 
-    /// @brief Input value representation accepted by generic Value actions.
-    using Value = Input::Types::Value;
-
     // ------------------------------------------------------------
     // Runtime identities
     // ------------------------------------------------------------

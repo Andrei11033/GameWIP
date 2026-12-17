@@ -148,8 +148,6 @@ control values. Standard identifiers and lookup helpers live under
   not by themselves change provider availability; `System::backendFailures()`
   reports their backend, status, context, and occurrence count. `System::health()`
   retains the total and counts details omitted by the bounded query.
-- Capture publishes logical events by default. Current aggregate control
-  snapshots and per-source state can be enabled when an application needs them.
 - The Win32 HID provider consumes asynchronous snapshots from HIDDevice. System
   discovery, interface opens, and descriptor preparation run off the Input
   capture thread. Input publishes a device only after setup completes; the frame

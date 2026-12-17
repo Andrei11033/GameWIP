@@ -1,4 +1,4 @@
-/// @file xinput.cpp
+/// @file provider_capture.cpp
 /// @brief Win32 XInput provider setup and value capture.
 
 #include "base/platform/win32/dynamic_library.h"
@@ -14,21 +14,21 @@
 
 namespace GameWIP::Input::Platform::Win32
 {
-    float xInputTrigger(BYTE value) noexcept
-    {
-        return static_cast<float>(value) / 255.0F;
-    }
-
-    float xInputAxis(SHORT value) noexcept
-    {
-        return value < 0 ? static_cast<float>(value) / 32768.0F : static_cast<float>(value) / 32767.0F;
-    }
-
     namespace
     {
         using Writer = ::GameWIP::Input::Internal::BackendWriter;
         using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
+
+        [[nodiscard]] float xInputTrigger(BYTE value) noexcept
+        {
+            return static_cast<float>(value) / 255.0F;
+        }
+
+        [[nodiscard]] float xInputAxis(SHORT value) noexcept
+        {
+            return value < 0 ? static_cast<float>(value) / 32768.0F : static_cast<float>(value) / 32767.0F;
+        }
 
         [[nodiscard]] Types::ElementInfo gamepadElement(
             std::string name,

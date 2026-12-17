@@ -70,7 +70,7 @@ if(GAMEWIP_BUILD_TESTS)
     )
     set_tests_properties(
         validation.packages.assert_interface
-        PROPERTIES LABELS "validation;packages" RUN_SERIAL TRUE TIMEOUT 600
+        PROPERTIES LABELS "validation;packages" RUN_SERIAL TRUE TIMEOUT 300
     )
 
     function(gamewip_add_export_validation library allowlist allow_test_hooks)

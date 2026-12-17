@@ -6,11 +6,11 @@
 #include "runtime/actions/runtime_actions.h"
 #include "runtime/diagnostics/display_report.h"
 #include "runtime/diagnostics/runtime_diagnostics.h"
+#include "runtime/extensions/input_extensions.h"
 #include "runtime/lifecycle/logger_lifecycle.h"
 #include "runtime/logging.h"
 #include "runtime/options/runtime_options.h"
 #include "runtime/profiling.h"
-#include "runtime/extensions/input_extensions.h"
 #include "runtime/runtime_input.h"
 #include "runtime/window/window_loop.h"
 
@@ -32,7 +32,7 @@
 
 namespace
 {
-    namespace Color = GameWIP::Profiling::Color;
+    namespace Color = GameWIP::Game::Runtime::Profiling::Color;
     namespace Logger = GameWIP::Logger;
     namespace GameLogging = GameWIP::Game::Logging;
     namespace Runtime = GameWIP::Game::Runtime;
@@ -77,7 +77,7 @@ namespace
         if(status.ok())
         {
             Logger::info(LogArea::Window, "Window stopped");
-            GameWIP::Profiling::message("Borderless fullscreen window closed");
+            GameWIP::Game::Runtime::Profiling::message("Borderless fullscreen window closed");
         }
         return status;
     }
@@ -86,7 +86,7 @@ namespace
     void logRuntimeStopped(std::string_view stopReason, double elapsedSeconds)
     {
         Logger::info(LogArea::Runtime, Logger::record().field("stop_reason", stopReason), "Stopped after {:.1f}s", Logger::number(elapsedSeconds));
-        GameWIP::Profiling::message(std::format("Runtime stopped after {:.1f}s", elapsedSeconds));
+        GameWIP::Game::Runtime::Profiling::message(std::format("Runtime stopped after {:.1f}s", elapsedSeconds));
     }
 
     /// ------------------------------------------------------------
@@ -95,7 +95,6 @@ namespace
 
     [[nodiscard]] std::string inputBackendSelection(const Runtime::Options &options)
     {
-        using Backend = GameWIP::Input::Types::BackendKind;
         if(!options.inputBackendsConfigured)
         {
             return {};
@@ -109,47 +108,11 @@ namespace
         std::string selection;
         for(std::size_t index = 0; index < options.inputBackendCount; ++index)
         {
-            std::string_view name;
-            switch(options.inputBackends[index])
-            {
-            case Backend::Win32RawInput:
-                name = "rawInput";
-                break;
-            case Backend::Win32Hid:
-                name = "hid";
-                break;
-            case Backend::XInput:
-                name = "xinput";
-                break;
-            case Backend::GameInput:
-                name = "gameInput";
-                break;
-            case Backend::DirectInput:
-                name = "directInput";
-                break;
-            case Backend::Win32WindowMessage:
-                name = "windowMessages";
-                break;
-            case Backend::Win32PrecisionTouchpad:
-                name = "precisionTouchpad";
-                break;
-            case Backend::Evdev:
-                name = "evdev";
-                break;
-            case Backend::Hidraw:
-                name = "hidraw";
-                break;
-            case Backend::Synthetic:
-            case Backend::OpenXr:
-                name = "unsupported";
-                break;
-            }
-
             if(!selection.empty())
             {
                 selection += ',';
             }
-            selection.append(name);
+            selection.append(Runtime::inputBackendOptionName(options.inputBackends[index]));
         }
         return selection;
     }
@@ -317,7 +280,7 @@ namespace
             return EXIT_FAILURE;
         }
 
-        GameWIP::Profiling::message("Borderless fullscreen window opened");
+        GameWIP::Game::Runtime::Profiling::message("Borderless fullscreen window opened");
         Diagnostics::logWindowSnapshot(window);
 
         // Attach Input to the Window when the active platform has a native adapter.
@@ -350,7 +313,7 @@ namespace
         Diagnostics::logInputDevices(input.system, options.inputDevices);
 
         Logger::info(LogArea::Runtime, "Runtime started; press Escape or Alt+F4 to exit");
-        GameWIP::Profiling::message("Runtime started; press Escape or Alt+F4 to exit");
+        GameWIP::Game::Runtime::Profiling::message("Runtime started; press Escape or Alt+F4 to exit");
 
         // Run the event loop and report its outcome.
         const auto runStart = std::chrono::steady_clock::now();

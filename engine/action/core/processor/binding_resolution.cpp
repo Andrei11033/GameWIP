@@ -1,4 +1,4 @@
-/// @file processor_resolution.cpp
+/// @file binding_resolution.cpp
 /// @brief Resolves bindings against current Input descriptors.
 #include "action/internal/processor_helpers.h"
 

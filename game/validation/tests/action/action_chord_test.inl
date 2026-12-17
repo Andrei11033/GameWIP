@@ -58,18 +58,17 @@ void testChordResolution(TestSupport::Context &context)
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
     static_cast<void>(context.expectTrue("subset press is processed", fixture.update(processor)));
-    static_cast<void>(context.expectTrue("subset binding activates first", processor.state(*singleAction)->active));
+    static_cast<void>(expectActionActive(context, processor, *singleAction, true, "subset binding activates first"));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, true));
     static_cast<void>(context.expectTrue("specific chord press is processed", fixture.update(processor)));
-    static_cast<void>(context.expectTrue("specific chord activates", processor.state(*chordAction)->active));
+    static_cast<void>(expectActionActive(context, processor, *chordAction, true, "specific chord activates"));
     static_cast<void>(context.expectEq("subset binding reports Shadowed", Action::Types::Binding::Status::Shadowed, processor.bindingStatus({1})));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyC, true));
     static_cast<void>(context.expectTrue("most-specific chord activates", fixture.update(processor)));
-    static_cast<void>(context.expectTrue(
-        "most-specific chord owns the action",
-        processor.state(*fullChordAction)->active && !processor.state(*chordAction)->active));
+    static_cast<void>(expectActionActive(context, processor, *fullChordAction, true, "most-specific chord owns the action"));
+    static_cast<void>(expectActionActive(context, processor, *chordAction, false, "shorter chord is shadowed"));
     static_cast<void>(context.expectEq(
         "short chord stays shadowed by a nested longer chord",
         Action::Types::Binding::Status::Shadowed,
@@ -81,9 +80,8 @@ void testChordResolution(TestSupport::Context &context)
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyC, false));
     static_cast<void>(context.expectTrue("most-specific chord releases", fixture.update(processor)));
-    static_cast<void>(context.expectTrue(
-        "middle chord remains latched while its controls are held",
-        !processor.state(*fullChordAction)->active && !processor.state(*chordAction)->active));
+    static_cast<void>(expectActionActive(context, processor, *fullChordAction, false, "most-specific chord deactivates"));
+    static_cast<void>(expectActionActive(context, processor, *chordAction, false, "middle chord remains latched"));
     static_cast<void>(context.expectEq(
         "short chord remains shadowed through nested release",
         Action::Types::Binding::Status::Shadowed,
@@ -97,7 +95,7 @@ void testChordResolution(TestSupport::Context &context)
     static_cast<void>(context.expectTrue("partial chord release is processed", fixture.update(processor)));
     static_cast<void>(
         context.expectEq("subset stays shadowed while its key remains held", Action::Types::Binding::Status::Shadowed, processor.bindingStatus({1})));
-    static_cast<void>(context.expectTrue("specific chord releases", !processor.state(*chordAction)->active));
+    static_cast<void>(expectActionActive(context, processor, *chordAction, false, "specific chord releases"));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
     static_cast<void>(context.expectTrue("all chord controls release", fixture.update(processor)));
@@ -106,7 +104,7 @@ void testChordResolution(TestSupport::Context &context)
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
     static_cast<void>(context.expectTrue("subset reactivates on a new press", fixture.update(processor)));
-    static_cast<void>(context.expectTrue("subset action can activate again", processor.state(*singleAction)->active));
+    static_cast<void>(expectActionActive(context, processor, *singleAction, true, "subset action can activate again"));
     static_cast<void>(context.expectEq("subset receives two distinct presses", 2, singleCallbacks.triggered));
     static_cast<void>(context.expectEq("specific chord receives one activation", 1, chordCallbacks.triggered));
 

@@ -1,9 +1,8 @@
-/// @file processor_events.cpp
+/// @file events.cpp
 /// @brief Evaluates input events, gestures, and context transitions.
 #include "action/internal/processor_helpers.h"
 
 #include "action/internal/helpers/action_helpers.h"
-#include "input/query.h"
 
 #include <algorithm>
 #include <cmath>
@@ -217,7 +216,6 @@ namespace GameWIP::Action::Internal
     void endGesture(
         ProcessorState &state,
         const Types::Binding::Info &info,
-        BindingRuntime &binding,
         BindingDeviceRuntime &device,
         std::size_t actionPosition,
         std::uint64_t sequence,
@@ -263,7 +261,6 @@ namespace GameWIP::Action::Internal
         device.repeatDelayDone = false;
         device.holdTriggered = false;
         device.triggerControl = {};
-        static_cast<void>(binding);
     }
 
     void updateChordShadows(ProcessorState &state)
@@ -380,7 +377,6 @@ namespace GameWIP::Action::Internal
                     endGesture(
                         state,
                         info,
-                        binding,
                         device,
                         *action,
                         device.lastSequence != 0 ? device.lastSequence : sequence,

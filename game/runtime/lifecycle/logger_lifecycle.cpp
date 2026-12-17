@@ -19,7 +19,7 @@
 
 namespace
 {
-    namespace Color = GameWIP::Profiling::Color;
+    namespace Color = GameWIP::Game::Runtime::Profiling::Color;
     namespace Diagnostics = GameWIP::Game::RuntimeDiagnostics;
     namespace Logger = GameWIP::Logger;
     namespace Status = GameWIP::Status::Types;

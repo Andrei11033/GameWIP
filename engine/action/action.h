@@ -6,6 +6,7 @@
 #include "action/types.h"
 #include "input/frame.h"
 #include "input/standard.h"
+#include "status/result.h"
 
 #include <memory>
 #include <optional>
@@ -22,11 +23,6 @@
 #ifndef ACTION_EXPORT
 #define ACTION_EXPORT
 #endif
-
-namespace GameWIP::Status::Types
-{
-    template <typename T> class Result;
-}
 
 namespace GameWIP::Action
 {
@@ -327,5 +323,3 @@ namespace GameWIP::Action
         std::unique_ptr<Internal::BindingCaptureState> state_{};
     };
 } // namespace GameWIP::Action
-
-#include "status/result.h"
