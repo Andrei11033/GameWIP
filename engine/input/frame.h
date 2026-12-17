@@ -201,6 +201,8 @@ namespace GameWIP::Input::Types
         // State queries
         // ------------------------------------------------------------
 
+        // No-device StandardId queries span semantic controls across devices; Generic IDs require a DeviceId.
+
         /// @brief Finds the latest state for a runtime element ID.
         /// @param id Element ID to find.
         /// @return Pointer into this frame, or null when the ID is absent.
@@ -270,14 +272,16 @@ namespace GameWIP::Input::Types
         /// @return `true` only for a valid absolute Boolean state that is true; source details must be enabled.
         [[nodiscard]] bool isDown(ElementId id) const noexcept;
 
-        /// @brief Reports whether a standard Boolean control is active on any logical device.
+        /// @brief Reports whether a semantic standard Boolean control is active on any logical device.
         /// @param control Standard control identity to inspect.
-        /// @return `true` when any captured logical device state is active; enable Configuration::captureControlStates.
+        /// @return `true` when any captured logical device state is active; enable Configuration::captureControlStates. Device-local generic
+        ///         identities require the overload that takes a DeviceId.
         [[nodiscard]] bool isDown(StandardId control) const noexcept;
 
-        /// @brief Reports whether an identified Boolean control is active on any logical device.
+        /// @brief Reports whether a semantic standard or HID Boolean control is active on any logical device.
         /// @param identity Standard or HID control identity.
-        /// @return `true` when any captured logical device state is active; enable Configuration::captureControlStates.
+        /// @return `true` when any captured logical device state is active; enable Configuration::captureControlStates. Device-local generic
+        ///         identities require the overload that takes a DeviceId.
         [[nodiscard]] bool isDown(ControlIdentity identity) const noexcept;
 
         /// @brief Reports whether a standard Boolean control is active on one logical device.

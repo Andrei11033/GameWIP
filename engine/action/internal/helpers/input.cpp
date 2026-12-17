@@ -51,24 +51,28 @@ namespace GameWIP::Action::Internal::Helpers
 
     bool sameIdentity(Input::Types::ControlIdentity left, Input::Types::ControlIdentity right) noexcept
     {
-        bool commonIdentity = false;
         if(left.standard.has_value() && right.standard.has_value())
         {
             if(left.standard != right.standard)
             {
                 return false;
             }
-            commonIdentity = true;
+
+            if(!Input::Types::isGenericStandardId(*left.standard))
+            {
+                return true;
+            }
+            if(left.hid.has_value() && right.hid.has_value())
+            {
+                return left.hid == right.hid;
+            }
+            return true;
         }
         if(left.hid.has_value() && right.hid.has_value())
         {
-            if(left.hid != right.hid)
-            {
-                return false;
-            }
-            commonIdentity = true;
+            return left.hid == right.hid;
         }
-        return commonIdentity;
+        return false;
     }
 
     const Input::Types::ElementInfo *findEventElement(

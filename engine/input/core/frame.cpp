@@ -77,7 +77,8 @@ namespace GameWIP::Input::Types
             bool active) noexcept
         {
             const std::optional<ControlIdentity> canonical = Internal::canonicalControlIdentity(identity);
-            if(!canonical.has_value() || (device.has_value() && !device->isValid()))
+            if(!canonical.has_value() || (device.has_value() && !device->isValid()) ||
+               (!device.has_value() && canonical->standard.has_value() && isGenericStandardId(*canonical->standard)))
             {
                 return 0;
             }
@@ -504,7 +505,7 @@ namespace GameWIP::Input::Types
     bool Frame::isDown(ControlIdentity identity) const noexcept
     {
         const std::optional<ControlIdentity> canonical = Internal::canonicalControlIdentity(identity);
-        if(!canonical.has_value())
+        if(!canonical.has_value() || (canonical->standard.has_value() && isGenericStandardId(*canonical->standard)))
         {
             return false;
         }

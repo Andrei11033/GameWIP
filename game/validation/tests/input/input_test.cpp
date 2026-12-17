@@ -773,6 +773,172 @@ namespace
         static_cast<void>(context.expectTrue("event-only system closes", input.close().ok()));
     }
 
+    /// @brief Keeps device-local generic identities scoped to their logical device.
+    void testGenericControlsStayDeviceLocal(TestSupport::Context &context)
+    {
+        Input::System input;
+        if(!context.expectTrue("generic identity system opens", input.open(InputTest::configurationWithoutNativeBackends(false, true)).ok()))
+        {
+            return;
+        }
+
+        Input::Synthetic::Source source;
+        if(!context.expectTrue("generic identity source attaches", source.attach(input).ok()))
+        {
+            return;
+        }
+
+        constexpr Input::Types::StandardId genericButton = Input::Standard::Generic::button(1);
+        const Input::Types::SyntheticDeviceDescription firstDescription{
+            .name = "Generic Controller One",
+            .persistentKey = "test:generic-controller-one",
+            .elements =
+                {{.name = "Button 1",
+                  .persistentKey = "generic-button-one",
+                  .identity = {.standard = genericButton, .hid = Input::Types::HidControlId{.usagePage = 9, .usage = 1}},
+                  .categories = Input::Types::ControlCategory::Button,
+                  .kind = Input::Types::ValueKind::Boolean}},
+        };
+        const Input::Types::SyntheticDeviceDescription secondDescription{
+            .name = "Generic Controller Two",
+            .persistentKey = "test:generic-controller-two",
+            .elements =
+                {{.name = "Button 1",
+                  .persistentKey = "generic-button-two",
+                  .identity = {.standard = genericButton, .hid = Input::Types::HidControlId{.usagePage = 9, .usage = 2}},
+                  .categories = Input::Types::ControlCategory::Button,
+                  .kind = Input::Types::ValueKind::Boolean}},
+        };
+        const auto firstDevice = source.addDevice(firstDescription);
+        const auto secondDevice = source.addDevice(secondDescription);
+        if(!context.expectTrue("both generic devices register", firstDevice.ok() && secondDevice.ok()))
+        {
+            return;
+        }
+
+        const auto firstElement = source.findElement(firstDevice.value(), "generic-button-one");
+        const auto secondElement = source.findElement(secondDevice.value(), "generic-button-two");
+        if(!context.expectTrue("generic controls resolve", firstElement.ok() && secondElement.ok()))
+        {
+            return;
+        }
+
+        Input::Types::Frame frame;
+        if(!context.expectTrue("generic baseline captures", input.capture(frame).ok()))
+        {
+            return;
+        }
+
+        static_cast<void>(context.expectTrue("first generic control presses", source.setAbsoluteValue(firstElement.value(), true).ok()));
+        static_cast<void>(context.expectTrue("second generic control presses", source.setAbsoluteValue(secondElement.value(), true).ok()));
+        if(!context.expectTrue("generic presses capture", input.capture(frame).ok()))
+        {
+            return;
+        }
+
+        static_cast<void>(context.expectTrue("first device query finds its generic control", frame.isDown(firstDevice.value(), genericButton)));
+        static_cast<void>(context.expectTrue("second device query finds its generic control", frame.isDown(secondDevice.value(), genericButton)));
+        static_cast<void>(context.expectFalse("generic held state has no cross-device query", frame.isDown(genericButton)));
+        static_cast<void>(context.expectFalse(
+            "generic identity with HID detail still requires a device",
+            frame.isDown(Input::Types::ControlIdentity{.standard = genericButton, .hid = Input::Types::HidControlId{.usagePage = 9, .usage = 1}})));
+        static_cast<void>(
+            context.expectEq("generic press count is device-scoped", std::uint32_t{1}, frame.pressCount(firstDevice.value(), genericButton)));
+        static_cast<void>(context.expectEq("generic press count has no global rollup", std::uint32_t{0}, frame.pressCount(genericButton)));
+
+        static_cast<void>(context.expectTrue("first generic control releases", source.setAbsoluteValue(firstElement.value(), false).ok()));
+        if(!context.expectTrue("first generic release captures", input.capture(frame).ok()))
+        {
+            return;
+        }
+        static_cast<void>(context.expectFalse("first device release is scoped", frame.isDown(firstDevice.value(), genericButton)));
+        static_cast<void>(context.expectTrue("other device remains active", frame.isDown(secondDevice.value(), genericButton)));
+
+        static_cast<void>(context.expectTrue("generic source detaches", source.detach().ok()));
+        static_cast<void>(context.expectTrue("generic identity system closes", input.close().ok()));
+    }
+
+    /// @brief Aggregates semantic StandardId queries across logical devices while preserving device queries.
+    void testStandardQueriesAcrossDevices(TestSupport::Context &context)
+    {
+        Input::System input;
+        if(!context.expectTrue("standard aggregation system opens", input.open(InputTest::configurationWithoutNativeBackends(false, true)).ok()))
+        {
+            return;
+        }
+
+        Input::Synthetic::Source source;
+        if(!context.expectTrue("standard aggregation source attaches", source.attach(input).ok()))
+        {
+            return;
+        }
+
+        const Input::Types::SyntheticDeviceDescription firstDescription{
+            .name = "Keyboard One",
+            .persistentKey = "test:standard-keyboard-one",
+            .elements =
+                {{.name = "A",
+                  .persistentKey = "standard-key-a-one",
+                  .identity = {.standard = Input::Standard::Key::A},
+                  .kind = Input::Types::ValueKind::Boolean}},
+        };
+        const Input::Types::SyntheticDeviceDescription secondDescription{
+            .name = "Keyboard Two",
+            .persistentKey = "test:standard-keyboard-two",
+            .elements =
+                {{.name = "A",
+                  .persistentKey = "standard-key-a-two",
+                  .identity = {.standard = Input::Standard::Key::A},
+                  .kind = Input::Types::ValueKind::Boolean}},
+        };
+        const auto firstDevice = source.addDevice(firstDescription);
+        const auto secondDevice = source.addDevice(secondDescription);
+        if(!context.expectTrue("both standard devices register", firstDevice.ok() && secondDevice.ok()))
+        {
+            return;
+        }
+
+        const auto firstElement = source.findElement(firstDevice.value(), "standard-key-a-one");
+        const auto secondElement = source.findElement(secondDevice.value(), "standard-key-a-two");
+        if(!context.expectTrue("both standard controls resolve", firstElement.ok() && secondElement.ok()))
+        {
+            return;
+        }
+
+        Input::Types::Frame frame;
+        if(!context.expectTrue("standard aggregation baseline captures", input.capture(frame).ok()))
+        {
+            return;
+        }
+
+        static_cast<void>(context.expectTrue("first standard control presses", source.setAbsoluteValue(firstElement.value(), true).ok()));
+        static_cast<void>(context.expectTrue("second standard control presses", source.setAbsoluteValue(secondElement.value(), true).ok()));
+        if(!context.expectTrue("standard presses capture", input.capture(frame).ok()))
+        {
+            return;
+        }
+
+        static_cast<void>(context.expectTrue("global standard query sees either device", frame.isDown(Input::Standard::Key::A)));
+        static_cast<void>(context.expectTrue("first device query stays available", frame.isDown(firstDevice.value(), Input::Standard::Key::A)));
+        static_cast<void>(context.expectTrue("second device query stays available", frame.isDown(secondDevice.value(), Input::Standard::Key::A)));
+        static_cast<void>(
+            context.expectEq("global standard count includes both devices", std::uint32_t{2}, frame.pressCount(Input::Standard::Key::A)));
+
+        static_cast<void>(context.expectTrue("first standard control releases", source.setAbsoluteValue(firstElement.value(), false).ok()));
+        if(!context.expectTrue("first standard release captures", input.capture(frame).ok()))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("global query remains active on second device", frame.isDown(Input::Standard::Key::A)));
+        static_cast<void>(context.expectFalse("first device query reports its release", frame.isDown(firstDevice.value(), Input::Standard::Key::A)));
+        static_cast<void>(context.expectTrue("second device query remains active", frame.isDown(secondDevice.value(), Input::Standard::Key::A)));
+        static_cast<void>(
+            context.expectEq("global release count identifies one device edge", std::uint32_t{1}, frame.releaseCount(Input::Standard::Key::A)));
+
+        static_cast<void>(source.detach());
+        static_cast<void>(input.close());
+    }
+
     /// @brief Verifies logical numeric events preserve report sequence across identity-sorted controls.
     void testLogicalNumericEventSequence(TestSupport::Context &context)
     {
@@ -1159,6 +1325,8 @@ namespace GameWIP::Test
         runner.runSuite("Input frame change summaries", testFrameChangeSummaries);
         runner.runSuite("Input compact frame queries", testCompactFrameQueries);
         runner.runSuite("Input event-only frame queries", testEventOnlyFrameQueries);
+        runner.runSuite("Input generic control identity scope", testGenericControlsStayDeviceLocal);
+        runner.runSuite("Input semantic identity across devices", testStandardQueriesAcrossDevices);
         runner.runSuite("Input logical numeric event sequence", testLogicalNumericEventSequence);
         runner.runSuite("Input logical frame normalization", testLogicalFrameNormalization);
         runner.runSuite("Discontinuous frame change summaries", testDiscontinuousFrameChangeSummaries);

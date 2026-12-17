@@ -143,27 +143,35 @@ restricting device discovery.
 Bindings are resolved against connected descriptors when Input's device
 revision changes. `bindingStatus()` reports disabled, inactive, unavailable,
 weak, ambiguous, or shadowed bindings instead of silently choosing a weak or
-ambiguous identity.
+ambiguous identity. A semantic Standard selector without device criteria
+matches that control on every connected logical device. A Generic Standard ID
+is device-local and must include a persistent device selector.
 
 `BindingCapture` detects the input type from the events it receives. A button
 capture records each press in order and completes after every captured control
 has been released. One press produces a single-control chord; overlapping
 presses produce a chord without a separate single-versus-chord setting. An
-Input's aggregate control events let capture record one control per logical
-device and Standard or HID identity, even when multiple backends report it.
-Capture completes when the aggregate control releases. An
-existing frame supplied when capture starts establishes the event boundary, so
-events already observed by the game are not replayed. An absolute numeric
-capture selects the component with the greatest normalized excursion and
-completes after it returns near neutral and settles. A relative
-numeric capture selects the component with the greatest accumulated movement
-and completes after a quiet interval. Descriptor ranges are used to compare
-absolute controls with different native scales. Captures time out without a
-result if they remain incomplete, and an Input discontinuity interrupts the
-capture. The captured selectors preserve weak identity status when available
-device descriptors cannot safely identify a device or control across
-reconnects. A first observed active Boolean report can begin capture even when
-Input has not yet established a prior released-state baseline.
+Input's aggregate control events combine backend reports for each logical
+device. Semantic Standard IDs capture as device-independent selectors by
+default, so one binding can match that control on any device. Set
+`CaptureOptions::device` to filter capture and retain a device scope in the
+result. Device-local Generic IDs and HID-only controls retain the captured
+device identity automatically; a Generic ID without a device selector remains
+unresolved because its ordinal is local to that device.
+
+Capture completes when all captured instances are released. An existing frame
+supplied when capture starts establishes the event boundary, so events already
+observed by the game are not replayed. An absolute numeric capture selects the
+component with the greatest normalized excursion and completes after it returns
+near neutral and settles. A relative numeric capture selects the component
+with the greatest accumulated movement and completes after a quiet interval.
+Descriptor ranges are used to compare absolute controls with different native
+scales. Captures time out without a result if they remain incomplete, and an
+Input discontinuity interrupts the capture. Captured selectors preserve weak
+identity status when device or control descriptors cannot safely identify a
+control across reconnects. A first observed active Boolean report can begin
+capture even when Input has not yet established a prior released-state
+baseline.
 
 ## Related pages
 

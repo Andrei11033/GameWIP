@@ -224,6 +224,7 @@ void testBindingCapture(TestSupport::Context &context)
         Input::Types::Configuration configuration{};
         configuration.enabledBackends.emplace();
         configuration.captureDeviceStates = false;
+        configuration.captureControlStates = true;
 
         if(!context.expectTrue("identity Input system opens", identitySystem.open(configuration).ok()) ||
            !context.expectTrue("identity synthetic source attaches", identitySource.attach(identitySystem).ok()))
@@ -253,15 +254,29 @@ void testBindingCapture(TestSupport::Context &context)
                      .kind = Input::Types::ValueKind::Boolean},
                 },
         };
+        const Input::Types::SyntheticDeviceDescription secondDescription{
+            .name = "Second Identity Capture Device",
+            .persistentKey = "identity-capture-device-two",
+            .elements =
+                {{.name = "A",
+                  .persistentKey = "identity-key-a-second-device",
+                  .identity = {.standard = Input::Standard::Key::A},
+                  .categories = Input::Types::ControlCategory::Key,
+                  .kind = Input::Types::ValueKind::Boolean}},
+        };
         const auto device = identitySource.addDevice(description);
-        if(!context.expectTrue("identity test device registers", device.ok()))
+        const auto secondDevice = identitySource.addDevice(secondDescription);
+        if(!context.expectTrue("both identity test devices register", device.ok() && secondDevice.ok()))
         {
             return;
         }
         const auto element = identitySource.findElement(device.value(), "identity-key-a");
         const auto secondSourceElement = identitySource.findElement(device.value(), "identity-key-a-second-source");
         const auto thirdSourceElement = identitySource.findElement(device.value(), "identity-key-a-third-source");
-        if(!context.expectTrue("identity test keys resolve", element.ok() && secondSourceElement.ok() && thirdSourceElement.ok()))
+        const auto secondDeviceElement = identitySource.findElement(secondDevice.value(), "identity-key-a-second-device");
+        if(!context.expectTrue(
+               "identity test keys resolve",
+               element.ok() && secondSourceElement.ok() && thirdSourceElement.ok() && secondDeviceElement.ok()))
         {
             return;
         }
@@ -286,6 +301,7 @@ void testBindingCapture(TestSupport::Context &context)
         static_cast<void>(identitySource.setAbsoluteValue(element.value(), true));
         static_cast<void>(identitySource.setAbsoluteValue(secondSourceElement.value(), true));
         static_cast<void>(identitySource.setAbsoluteValue(thirdSourceElement.value(), true));
+        static_cast<void>(identitySource.setAbsoluteValue(secondDeviceElement.value(), true));
         static_cast<void>(identitySystem.capture(identityFrame));
         auto identityCaptureState = identityCapture.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F});
 
@@ -306,15 +322,306 @@ void testBindingCapture(TestSupport::Context &context)
         static_cast<void>(identitySource.setAbsoluteValue(thirdSourceElement.value(), false));
         static_cast<void>(identitySystem.capture(identityFrame));
         identityCaptureState = identityCapture.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F});
+        static_cast<void>(context.expectTrue(
+            "capture waits for the same standard control on another device",
+            identityCaptureState.ok() && identityCaptureState.value() == Action::Types::Binding::CaptureState::Collecting));
+
+        static_cast<void>(identitySource.setAbsoluteValue(secondDeviceElement.value(), false));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        identityCaptureState = identityCapture.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F});
         const Action::Types::Binding::Captured *identityResult = identityCapture.result();
         const auto *identityChord = identityResult == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedChord>(&identityResult->source);
         static_cast<void>(context.expectTrue(
-            "aggregate release captures one control and retains its exact and standard identity",
+            "global capture stores one semantic control without a device path",
             identityCaptureState.ok() && identityCaptureState.value() == Action::Types::Binding::CaptureState::Captured && identityChord != nullptr &&
-                identityChord->controls.size() == 1 && identityChord->controls.front().element.persistentKey == "identity-key-a" &&
+                identityChord->controls.size() == 1 && identityChord->controls.front().device.persistentKey == std::nullopt &&
+                identityChord->controls.front().element.persistentKey == std::nullopt &&
                 identityChord->controls.front().element.standard == Input::Standard::Key::A));
+
+        // A device filter scopes both which input is captured and the saved binding.
+        Action::Types::Binding::CaptureOptions deviceCaptureOptions = buttonOptions;
+        deviceCaptureOptions.device.persistentKey = "identity-capture-device";
+        auto deviceCaptureResult = Action::BindingCapture::create(identityFrame, deviceCaptureOptions);
+        if(!context.expectTrue("device-scoped capture starts", deviceCaptureResult.ok()))
+        {
+            return;
+        }
+        Action::BindingCapture deviceCapture = std::move(deviceCaptureResult).value();
+
+        static_cast<void>(identitySource.setAbsoluteValue(secondDeviceElement.value(), true));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        auto deviceCaptureState = deviceCapture.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F});
+        static_cast<void>(context.expectTrue(
+            "capture filter ignores another device",
+            deviceCaptureState.ok() && deviceCaptureState.value() == Action::Types::Binding::CaptureState::Waiting));
+        static_cast<void>(identitySource.setAbsoluteValue(secondDeviceElement.value(), false));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        deviceCaptureState = deviceCapture.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F});
+
+        static_cast<void>(identitySource.setAbsoluteValue(element.value(), true));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        deviceCaptureState = deviceCapture.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F});
+        static_cast<void>(identitySource.setAbsoluteValue(element.value(), false));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        deviceCaptureState = deviceCapture.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F});
+        const auto *deviceCaptured = deviceCapture.result();
+        const auto *deviceChord = deviceCaptured == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedChord>(&deviceCaptured->source);
+        static_cast<void>(context.expectTrue(
+            "device-scoped capture retains the selected device identity",
+            deviceCaptureState.ok() && deviceCaptureState.value() == Action::Types::Binding::CaptureState::Captured && deviceChord != nullptr &&
+                deviceChord->controls.size() == 1 && deviceChord->controls.front().device.persistentKey == "identity-capture-device" &&
+                deviceChord->controls.front().element.standard == Input::Standard::Key::A));
+
+        // A standard selector resolves once per logical device and ignores duplicate source descriptors.
+        Action::MapDefinition standardDefinition = baseDefinition({{.key = "standard.key", .kind = Action::Types::ActionKind::Button}});
+        standardDefinition.bindings.push_back({
+            .actionKey = "standard.key",
+            .contextKey = "gameplay",
+            .source = Action::Types::Binding::Chord{.controls = {Action::Standard::Key::A}, .gesture = Action::Types::Binding::Press{}},
+        });
+        auto standardMapResult = Action::Map::create(std::move(standardDefinition));
+        if(!context.expectTrue("standard binding map creates", standardMapResult.ok()))
+        {
+            return;
+        }
+        Action::Map standardMap = std::move(standardMapResult).value();
+        const auto standardAction = standardMap.findAction("standard.key");
+        auto standardProfileResult = standardMap.makeDefaultProfile();
+        if(!context.expectTrue("standard binding profile creates", standardAction.has_value() && standardProfileResult.ok()))
+        {
+            return;
+        }
+        auto standardProcessorResult = Action::Processor::create(standardMap, std::move(standardProfileResult).value());
+        if(!context.expectTrue("standard binding processor creates", standardProcessorResult.ok()))
+        {
+            return;
+        }
+        Action::Processor standardProcessor = std::move(standardProcessorResult).value();
+        static_cast<void>(standardProcessor.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F}));
+        static_cast<void>(context.expectEq(
+            "standard binding resolves across device descriptors",
+            Action::Types::Binding::Status::Ready,
+            standardProcessor.bindingStatus({1})));
+
+        static_cast<void>(identitySource.setAbsoluteValue(element.value(), true));
+        static_cast<void>(identitySource.setAbsoluteValue(secondSourceElement.value(), true));
+        static_cast<void>(identitySource.setAbsoluteValue(thirdSourceElement.value(), true));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        static_cast<void>(standardProcessor.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F}));
+        static_cast<void>(context.expectTrue(
+            "standard action activates from the first device",
+            standardAction.has_value() && standardProcessor.state(*standardAction) != nullptr && standardProcessor.state(*standardAction)->active));
+
+        static_cast<void>(identitySource.setAbsoluteValue(secondDeviceElement.value(), true));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        static_cast<void>(standardProcessor.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F}));
+        static_cast<void>(context.expectTrue("standard A is active in the aggregate frame query", identityFrame.isDown(Input::Standard::Key::A)));
+        static_cast<void>(context.expectTrue(
+            "first device reports its standard control while both are held",
+            identityFrame.isDown(device.value(), Input::Standard::Key::A)));
+        static_cast<void>(context.expectTrue(
+            "second device reports its standard control while both are held",
+            identityFrame.isDown(secondDevice.value(), Input::Standard::Key::A)));
+        static_cast<void>(context.expectTrue(
+            "standard action stays active while both devices hold the control",
+            standardAction.has_value() && standardProcessor.state(*standardAction) != nullptr && standardProcessor.state(*standardAction)->active));
+        static_cast<void>(identitySource.setAbsoluteValue(element.value(), false));
+        static_cast<void>(identitySource.setAbsoluteValue(secondSourceElement.value(), false));
+        static_cast<void>(identitySource.setAbsoluteValue(thirdSourceElement.value(), false));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        static_cast<void>(standardProcessor.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F}));
+        static_cast<void>(context.expectTrue(
+            "standard action remains active while another device holds the control",
+            standardAction.has_value() && standardProcessor.state(*standardAction) != nullptr && standardProcessor.state(*standardAction)->active));
+
+        static_cast<void>(identitySource.setAbsoluteValue(secondDeviceElement.value(), false));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        static_cast<void>(standardProcessor.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F}));
+        static_cast<void>(context.expectTrue(
+            "standard action deactivates after every device releases",
+            standardAction.has_value() && standardProcessor.state(*standardAction) != nullptr && !standardProcessor.state(*standardAction)->active));
 
         static_cast<void>(identitySource.detach());
         static_cast<void>(identitySystem.close());
     }
+}
+
+/// @brief Keeps device-local generic controls scoped during capture and evaluation.
+void testGenericBindingScope(TestSupport::Context &context)
+{
+    Input::Types::Configuration configuration{};
+    configuration.enabledBackends.emplace();
+    configuration.captureDeviceStates = false;
+
+    Input::System input;
+    Input::Synthetic::Source source;
+    if(!context.expectTrue("generic action Input system opens", input.open(configuration).ok()) ||
+       !context.expectTrue("generic action source attaches", source.attach(input).ok()))
+    {
+        return;
+    }
+
+    constexpr Input::Types::StandardId genericButton = Input::Standard::Generic::button(1);
+    constexpr Input::Types::HidControlId firstHid{.usagePage = 9, .usage = 1};
+    constexpr Input::Types::HidControlId secondHid{.usagePage = 9, .usage = 2};
+    const Input::Types::SyntheticDeviceDescription firstDescription{
+        .name = "Generic Controller One",
+        .persistentKey = "action:generic-controller-one",
+        .elements =
+            {{.name = "Button 1",
+              .persistentKey = "action:generic-button-one",
+              .identity = {.standard = genericButton, .hid = firstHid},
+              .categories = Input::Types::ControlCategory::Button,
+              .kind = Input::Types::ValueKind::Boolean}},
+    };
+    const Input::Types::SyntheticDeviceDescription secondDescription{
+        .name = "Generic Controller Two",
+        .persistentKey = "action:generic-controller-two",
+        .elements =
+            {{.name = "Button 1",
+              .persistentKey = "action:generic-button-two",
+              .identity = {.standard = genericButton, .hid = secondHid},
+              .categories = Input::Types::ControlCategory::Button,
+              .kind = Input::Types::ValueKind::Boolean}},
+    };
+    const auto firstDevice = source.addDevice(firstDescription);
+    const auto secondDevice = source.addDevice(secondDescription);
+    if(!context.expectTrue("generic action devices register", firstDevice.ok() && secondDevice.ok()))
+    {
+        return;
+    }
+
+    const auto firstElement = source.findElement(firstDevice.value(), "action:generic-button-one");
+    const auto secondElement = source.findElement(secondDevice.value(), "action:generic-button-two");
+    if(!context.expectTrue("generic action controls resolve", firstElement.ok() && secondElement.ok()))
+    {
+        return;
+    }
+
+    Input::Types::Frame frame;
+    if(!context.expectTrue("generic action baseline captures", input.capture(frame).ok()))
+    {
+        return;
+    }
+    const auto devices = input.devices();
+    if(!context.expectTrue("generic action descriptors are available", devices.ok()))
+    {
+        return;
+    }
+
+    Action::Types::Binding::CaptureOptions options{
+        .controlKind = Input::Types::ControlKind::Button,
+        .timeout = Action::Types::Seconds{2.0F},
+    };
+    auto captureResult = Action::BindingCapture::create(frame, options);
+    if(!context.expectTrue("generic control capture starts", captureResult.ok()))
+    {
+        return;
+    }
+    Action::BindingCapture capture = std::move(captureResult).value();
+
+    static_cast<void>(context.expectTrue("first generic control presses", source.setAbsoluteValue(firstElement.value(), true).ok()));
+    static_cast<void>(context.expectTrue("generic press frame captures", input.capture(frame).ok()));
+    auto captureState = capture.update(frame, devices.value(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "generic capture waits for release",
+        captureState.ok() && captureState.value() == Action::Types::Binding::CaptureState::Collecting));
+
+    static_cast<void>(context.expectTrue("first generic control releases", source.setAbsoluteValue(firstElement.value(), false).ok()));
+    static_cast<void>(context.expectTrue("generic release frame captures", input.capture(frame).ok()));
+    captureState = capture.update(frame, devices.value(), Action::Types::Seconds{0.016F});
+    const Action::Types::Binding::Captured *captured = capture.result();
+    const auto *capturedChord = captured == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedChord>(&captured->source);
+    const Action::Types::Binding::ControlSelector *selector =
+        capturedChord == nullptr || capturedChord->controls.empty() ? nullptr : &capturedChord->controls.front();
+    static_cast<void>(context.expectTrue(
+        "generic capture retains its device and full HID identity",
+        captureState.ok() && captureState.value() == Action::Types::Binding::CaptureState::Captured && selector != nullptr &&
+            selector->device.persistentKey == "action:generic-controller-one" && selector->element.standard == genericButton &&
+            selector->element.hid == firstHid && !selector->element.persistentKey.has_value()));
+    if(selector == nullptr)
+    {
+        return;
+    }
+
+    // Synthetic identity is model-only, so the exact-device selector stays unresolved.
+    Action::MapDefinition scopedDefinition = baseDefinition({{.key = "generic.button", .kind = Action::Types::ActionKind::Button}});
+    scopedDefinition.bindings.push_back({
+        .actionKey = "generic.button",
+        .contextKey = "gameplay",
+        .source = Action::Types::Binding::Chord{.controls = {*selector}, .gesture = Action::Types::Binding::Press{}},
+    });
+    auto scopedMapResult = Action::Map::create(std::move(scopedDefinition));
+    if(!context.expectTrue("device-scoped generic map creates", scopedMapResult.ok()))
+    {
+        return;
+    }
+    Action::Map scopedMap = std::move(scopedMapResult).value();
+    const auto scopedAction = scopedMap.findAction("generic.button");
+    auto scopedProfile = scopedMap.makeDefaultProfile();
+    if(!context.expectTrue("device-scoped generic profile creates", scopedAction.has_value() && scopedProfile.ok()))
+    {
+        return;
+    }
+    auto scopedProcessorResult = Action::Processor::create(scopedMap, std::move(scopedProfile).value());
+    if(!context.expectTrue("device-scoped generic processor creates", scopedProcessorResult.ok()))
+    {
+        return;
+    }
+    Action::Processor scopedProcessor = std::move(scopedProcessorResult).value();
+    static_cast<void>(scopedProcessor.update(frame, devices.value(), Action::Types::Seconds{0.016F}));
+    static_cast<void>(context.expectEq(
+        "model-only generic device identity stays unresolved",
+        Action::Types::Binding::Status::WeakIdentity,
+        scopedProcessor.bindingStatus({1})));
+
+    static_cast<void>(context.expectTrue("other generic device presses", source.setAbsoluteValue(secondElement.value(), true).ok()));
+    static_cast<void>(context.expectTrue("other-device frame captures", input.capture(frame).ok()));
+    static_cast<void>(scopedProcessor.update(frame, devices.value(), Action::Types::Seconds{0.016F}));
+    static_cast<void>(context.expectTrue(
+        "same generic ordinal on another device does not match the unresolved binding",
+        scopedAction.has_value() && scopedProcessor.state(*scopedAction) != nullptr && !scopedProcessor.state(*scopedAction)->active));
+
+    static_cast<void>(context.expectTrue("selected generic device presses", source.setAbsoluteValue(firstElement.value(), true).ok()));
+    static_cast<void>(context.expectTrue("selected-device frame captures", input.capture(frame).ok()));
+    static_cast<void>(scopedProcessor.update(frame, devices.value(), Action::Types::Seconds{0.016F}));
+    static_cast<void>(context.expectTrue(
+        "selected generic device remains unresolved without a strong identity",
+        scopedAction.has_value() && scopedProcessor.state(*scopedAction) != nullptr && !scopedProcessor.state(*scopedAction)->active));
+
+    // A manually authored Generic selector without a device remains unresolved.
+    const Action::Types::Binding::ControlSelector unscopedGeneric = Action::Types::Binding::ControlSelector::matching(
+        {},
+        {.standard = genericButton, .controlKind = Input::Types::ControlKind::Button, .valueKind = Input::Types::ValueKind::Boolean});
+    Action::MapDefinition unscopedDefinition = baseDefinition({{.key = "generic.unscoped", .kind = Action::Types::ActionKind::Button}});
+    unscopedDefinition.bindings.push_back({
+        .actionKey = "generic.unscoped",
+        .contextKey = "gameplay",
+        .source = Action::Types::Binding::Chord{.controls = {unscopedGeneric}, .gesture = Action::Types::Binding::Press{}},
+    });
+    auto unscopedMapResult = Action::Map::create(std::move(unscopedDefinition));
+    if(!context.expectTrue("unscoped generic map creates", unscopedMapResult.ok()))
+    {
+        return;
+    }
+    Action::Map unscopedMap = std::move(unscopedMapResult).value();
+    auto unscopedProfile = unscopedMap.makeDefaultProfile();
+    if(!context.expectTrue("unscoped generic profile creates", unscopedProfile.ok()))
+    {
+        return;
+    }
+    auto unscopedProcessorResult = Action::Processor::create(unscopedMap, std::move(unscopedProfile).value());
+    if(!context.expectTrue("unscoped generic processor creates", unscopedProcessorResult.ok()))
+    {
+        return;
+    }
+    Action::Processor unscopedProcessor = std::move(unscopedProcessorResult).value();
+    static_cast<void>(unscopedProcessor.update(frame, devices.value(), Action::Types::Seconds{0.016F}));
+    static_cast<void>(context.expectEq(
+        "unscoped generic binding reports weak identity",
+        Action::Types::Binding::Status::WeakIdentity,
+        unscopedProcessor.bindingStatus({1})));
+
+    static_cast<void>(source.detach());
+    static_cast<void>(input.close());
 }

@@ -85,6 +85,30 @@ namespace GameWIP::Action::Internal
         return !element.persistentKey.empty() || element.identity.isValid();
     }
 
+    [[nodiscard]] bool sameLogicalControl(
+        const Input::Types::ControlIdentity &identity,
+        Input::Types::ReportingMode reporting,
+        const Input::Types::ElementInfo &candidate) noexcept
+    {
+        return reporting == candidate.reporting && Helpers::sameIdentity(identity, candidate.identity);
+    }
+
+    [[nodiscard]] bool alreadyResolved(
+        const BindingRuntime &runtime,
+        std::uint32_t selectorIndex,
+        Input::Types::DeviceId device,
+        const Input::Types::ElementInfo &element) noexcept
+    {
+        return std::any_of(
+            runtime.controls.begin(),
+            runtime.controls.end(),
+            [selectorIndex, device, &element](const ResolvedControl &control)
+            {
+                return control.selectorIndex == selectorIndex && control.ref.device == device &&
+                       sameLogicalControl(control.identity, control.reporting, element);
+            });
+    }
+
     void resolveBinding(
         const Types::Binding::Info &info,
         BindingRuntime &runtime,
@@ -122,6 +146,7 @@ namespace GameWIP::Action::Internal
         bool anyDeviceMatched = false;
         bool anySelectorWeak = false;
         bool anySelectorAmbiguous = false;
+        bool unscopedGenericSelector = false;
         bool everySelectorMatched = selectorCount != 0;
 
         // Resolve each selector against the current connected descriptors.
@@ -142,6 +167,14 @@ namespace GameWIP::Action::Internal
             }
             anyDeviceMatched |= matchingDevices != 0;
 
+            if(selector->element.standard.has_value() && Input::Types::isGenericStandardId(*selector->element.standard) &&
+               !selector->device.persistentKey.has_value())
+            {
+                unscopedGenericSelector |= matchingDevices != 0;
+                everySelectorMatched = false;
+                continue;
+            }
+
             if(selector->device.singleDevice && matchingDevices > 1)
             {
                 anySelectorAmbiguous = true;
@@ -158,9 +191,22 @@ namespace GameWIP::Action::Internal
                 }
 
                 std::size_t elementMatches = 0;
-                for(const Input::Types::ElementInfo &element : device.elements)
+                for(auto element = device.elements.begin(); element != device.elements.end(); ++element)
                 {
-                    if(Helpers::matches(device, element, *selector) && sourceAcceptsElement(info.definition.source, action, element))
+                    if(!Helpers::matches(device, *element, *selector) || !sourceAcceptsElement(info.definition.source, action, *element))
+                    {
+                        continue;
+                    }
+
+                    const bool duplicate = std::any_of(
+                        device.elements.begin(),
+                        element,
+                        [&device, selector, &action, &info, &element](const Input::Types::ElementInfo &prior)
+                        {
+                            return Helpers::matches(device, prior, *selector) && sourceAcceptsElement(info.definition.source, action, prior) &&
+                                   sameLogicalControl(prior.identity, prior.reporting, *element);
+                        });
+                    if(!duplicate)
                     {
                         ++elementMatches;
                     }
@@ -185,6 +231,10 @@ namespace GameWIP::Action::Internal
                 for(const Input::Types::ElementInfo &element : device.elements)
                 {
                     if(!Helpers::matches(device, element, *selector) || !sourceAcceptsElement(info.definition.source, action, element))
+                    {
+                        continue;
+                    }
+                    if(alreadyResolved(runtime, static_cast<std::uint32_t>(selectorIndex), device.id, element))
                     {
                         continue;
                     }
@@ -245,6 +295,10 @@ namespace GameWIP::Action::Internal
         else if(anySelectorAmbiguous)
         {
             runtime.status = Types::Binding::Status::Ambiguous;
+        }
+        else if(unscopedGenericSelector)
+        {
+            runtime.status = Types::Binding::Status::WeakIdentity;
         }
         else if(runtime.controls.empty() && anySelectorWeak)
         {

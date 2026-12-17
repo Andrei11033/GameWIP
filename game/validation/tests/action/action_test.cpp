@@ -10,6 +10,7 @@
 #include "test_support/test_support.h"
 #include "validation/tests/internal/helpers/runner_helpers.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
@@ -367,6 +368,7 @@ namespace
     void testValuesAndText(TestSupport::Context &context);
     void testNumericMappingLimits(TestSupport::Context &context);
     void testBindingCapture(TestSupport::Context &context);
+    void testGenericBindingScope(TestSupport::Context &context);
 
 #include "validation/tests/action/action_selectors_test.inl"
 #include "validation/tests/action/action_profile_test.inl"
@@ -400,6 +402,7 @@ namespace GameWIP::Test
         runner.runSuite("Values and text", testValuesAndText);
         runner.runSuite("Numeric mapping limits", testNumericMappingLimits);
         runner.runSuite("Binding capture", testBindingCapture);
+        runner.runSuite("Generic binding device scope", testGenericBindingScope);
 
         const TestSupport::Types::Reporting::Summary result = runner.result();
         runner.summary(std::format("Action checks passed={} failed={} skipped={}", result.passed, result.failed, result.skipped));

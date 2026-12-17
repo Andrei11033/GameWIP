@@ -197,7 +197,7 @@ namespace GameWIP::Action::Types
         {
             // Control identity
             std::optional<std::string> persistentKey{};         ///< Persistent element identity when supplied by Input.
-            std::optional<Input::Types::StandardId> standard{}; ///< Standard control identity when available.
+            std::optional<Input::Types::StandardId> standard{}; ///< Semantic or device-local Generic identity; Generic requires device scope.
             std::optional<Input::Types::HidControlId> hid{};    ///< HID usage identity when available.
 
             // Reported value filters
@@ -440,8 +440,8 @@ namespace GameWIP::Action::Types
         /// @brief Filters and timing limits for interactive binding capture.
         struct CaptureOptions
         {
-            // Optional capture filters
-            DeviceSelector device{};                                ///< Device selector applied during capture.
+            // Device scope and capture filters
+            DeviceSelector device{}; ///< Filters capture and scopes its selectors when set; empty targets any device for semantic standards.
             std::optional<Input::Types::ControlKind> controlKind{}; ///< Required control kind when set.
 
             // Capture timing and limits

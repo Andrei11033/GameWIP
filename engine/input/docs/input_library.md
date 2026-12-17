@@ -87,6 +87,9 @@ control values. Standard identifiers and lookup helpers live under
   state snapshot. `Frame::controlStates()` exposes current identified-control
   state only when `Configuration::captureControlStates` is enabled; it is off by
   default. Held-state queries such as `isDown(StandardId)` also require it.
+  Semantic StandardId queries without a device match across logical devices;
+  pass a DeviceId to scope a query. Generic StandardIds are device-local and
+  require a DeviceId.
 - `Frame::deviceStates()` and `Frame::devices()` expose a compact device
   inventory and are enabled by default. Set
   `Configuration::captureDeviceStates` to false to omit that copy. Full

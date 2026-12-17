@@ -200,6 +200,18 @@ namespace GameWIP::Action
                    (!options.controlKind.has_value() || element.controlKind == *options.controlKind);
         }
 
+        [[nodiscard]] bool semanticStandard(const Input::Types::ElementInfo &element) noexcept
+        {
+            return element.identity.standard.has_value() && element.identity.standard->isValid() &&
+                   !Input::Types::isGenericStandardId(*element.identity.standard);
+        }
+
+        [[nodiscard]] bool hasDeviceCriteria(const Types::Binding::DeviceSelector &selector) noexcept
+        {
+            return selector.persistentKey.has_value() || selector.origin.has_value() || selector.vendorId.has_value() ||
+                   selector.productId.has_value() || selector.categories != Input::Types::DeviceCategory::None || selector.singleDevice;
+        }
+
         [[nodiscard]] Types::Binding::Status mergeStatus(Types::Binding::Status left, Types::Binding::Status right) noexcept
         {
             if(left == Types::Binding::Status::Ambiguous || right == Types::Binding::Status::Ambiguous)
@@ -214,43 +226,72 @@ namespace GameWIP::Action
         }
 
         [[nodiscard]] Types::Binding::ControlSelector makeSelector(
+            const Types::Binding::CaptureOptions &options,
             const Input::Types::DeviceInfo &device,
             const Input::Types::ElementInfo &element,
             Types::Binding::Status &status)
         {
-            Types::Binding::DeviceSelector deviceSelector{};
-            if(!device.persistentKey.empty())
+            Types::Binding::DeviceSelector deviceSelector = options.device;
+            const bool standardIsPortable = semanticStandard(element);
+            const bool deviceScopeRequested = hasDeviceCriteria(options.device);
+            const bool deviceLocalIdentity = !standardIsPortable;
+
+            // Semantic controls are reusable across devices unless capture was explicitly scoped.
+            if(deviceLocalIdentity)
             {
-                deviceSelector.persistentKey = device.persistentKey;
+                if(!deviceSelector.persistentKey.has_value() && !device.persistentKey.empty())
+                {
+                    deviceSelector.persistentKey = device.persistentKey;
+                }
+                if(!deviceSelector.persistentKey.has_value())
+                {
+                    if(!deviceScopeRequested)
+                    {
+                        deviceSelector.origin = device.origin;
+                        deviceSelector.vendorId = device.vendorId;
+                        deviceSelector.productId = device.productId;
+                        deviceSelector.categories = device.categories;
+                    }
+                    status = Types::Binding::Status::WeakIdentity;
+                }
+                deviceSelector.singleDevice = true;
             }
-            else
+            else if(
+                deviceScopeRequested && deviceSelector.persistentKey.has_value() &&
+                device.identityConfidence < Input::Types::IdentityConfidence::ConnectionPath)
             {
-                deviceSelector.origin = device.origin;
-                deviceSelector.vendorId = device.vendorId;
-                deviceSelector.productId = device.productId;
-                deviceSelector.categories = device.categories;
                 status = Types::Binding::Status::WeakIdentity;
             }
-            deviceSelector.singleDevice = true;
 
-            if(device.identityConfidence < Input::Types::IdentityConfidence::ConnectionPath)
+            if(deviceLocalIdentity && device.identityConfidence < Input::Types::IdentityConfidence::ConnectionPath)
             {
                 status = Types::Binding::Status::WeakIdentity;
             }
 
             Types::Binding::ElementSelector elementSelector{};
-            if(!element.persistentKey.empty())
+            if(standardIsPortable)
             {
-                elementSelector.persistentKey = element.persistentKey;
+                elementSelector.standard = element.identity.standard;
+                if(element.kind != Input::Types::ValueKind::Boolean)
+                {
+                    elementSelector.reporting = element.reporting;
+                }
             }
-            elementSelector.standard = element.identity.standard;
-            elementSelector.hid = element.identity.hid;
-            if(element.controlKind != Input::Types::ControlKind::Unknown)
+            else
             {
-                elementSelector.controlKind = element.controlKind;
+                if(!element.persistentKey.empty() && !element.identity.isValid())
+                {
+                    elementSelector.persistentKey = element.persistentKey;
+                }
+                elementSelector.standard = element.identity.standard;
+                elementSelector.hid = element.identity.hid;
+                if(element.controlKind != Input::Types::ControlKind::Unknown)
+                {
+                    elementSelector.controlKind = element.controlKind;
+                }
+                elementSelector.valueKind = element.kind;
+                elementSelector.reporting = element.reporting;
             }
-            elementSelector.valueKind = element.kind;
-            elementSelector.reporting = element.reporting;
             elementSelector.singleControl = true;
 
             if(element.persistentKey.empty() && !element.identity.isValid())
@@ -278,9 +319,22 @@ namespace GameWIP::Action
             }
 
             std::size_t elementMatches = 0;
-            for(const Input::Types::ElementInfo &candidate : device.elements)
+            for(auto candidate = device.elements.begin(); candidate != device.elements.end(); ++candidate)
             {
-                elementMatches += static_cast<std::size_t>(Helpers::matches(device, candidate, selector));
+                if(!Helpers::matches(device, *candidate, selector))
+                {
+                    continue;
+                }
+
+                const bool duplicate = std::any_of(
+                    device.elements.begin(),
+                    candidate,
+                    [&device, &selector, &candidate](const Input::Types::ElementInfo &prior)
+                    {
+                        return Helpers::matches(device, prior, selector) && prior.reporting == candidate->reporting &&
+                               Helpers::sameIdentity(prior.identity, candidate->identity);
+                    });
+                elementMatches += static_cast<std::size_t>(!duplicate);
             }
             return selector.element.singleControl && elementMatches > 1 ? Types::Binding::Status::Ambiguous : Types::Binding::Status::Ready;
         }
@@ -405,13 +459,6 @@ namespace GameWIP::Action
                 return false;
             }
 
-            if(state.controls.size() >= state.options.maximumChordControls)
-            {
-                state.state = Types::Binding::CaptureState::LimitReached;
-                state.hasResult = false;
-                return true;
-            }
-
             if(state.mode == CaptureMode::Undetermined)
             {
                 state.mode = CaptureMode::Chord;
@@ -422,11 +469,22 @@ namespace GameWIP::Action
             }
 
             Types::Binding::Status bindingStatus = Types::Binding::Status::Ready;
-            Types::Binding::ControlSelector selector = makeSelector(device, element, bindingStatus);
+            Types::Binding::ControlSelector selector = makeSelector(state.options, device, element, bindingStatus);
             bindingStatus = mergeStatus(bindingStatus, assessSelector(selector, device, devices));
 
             Types::Binding::CapturedChord &chord = std::get<Types::Binding::CapturedChord>(state.result.source);
-            chord.controls.push_back(std::move(selector));
+            const auto existingSelector = std::find(chord.controls.begin(), chord.controls.end(), selector);
+            if(existingSelector == chord.controls.end())
+            {
+                if(chord.controls.size() >= state.options.maximumChordControls)
+                {
+                    state.state = Types::Binding::CaptureState::LimitReached;
+                    state.hasResult = false;
+                    return true;
+                }
+
+                chord.controls.push_back(std::move(selector));
+            }
             state.controls.push_back({
                 .ref = ref,
                 .releaseValue = std::move(releaseValue),
@@ -485,7 +543,7 @@ namespace GameWIP::Action
                     if(candidate == nullptr)
                     {
                         Types::Binding::Status bindingStatus = Types::Binding::Status::Ready;
-                        Types::Binding::ControlSelector selector = makeSelector(device, element, bindingStatus);
+                        Types::Binding::ControlSelector selector = makeSelector(state.options, device, element, bindingStatus);
                         bindingStatus = mergeStatus(bindingStatus, assessSelector(selector, device, devices));
                         state.axes.push_back({
                             .ref = ref,
@@ -530,7 +588,7 @@ namespace GameWIP::Action
                 if(candidate == nullptr)
                 {
                     Types::Binding::Status bindingStatus = Types::Binding::Status::Ready;
-                    Types::Binding::ControlSelector selector = makeSelector(device, element, bindingStatus);
+                    Types::Binding::ControlSelector selector = makeSelector(state.options, device, element, bindingStatus);
                     bindingStatus = mergeStatus(bindingStatus, assessSelector(selector, device, devices));
                     state.axes.push_back({
                         .ref = ref,
