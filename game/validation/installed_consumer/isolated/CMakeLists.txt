@@ -23,6 +23,7 @@ set(supported_packages
     Terminal
     Desktop
     Input
+    Action
     Logger
     Assert
     TestSupport
@@ -57,6 +58,8 @@ if(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Logger")
     )
 elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Terminal")
     target_sources(GameWIPIsolatedConsumer PRIVATE terminal_style.cpp)
+elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Action")
+    target_sources(GameWIPIsolatedConsumer PRIVATE action_api.cpp)
 elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Desktop")
     target_sources(
         GameWIPIsolatedConsumer

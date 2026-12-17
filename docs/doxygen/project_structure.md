@@ -16,7 +16,7 @@ and workflow pages describe the behavior inside each area.
 | --- | --- |
 | `foundation/` | Internal Base mechanisms and low-level reusable libraries such as HID, Unicode, IO, FileSystem, and Terminal. |
 | `tools/` | Diagnostics, assertions, logging, validation support, and development tooling libraries. |
-| `engine/` | The maintained Desktop and Input libraries and retained engine reference code. See the engine section below for build status. |
+| `engine/` | The maintained Desktop, Input, and Action libraries and retained engine reference code. See the engine section below for build status. |
 | `game/` | Executable entry point, runtime facade, startup validation wiring, validation runners, and game-facing integration. |
 | `cmake/` | Repository-wide build, platform, validation, coverage, documentation, packaging, and analysis helpers. |
 | `scripts/lib/` | Shared PowerShell helper libraries used by the project and setup commands. |
@@ -107,9 +107,9 @@ keeps its portable result contracts free of unrelated higher-level dependencies.
 
 ## Engine libraries and reference code
 
-Desktop and Input are maintained engine libraries. Action and WindowManager remain
-source-tree reference code excluded from normal builds. These reference components
-are outside the installed API, maintained correctness modules and generated manual.
+Desktop, Input, and Action are maintained engine libraries. WindowManager remains
+source-tree reference code excluded from normal builds. Reference components are
+outside the installed API, maintained correctness modules, and generated manual.
 
 Validation code may use libraries and approved internal hooks. Installed
 consumers must not see internal headers, test-hook headers, source-tree-only
@@ -209,8 +209,7 @@ to mirror one another.
   or platform prefix when the parent directory already identifies it. Root
   public umbrella headers may use the library name for discoverability.
 - Use `.inl` only for focused test fragments under `game/validation/`.
-  Implementations belong in `.cpp` files. The retained Action reference has
-  existing implementation `.inl` files pending its separate pass.
+  Implementations belong in `.cpp` files.
 - Correctness-test sources organize behavioral domains inside one logical
   module. A module may use focused private case fragments or several focused
   case translation units while retaining one registration, options interface,

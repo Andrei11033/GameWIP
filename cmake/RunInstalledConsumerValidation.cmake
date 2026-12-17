@@ -163,6 +163,9 @@ set(expected_gamewip_headers
     input/synthetic.h
     input/system.h
     input/types.h
+    action/action.h
+    action/types.h
+    action/action_export.h
 )
 list(SORT expected_gamewip_headers)
 if(INPUT_DESKTOP_ENABLED)
@@ -172,6 +175,7 @@ endif()
 if(INPUT_EXTENSIONS_ENABLED)
     list(APPEND expected_gamewip_headers input/extensions/dualsense/decoder.h)
     list(APPEND expected_gamewip_headers input/extensions/digitizer/decoder.h)
+    list(APPEND expected_gamewip_headers input/extensions/hid_controls/decoder.h)
     list(SORT expected_gamewip_headers)
 endif()
 
@@ -298,6 +302,7 @@ set(installed_consumer_packages
     Terminal
     Desktop
     Input
+    Action
     Logger
     Assert
     TestSupport

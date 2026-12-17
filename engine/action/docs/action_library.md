@@ -1,0 +1,164 @@
+@page action_library Action
+
+`GameWIP::Action` turns Input observations into named game actions. It owns
+action definitions, editable binding profiles, context state, and frame
+evaluation. It does not own Input, capture frames, write profile files, or
+decide what an action does in the game.
+
+## Basic flow
+
+1. Define contexts, actions, callbacks, and programmer-provided default bindings
+   in an `Action::MapDefinition`.
+2. Create an immutable `Action::Map` and an editable `Action::Profile`.
+3. Create an `Action::Processor` with that map and profile.
+4. After the game captures an Input frame, pass the frame and current
+   `Input::System::devices()` descriptors to `Processor::update()`.
+5. Save or load the profile in the game's configuration layer by reading and
+   writing `Profile::bindings()`.
+
+The processor reads `Frame::events()` and the full descriptors supplied to
+`update()`. It does not require Input's optional source-detail or held-state
+capture. Call `wantsTextInput()` to learn whether an active Text binding needs
+text events; the caller enables or disables text capture through Input.
+
+```cpp
+#include "action/action.h"
+#include "input/standard.h"
+
+namespace Action = GameWIP::Action;
+namespace Input = GameWIP::Input;
+
+const Action::Types::ControlSelector space{
+    .element = {
+        .standard = Input::Standard::Key::Space,
+        .controlKind = Input::Types::ControlKind::Button,
+        .valueKind = Input::Types::ValueKind::Boolean,
+    },
+};
+
+Action::MapDefinition definition{
+    .contexts = {
+        {.key = "gameplay", .label = "Gameplay", .activeByDefault = true},
+        {.key = "menu", .label = "Menu", .priority = 10,
+         .mode = Action::Types::ContextMode::Exclusive},
+    },
+    .actions = {
+        {.key = "player.jump", .label = "Jump", .kind = Action::Types::ActionKind::Button},
+        {.key = "player.move", .label = "Move", .kind = Action::Types::ActionKind::Vector2},
+    },
+    .defaultBindings = {
+        {.actionKey = "player.jump", .contextKey = "gameplay",
+         .source = Action::Types::ChordBinding{{space}, Action::Types::Press{}}},
+    },
+};
+
+auto mapResult = Action::Map::create(std::move(definition));
+auto profileResult = mapResult.value().makeDefaultProfile();
+auto processorResult = Action::Processor::create(mapResult.value(), std::move(profileResult).value());
+
+// In the game loop, after Input::System::capture(frame):
+processorResult.value().update(frame, input.devices().value(), elapsed);
+```
+
+The `space` selector is a programmer-chosen `Action::Types::ControlSelector`.
+Selectors can use standard or HID identity, persistent device/control keys,
+origin, vendor/product, device categories, control class, value kind, and
+reporting mode. Supplied criteria must all match. Display names are not identity.
+
+## Definitions and profiles
+
+The map defines stable action and context keys, display labels, value kinds,
+callbacks, allowed contexts, and allowed binding trigger kinds. It also owns
+default bindings and the map-wide chord rule. Map definitions are immutable
+after creation.
+
+A profile contains editable bindings only. A binding names one action and one
+context and has one source:
+
+- `ChordBinding` combines one or more Boolean controls in any press order.
+- `ThresholdBinding` turns an absolute numeric component into a gesture using
+  separate activation and release bounds.
+- `ValueBinding` maps a numeric component into a Scalar or Vector2 action, or
+  forwards the complete Input value to a Value action.
+- `TextBinding` forwards committed text and composition events to a Text action.
+
+An action can have multiple bindings, including bindings from different devices
+and contexts. `Profile::bind()` offers a fluent builder; its chord span must
+remain valid until `commit()` copies it into the profile. Profile data is
+ordinary owned C++ data, so serialization format and storage remain the game's
+responsibility. `Processor::applyProfile()` preserves state for bindings whose
+IDs, enabled flags, and definitions are unchanged, and resets changed bindings.
+
+## Triggers and callbacks
+
+`Press` activates immediately and remains active until release. `Release`,
+`Tap`, and `MultiTap`-style `Tap{count}` trigger on release; `Hold` activates
+after its duration and remains active until release; `Repeat` triggers on press,
+after its initial delay, and at most once per update after each elapsed interval.
+Elapsed time comes from the caller. A delayed update does not emit a burst of
+missed repeats.
+
+`onTriggered` reports Press, Release, Hold, Tap, Repeat, and Text trigger events.
+`onActivated`, `whileActive`, and `onDeactivated` report the action's combined
+held state. `onValueChanged` reports changes to the combined action value, with
+the Input control and binding that caused the latest change when available.
+`onText` receives the original Input text or composition event. Callbacks run
+synchronously and must not throw. They may change context activation, but must
+not recursively update, recursively change contexts, or apply a profile during
+an update or context change. Button and threshold bindings do not synthesize an
+activation from an initial absolute sample with an unknown previous value; they
+arm after the control is released or leaves the active threshold.
+
+## Values and combination
+
+Button actions are active when any enabled binding is active. Scalar and Vector2
+bindings are summed per logical Input device; the value with the greatest
+magnitude across devices is selected. This lets several keys contribute one
+device's movement while a gamepad contributes independently. Each binding has
+its own scale, inversion, deadzone, and curve settings. Action settings control
+clamping, optional vector normalization, and the active threshold.
+
+Absolute numeric inputs contribute their current value. Relative numeric inputs
+contribute only the delta observed in that frame and reset on the next update.
+Value actions preserve the complete Input value, including multi-component and
+spatial values. Scalar and Vector2 mappings ignore non-finite samples and cap
+finite overflow at the float range. Text actions forward Input text events.
+Action does not infer a control's gameplay meaning.
+
+## Contexts and chords
+
+Overlay contexts can remain active together. The active Exclusive context with
+the highest priority takes precedence; when priorities tie, the most recently
+activated context wins. Overlays with priority at least that of the winning
+Exclusive context remain effective. Losing a context releases its active
+actions. Re-activating a context does not synthesize presses for controls that
+were already held.
+
+With `ChordResolution::MostSpecific`, a chord that is a strict selector subset
+of an active longer chord in the same context is shadowed. It remains shadowed
+until all of its controls are released. `Independent` disables chord
+shadowing. Overlapping selectors that would let one physical control satisfy
+multiple chord members are reported as ambiguous.
+
+## Device and control resolution
+
+Input descriptors include generic `ControlKind` metadata, separate from the
+value representation and device categories. Input infers Button from Key or
+Button categories, Axis from Axis, Slider, Dial, or Wheel, Switch from Switch,
+and HatSwitch from Hat. Conflicting or unknown categories remain Unknown; Input
+does not guess from a value type. Selectors can filter on this class without
+restricting device discovery.
+
+Bindings are resolved against connected descriptors when Input's device
+revision changes. `bindingStatus()` reports disabled, inactive, unavailable,
+weak, ambiguous, or shadowed bindings instead of silently choosing a weak or
+ambiguous identity. `BindingCapture` can capture changed controls and unordered
+chords; it reports weak identity when the available descriptor cannot safely
+identify a device or control across reconnects. A UI can leave such bindings
+unresolved for the user to select again.
+
+## Related pages
+
+- @ref input_library
+- @ref project_library_compatibility
+- @ref project_structure

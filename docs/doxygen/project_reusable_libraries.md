@@ -35,6 +35,7 @@ project_structure.
 ## Engine libraries
 
 - @subpage input_library - Portable frame capture, device discovery, raw controls, and optional Windows attachment.
+- @subpage action_library - Declarative actions, editable bindings, contexts, and frame evaluation over Input.
 - @subpage desktop_library - Native windows, displays, events, clipboard and
   drag/drop data exchange, dialogs, shell integration, accessibility, and
   renderer/native integration.

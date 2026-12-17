@@ -58,6 +58,7 @@ namespace GameWIP::Input::Internal
         Types::DeviceCategory categories = Types::DeviceCategory::None;
         Types::ControlIdentity identity{};
         Types::ControlCategory controlCategories = Types::ControlCategory::None;
+        Types::ControlKind controlKind = Types::ControlKind::Unknown;
         std::optional<Types::StandardId> standard{};
         Types::ValueKind valueKind = Types::ValueKind::None;
         Types::ReportingMode reporting = Types::ReportingMode::Absolute;
@@ -141,6 +142,7 @@ namespace GameWIP::Input::Internal
         std::string persistentKey{};
         Types::ControlIdentity identity{};
         Types::ControlCategory categories = Types::ControlCategory::None;
+        Types::ControlKind controlKind = Types::ControlKind::Unknown;
         Types::ValueKind kind = Types::ValueKind::None;
         Types::ReportingMode reporting = Types::ReportingMode::Absolute;
         std::vector<Types::ComponentInfo> components{};
@@ -153,6 +155,7 @@ namespace GameWIP::Input::Internal
                 .persistentKey = persistentKey,
                 .identity = identity,
                 .categories = categories,
+                .controlKind = controlKind,
                 .kind = kind,
                 .reporting = reporting,
                 .components = std::span<const Types::ComponentInfo>{components},

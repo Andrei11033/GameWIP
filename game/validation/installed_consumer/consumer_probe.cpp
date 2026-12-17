@@ -45,6 +45,8 @@
 #elif defined(GAMEWIP_CONSUMER_Input)
 #include "input/decoder.h"
 #include "input/input.h"
+#elif defined(GAMEWIP_CONSUMER_Action)
+#include "action/action.h"
 #elif defined(GAMEWIP_CONSUMER_InputDualSense)
 #include "input/extensions/dualsense/decoder.h"
 #include "input/system.h"
@@ -73,12 +75,14 @@
 #include "desktop/display/info.h"
 #include "desktop/window/renderer_bridge.h"
 #include "desktop/window.h"
+#include "action/action.h"
 #else
 #error "An isolated consumer package must be selected."
 #endif
 
 #include <span>
 #include <string>
+#include <utility>
 
 namespace GameWIP::Validation
 {
@@ -141,6 +145,24 @@ namespace GameWIP::Validation
         const auto closeStatus = input.close();
         const bool inputClosed = openStatus.ok() && closeStatus.ok() && !input.isOpen();
         return inputClosed ? 0 : 1;
+#elif defined(GAMEWIP_CONSUMER_Action)
+        using namespace GameWIP::Action;
+        MapDefinition definition{
+            .contexts = {{.key = "gameplay", .activeByDefault = true}},
+            .actions = {{.key = "player.jump", .kind = Types::ActionKind::Button}},
+        };
+        const auto map = Map::create(std::move(definition));
+        if(!map.ok())
+        {
+            return 1;
+        }
+        const auto profile = map.value().makeDefaultProfile();
+        if(!profile.ok())
+        {
+            return 1;
+        }
+        const auto processor = Processor::create(map.value(), std::move(profile).value());
+        return processor.ok() && processor.value().state({1}) != nullptr ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_InputDualSense)
         GameWIP::Input::System input;
         return GameWIP::Input::Extensions::DualSense::addTo(input).ok() ? 0 : 1;

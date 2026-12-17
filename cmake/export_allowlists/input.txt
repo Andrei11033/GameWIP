@@ -31,6 +31,7 @@ GameWIP::Input::DecoderWriter::report
 GameWIP::Input::DecoderWriter::requestFeatureReport
 GameWIP::Input::DecoderWriter::restoreElement
 GameWIP::Input::DecoderWriter::setDeviceMetadata
+GameWIP::Input::DecoderWriter::setStandardId
 GameWIP::Input::DecoderWriter::suppressElement
 GameWIP::Input::System::addDecoder
 GameWIP::Input::System::backendFailures

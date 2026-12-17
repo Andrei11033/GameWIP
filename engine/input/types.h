@@ -375,6 +375,56 @@ namespace GameWIP::Input::Types
         return (categoryMask & ~knownCategories) == 0;
     }
 
+    /// @brief Normalized control class used for generic binding filters.
+    enum class ControlKind : std::uint8_t
+    {
+        Unknown,  ///< The descriptor cannot classify this control reliably.
+        Button,   ///< A digital control such as a key or button.
+        Axis,     ///< A continuous or relative numeric control.
+        Switch,   ///< A discrete multi-position control.
+        HatSwitch ///< A directional hat control.
+    };
+
+    /// @brief Infers a generic control class from known descriptor categories.
+    /// @details Value representation alone is not enough to classify a control.
+    [[nodiscard]] constexpr ControlKind controlKindFromCategories(ControlCategory categories) noexcept
+    {
+        const bool button = hasCategory(categories, ControlCategory::Key) || hasCategory(categories, ControlCategory::Button);
+        const bool axis = hasCategory(categories, ControlCategory::Axis) || hasCategory(categories, ControlCategory::Slider) ||
+                          hasCategory(categories, ControlCategory::Dial) || hasCategory(categories, ControlCategory::Wheel);
+        const bool hat = hasCategory(categories, ControlCategory::Hat);
+        const bool discreteSwitch = hasCategory(categories, ControlCategory::Switch);
+        const unsigned int classCount = static_cast<unsigned int>(button) + static_cast<unsigned int>(axis) + static_cast<unsigned int>(hat) +
+                                        static_cast<unsigned int>(discreteSwitch);
+
+        if(classCount != 1)
+        {
+            return ControlKind::Unknown;
+        }
+
+        if(button)
+        {
+            return ControlKind::Button;
+        }
+        if(axis)
+        {
+            return ControlKind::Axis;
+        }
+        return hat ? ControlKind::HatSwitch : ControlKind::Switch;
+    }
+
+    /// @brief Reports whether a generic control class value is defined.
+    [[nodiscard]] constexpr bool validControlKind(ControlKind kind) noexcept
+    {
+        return kind <= ControlKind::HatSwitch;
+    }
+
+    /// @brief Combines generic control classes from multiple sources.
+    [[nodiscard]] constexpr ControlKind mergeControlKinds(ControlKind left, ControlKind right) noexcept
+    {
+        return left == ControlKind::Unknown ? right : (right == ControlKind::Unknown || left == right ? left : ControlKind::Unknown);
+    }
+
     /// @brief Returns the concise label for one control category.
     [[nodiscard]] constexpr std::string_view controlCategoryName(ControlCategory category) noexcept
     {
@@ -617,17 +667,40 @@ namespace GameWIP::Input::Types
         std::optional<HidControlId> hid{};               ///< Optional canonical HID control identity.
         std::optional<ValueKind> kind{};                 ///< Optional typed-value requirement.
         std::optional<ReportingMode> reporting{};        ///< Optional reporting-mode requirement.
+        std::optional<ControlKind> controlKind{};        ///< Optional generic control-class requirement.
 
         /// @brief Reports whether at least one selection criterion is present.
         /// @return `true` when the selector contains a criterion.
         [[nodiscard]] constexpr bool isValid() const noexcept
         {
-            const bool hasCriterion =
-                persistentKey.has_value() || standard.has_value() || hid.has_value() || kind.has_value() || reporting.has_value();
+            const bool hasCriterion = persistentKey.has_value() || standard.has_value() || hid.has_value() || kind.has_value() ||
+                                      reporting.has_value() || controlKind.has_value();
             const bool persistentKeyValid = !persistentKey.has_value() || !persistentKey->empty();
             const bool standardValid = !standard.has_value() || standard->isValid();
             const bool hidValid = !hid.has_value() || hid->isValid();
-            return hasCriterion && persistentKeyValid && standardValid && hidValid;
+            const bool controlKindValid = !controlKind.has_value() || validControlKind(*controlKind);
+            return hasCriterion && persistentKeyValid && standardValid && hidValid && controlKindValid;
+        }
+    };
+
+    /// @brief Optional criteria for matching logical device descriptors.
+    /// @details Every supplied criterion must match. An empty selector matches every device.
+    struct DeviceSelector
+    {
+        std::optional<std::string_view> persistentKey{};  ///< Optional backend-neutral device key.
+        std::optional<DeviceOrigin> origin{};             ///< Optional physical, virtual, or service origin.
+        std::optional<std::uint16_t> vendorId{};          ///< Optional vendor identifier.
+        std::optional<std::uint16_t> productId{};         ///< Optional product identifier.
+        DeviceCategory categories = DeviceCategory::None; ///< Required capabilities; all selected bits must be present.
+
+        /// @brief Reports whether the selector's criteria are valid.
+        [[nodiscard]] constexpr bool isValid() const noexcept
+        {
+            constexpr std::uint8_t knownCategories = (1U << 7U) - 1U;
+            const bool keyValid = !persistentKey.has_value() || !persistentKey->empty();
+            const auto categoryBits = static_cast<std::uint8_t>(categories);
+            const bool originValid = !origin.has_value() || *origin <= DeviceOrigin::OperatingSystemService;
+            return keyValid && originValid && (categoryBits & static_cast<std::uint8_t>(~knownCategories)) == 0;
         }
     };
 
@@ -665,6 +738,7 @@ namespace GameWIP::Input::Types
         std::string persistentKey{};                        ///< Producer-owned persistent descriptor key.
         ControlIdentity identity{};                         ///< Semantic or device-local generic standard identity and/or canonical HID identity.
         ControlCategory categories = ControlCategory::None; ///< Descriptive control categories unioned from contributing backends and decoders.
+        ControlKind controlKind = ControlKind::Unknown;     ///< Generic control class when the descriptor can classify it reliably.
 
         // Value description
         ValueKind kind = ValueKind::None;                  ///< Typed value kind.

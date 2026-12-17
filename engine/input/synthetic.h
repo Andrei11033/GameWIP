@@ -15,12 +15,14 @@ namespace GameWIP::Input::Types
     /// @brief Description used to create one synthetic element.
     struct SyntheticElementDescription
     {
-        std::string name{};                                ///< Human-readable UTF-8 element name.
-        std::string persistentKey{};                       ///< Stable binding key within the synthetic source.
-        ControlIdentity identity{};                        ///< Optional standard or canonical HID identity.
-        ValueKind kind = ValueKind::None;                  ///< Typed value kind.
-        ReportingMode reporting = ReportingMode::Absolute; ///< Absolute state or relative numeric delta/Boolean sample.
-        std::vector<ComponentInfo> components{};           ///< Optional component metadata; defaults are generated when empty.
+        std::string name{};                                 ///< Human-readable UTF-8 element name.
+        std::string persistentKey{};                        ///< Stable binding key within the synthetic source.
+        ControlIdentity identity{};                         ///< Optional standard or canonical HID identity.
+        ControlCategory categories = ControlCategory::None; ///< Optional known control categories.
+        ControlKind controlKind = ControlKind::Unknown;     ///< Optional explicit generic control class.
+        ValueKind kind = ValueKind::None;                   ///< Typed value kind.
+        ReportingMode reporting = ReportingMode::Absolute;  ///< Absolute state or relative numeric delta/Boolean sample.
+        std::vector<ComponentInfo> components{};            ///< Optional component metadata; defaults are generated when empty.
     };
 
     /// @brief Description used to create one synthetic device.

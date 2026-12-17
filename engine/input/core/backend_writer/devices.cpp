@@ -141,6 +141,9 @@ namespace GameWIP::Input::Internal
 
             for(const Types::ElementInfo &sourceElement : descriptor.elements)
             {
+                const Types::ControlKind sourceControlKind = sourceElement.controlKind == Types::ControlKind::Unknown
+                                                                 ? Types::controlKindFromCategories(sourceElement.categories)
+                                                                 : sourceElement.controlKind;
                 if(Helpers::hasElementKey(updated, sourceElement))
                 {
                     const auto existing = std::find_if(
@@ -168,6 +171,11 @@ namespace GameWIP::Input::Internal
                         existing->nameBackend = candidateNameBackend;
                     }
                     existing->categories |= sourceElement.categories;
+                    existing->controlKind = Types::mergeControlKinds(existing->controlKind, sourceControlKind);
+                    if(existing->controlKind == Types::ControlKind::Unknown)
+                    {
+                        existing->controlKind = Types::controlKindFromCategories(existing->categories);
+                    }
                     existing->identity = Helpers::mergeControlIdentity(existing->identity, sourceElement.identity);
 
                     assignedElementIds.push_back(existing->id);
@@ -180,6 +188,7 @@ namespace GameWIP::Input::Internal
                 }
 
                 Types::ElementInfo element = sourceElement;
+                element.controlKind = sourceControlKind;
                 element.id = {id, nextElementSlot++, 1};
                 if(element.nameBackend == Types::BackendKind::Synthetic)
                 {

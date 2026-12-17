@@ -108,6 +108,7 @@ namespace GameWIP::Input
         std::string_view persistentKey{};  ///< Optional identity shared by this control across sources of one logical device.
         Types::ControlIdentity identity{}; ///< Semantic or generic StandardId, and/or canonical HID identity.
         Types::ControlCategory categories = Types::ControlCategory::None; ///< Descriptive control categories.
+        Types::ControlKind controlKind = Types::ControlKind::Unknown;     ///< Generic control class when known.
 
         // Value description
         Types::ValueKind kind = Types::ValueKind::None;                  ///< Reported value type.
@@ -126,6 +127,7 @@ namespace GameWIP::Input
         std::string_view persistentKey{};  ///< Optional identity shared by this control across sources of one logical device.
         Types::ControlIdentity identity{}; ///< Semantic or generic StandardId, and/or canonical HID identity.
         Types::ControlCategory categories = Types::ControlCategory::None; ///< Descriptive control categories.
+        Types::ControlKind controlKind = Types::ControlKind::Unknown;     ///< Generic control class when known.
 
         // Value description
         Types::ValueKind kind = Types::ValueKind::None;                  ///< Reported value type.

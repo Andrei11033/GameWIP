@@ -33,9 +33,14 @@ namespace GameWIP::Input::Internal
         }
 
         if(!Helpers::validElementDescriptor(element.name, element.identity, element.kind, element.reporting, element.components) ||
-           !Types::validControlCategories(element.categories))
+           !Types::validControlCategories(element.categories) || !Types::validControlKind(element.controlKind))
         {
             return ElementResult::failure(Status(StatusCode::InvalidArgument));
+        }
+
+        if(element.controlKind == Types::ControlKind::Unknown)
+        {
+            element.controlKind = Types::controlKindFromCategories(element.categories);
         }
 
         deviceId = state_->resolveDeviceId(deviceId);
@@ -70,6 +75,11 @@ namespace GameWIP::Input::Internal
                     updated.id = existing->id;
                     updated.identity = Helpers::mergeControlIdentity(existing->identity, updated.identity);
                     updated.categories |= existing->categories;
+                    updated.controlKind = Types::mergeControlKinds(existing->controlKind, updated.controlKind);
+                    if(updated.controlKind == Types::ControlKind::Unknown)
+                    {
+                        updated.controlKind = Types::controlKindFromCategories(updated.categories);
+                    }
                     const Types::BackendKind candidateNameBackend = Helpers::controlNameBackend(updated);
                     if(!Helpers::controlNameBackendWins(*state_, candidateNameBackend, Helpers::controlNameBackend(*existing)))
                     {
@@ -83,8 +93,9 @@ namespace GameWIP::Input::Internal
 
                     const bool changed = existing->name != updated.name || existing->nameBackend != updated.nameBackend ||
                                          existing->identity != updated.identity || existing->authoritativeBackend != updated.authoritativeBackend ||
-                                         existing->categories != updated.categories || existing->provenance != updated.provenance ||
-                                         existing->decoder != updated.decoder || !Helpers::sameComponents(existing->components, updated.components);
+                                         existing->categories != updated.categories || existing->controlKind != updated.controlKind ||
+                                         existing->provenance != updated.provenance || existing->decoder != updated.decoder ||
+                                         !Helpers::sameComponents(existing->components, updated.components);
                     if(changed)
                     {
                         *existing = std::move(updated);

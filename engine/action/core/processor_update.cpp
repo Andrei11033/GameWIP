@@ -1,0 +1,196 @@
+/// @file processor_update.cpp
+/// @brief Applies one Input frame to the Action processor.
+#include "action/action.h"
+
+#include "action/internal/action_state.h"
+#include "action/internal/processor_helpers.h"
+#include "status/result.h"
+
+#include <cmath>
+#include <limits>
+#include <new>
+#include <span>
+
+namespace GameWIP::Action
+{
+    namespace
+    {
+        using GameWIP::Status::Types::Code;
+        using GameWIP::Status::Types::Result;
+        using GameWIP::Status::Types::Status;
+        using namespace Internal;
+
+        [[nodiscard]] Status failure(Code code) noexcept
+        {
+            return Status(code);
+        }
+    } // namespace
+
+    Result<void> Processor::update(const Input::Types::Frame &frame, std::span<const Input::Types::DeviceInfo> devices, Types::Seconds elapsed)
+    {
+        // Validate the request and prevent recursive frame updates.
+        if(state_ == nullptr)
+        {
+            return Result<void>::failure(failure(Code::NotOpen));
+        }
+        if(state_->updating)
+        {
+            return Result<void>::failure(failure(Code::ResourceBusy));
+        }
+        if(!std::isfinite(elapsed.count()) || elapsed.count() < 0.0F)
+        {
+            return Result<void>::failure(failure(Code::InvalidArgument));
+        }
+
+        struct UpdateGuard
+        {
+            bool &updating;
+            explicit UpdateGuard(bool &value) noexcept
+                : updating(value)
+            {
+                updating = true;
+            }
+            ~UpdateGuard()
+            {
+                updating = false;
+            }
+        } guard{state_->updating};
+
+        // Clear transition flags from the preceding frame.
+        for(Types::ActionState &action : state_->actions)
+        {
+            action.activated = false;
+            action.deactivated = false;
+        }
+
+        // Resolve descriptors only when Input publishes a new descriptor revision.
+        try
+        {
+            resolveBindings(*state_, devices, frame.deviceRevision());
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Result<void>::failure(failure(Code::OutOfMemory));
+        }
+
+        // Reset relative samples and invalidate state across dropped-event intervals.
+        for(BindingRuntime &binding : state_->bindings)
+        {
+            for(ResolvedControl &control : binding.controls)
+            {
+                if(control.reporting == Input::Types::ReportingMode::Relative && control.valueKind != Input::Types::ValueKind::Boolean)
+                {
+                    control.valueKnown = false;
+                    control.value = std::monostate{};
+                }
+                if(frame.discontinuity())
+                {
+                    control.active = false;
+                    control.thresholdActive = false;
+                    control.armed = false;
+                    control.valueKnown = false;
+                    control.value = std::monostate{};
+                }
+            }
+            if(frame.discontinuity())
+            {
+                for(BindingDeviceRuntime &device : binding.devices)
+                {
+                    device.active = false;
+                    device.rawActive = false;
+                    device.shadowed = false;
+                    device.holdTriggered = false;
+                    device.repeatDelayDone = false;
+                    device.pressSeconds = 0.0F;
+                    device.gestureSeconds = 0.0F;
+                    device.repeatSeconds = 0.0F;
+                    device.tapGapSeconds = 0.0F;
+                    device.tapCount = 0;
+                }
+            }
+        }
+        refreshAllActions(*state_);
+
+        // Advance timers, then apply events in their captured order.
+        advanceGestures(*state_, elapsed.count());
+        for(const Input::Types::Event &event : frame.events())
+        {
+            processInputEvent(*state_, event, devices, !frame.discontinuity());
+        }
+
+        updateBindingTransitions(*state_, 0, !frame.discontinuity());
+        refreshAllActions(*state_);
+
+        // Active callbacks run once after the frame's changes have been applied.
+        for(std::size_t index = 0; index < state_->actions.size(); ++index)
+        {
+            if(!state_->actions[index].active)
+            {
+                continue;
+            }
+
+            const ActionDefinition &action = state_->map->definition.actions[index];
+            if(action.callbacks.whileActive != nullptr)
+            {
+                action.callbacks.whileActive(
+                    action.callbacks.userData,
+                    Types::StateEvent{.action = Types::ActionId{static_cast<std::uint32_t>(index + 1)}, .state = state_->actions[index]});
+            }
+        }
+
+        return Result<void>::success();
+    }
+
+    Result<void> Processor::setContextActive(Types::ContextId context, bool active)
+    {
+        // Validate the context and reject reentrant changes.
+        if(state_ == nullptr)
+        {
+            return Result<void>::failure(failure(Code::NotOpen));
+        }
+        if(!context.isValid() || context.value > state_->contexts.size())
+        {
+            return Result<void>::failure(failure(Code::NotFound));
+        }
+
+        const std::size_t index = static_cast<std::size_t>(context.value - 1);
+        ContextRuntime &runtime = state_->contexts[index];
+        if(runtime.active == active)
+        {
+            return Result<void>::success();
+        }
+        if(state_->changingContexts)
+        {
+            return Result<void>::failure(failure(Code::ResourceBusy));
+        }
+        if(active && state_->contextSequence == std::numeric_limits<std::uint64_t>::max())
+        {
+            return Result<void>::failure(failure(Code::SizeLimitExceeded));
+        }
+
+        runtime.active = active;
+        if(active)
+        {
+            runtime.activationOrder = ++state_->contextSequence;
+        }
+
+        struct ContextChangeGuard
+        {
+            bool &changing;
+            explicit ContextChangeGuard(bool &value) noexcept
+                : changing(value)
+            {
+                changing = true;
+            }
+            ~ContextChangeGuard()
+            {
+                changing = false;
+            }
+        } guard{state_->changingContexts};
+
+        // Apply context precedence and clear state from newly inactive contexts.
+        updateEffectiveContexts(*state_);
+        refreshAllActions(*state_);
+        return Result<void>::success();
+    }
+} // namespace GameWIP::Action

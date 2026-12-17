@@ -84,6 +84,7 @@ namespace GameWIP::Input
                         .persistentKey = persistentKey,
                         .identity = proposal.identity,
                         .categories = proposal.controlCategories,
+                        .controlKind = proposal.controlKind,
                         .kind = proposal.valueKind,
                         .reporting = proposal.reporting,
                         .components = proposal.components,

@@ -25,6 +25,7 @@ and runtime semantics regardless of include style.
 | `FileSystem` | `GameWIP::FileSystem` | Static |
 | `Terminal` | `GameWIP::Terminal` | Shared |
 | `Input` | `GameWIP::Input` | Shared |
+| `Action` | `GameWIP::Action` | Shared |
 | `Desktop` | `GameWIP::Desktop` | Shared |
 | `Logger` | `GameWIP::Logger` | Shared |
 | `Assert` | `GameWIP::Assert` | Shared when its runtime is enabled; otherwise interface-only |

@@ -164,7 +164,7 @@ namespace GameWIP::Input
         const DecodedElementDescriptor &descriptor) noexcept
     {
         if(state_ == nullptr || !source.isValid() || localKey.empty() || localKey.contains('\0') ||
-           !Types::validControlCategories(descriptor.categories) ||
+           !Types::validControlCategories(descriptor.categories) || !Types::validControlKind(descriptor.controlKind) ||
            !Internal::Helpers::validElementDescriptor(
                descriptor.name,
                descriptor.identity,
@@ -188,6 +188,7 @@ namespace GameWIP::Input
             }
             proposal.identity = descriptor.identity;
             proposal.controlCategories = descriptor.categories;
+            proposal.controlKind = descriptor.controlKind;
             proposal.valueKind = descriptor.kind;
             proposal.reporting = descriptor.reporting;
             proposal.components.assign(descriptor.components.begin(), descriptor.components.end());

@@ -1,0 +1,120 @@
+/// @file action_state.h
+/// @brief Private storage shared by Action implementation files.
+
+#pragma once
+
+#include "action/action.h"
+
+#include <limits>
+#include <memory>
+#include <vector>
+
+namespace GameWIP::Action::Internal
+{
+    struct MapState
+    {
+        MapDefinition definition{};
+    };
+
+    struct ProfileState
+    {
+        std::shared_ptr<const MapState> map{};
+        std::vector<Types::BindingInfo> bindings{};
+        std::uint32_t nextBindingId = 1;
+    };
+
+    struct ResolvedControl
+    {
+        // Selector match and Input identity
+        std::uint32_t selectorIndex = 0;
+        Types::ControlRef ref{};
+        Input::Types::ControlIdentity identity{};
+
+        // Latest reported input value
+        Input::Types::ValueKind valueKind = Input::Types::ValueKind::None;
+        Input::Types::ReportingMode reporting = Input::Types::ReportingMode::Absolute;
+        Input::Types::Value value{};
+        bool valueKnown = false;
+
+        // Gesture and threshold state
+        bool active = false;
+        bool armed = true;
+        bool thresholdActive = false;
+        std::uint64_t lastSequence = 0;
+    };
+
+    struct BindingDeviceRuntime
+    {
+        // Per-device binding state
+        Input::Types::DeviceId device{};
+        bool active = false;
+        bool rawActive = false;
+        bool shadowed = false;
+        bool holdTriggered = false;
+        bool repeatDelayDone = false;
+
+        // Gesture timing and tap count
+        float pressSeconds = 0.0F;
+        float gestureSeconds = 0.0F;
+        float repeatSeconds = 0.0F;
+        float tapGapSeconds = 0.0F;
+        std::uint8_t tapCount = 0;
+
+        // Last trigger source and event order
+        Types::ControlRef triggerControl{};
+        std::uint64_t lastSequence = 0;
+    };
+
+    struct BindingRuntime
+    {
+        // Resolved binding state
+        Types::BindingId id{};
+        Types::BindingStatus status = Types::BindingStatus::ControlUnavailable;
+        bool resolved = false;
+
+        // Matching controls and per-device gesture state
+        std::vector<ResolvedControl> controls{};
+        std::vector<BindingDeviceRuntime> devices{};
+    };
+
+    struct ContextRuntime
+    {
+        bool active = false;
+        bool effective = false;
+        std::uint64_t activationOrder = 0;
+    };
+
+    struct ProcessorState
+    {
+        // Map and editable profile ownership
+        std::shared_ptr<const MapState> map{};
+        Profile profile{};
+        ProfileState *profileState = nullptr;
+
+        // Runtime action, context, and binding state
+        std::vector<Types::ActionState> actions{};
+        std::vector<ContextRuntime> contexts{};
+        std::vector<BindingRuntime> bindings{};
+        std::uint64_t contextSequence = 0;
+        std::uint64_t deviceRevision = 0;
+        bool descriptorsResolved = false;
+
+        // Reentrancy guards
+        bool updating = false;
+        bool changingContexts = false;
+    };
+
+    struct BindingCaptureState
+    {
+        // Capture request and result
+        Types::BindingCaptureOptions options{};
+        Types::CaptureState state = Types::CaptureState::Waiting;
+        Types::CapturedBinding result{};
+
+        // Candidate controls and timing
+        std::vector<Types::ControlRef> controls{};
+        float elapsed = 0.0F;
+        float chordElapsed = 0.0F;
+        bool hasResult = false;
+    };
+} // namespace GameWIP::Action::Internal

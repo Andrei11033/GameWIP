@@ -213,6 +213,7 @@ namespace GameWIP::Input::Standard
     /// @details Pair these IDs with a logical device identity. Ordinals are independent for each device and category.
     namespace Generic
     {
+        /// @brief Returns the category encoded by a generic standard identity.
         [[nodiscard]] constexpr Types::ControlCategory category(Types::StandardId standard) noexcept
         {
             if(!Types::isGenericStandardId(standard))
@@ -222,6 +223,7 @@ namespace GameWIP::Input::Standard
             return static_cast<Types::ControlCategory>(standard.code >> 21U);
         }
 
+        /// @brief Returns the device-local ordinal encoded by a generic identity.
         [[nodiscard]] constexpr std::uint32_t index(Types::StandardId standard) noexcept
         {
             if(!Types::isGenericStandardId(standard))
@@ -231,6 +233,7 @@ namespace GameWIP::Input::Standard
             return standard.code & 0x001F'FFFFU;
         }
 
+        /// @brief Creates a generic identity from one category and nonzero ordinal.
         [[nodiscard]] constexpr Types::StandardId fromCategory(Types::ControlCategory category, std::uint32_t index) noexcept
         {
             const std::uint32_t categoryBits = static_cast<std::uint16_t>(category);
@@ -242,56 +245,67 @@ namespace GameWIP::Input::Standard
             return {Types::StandardDomain::Generic, (categoryBits << 21U) | index};
         }
 
+        /// @brief Creates a generic key identity for a device-local ordinal.
         [[nodiscard]] constexpr Types::StandardId key(std::uint32_t index) noexcept
         {
             return fromCategory(Types::ControlCategory::Key, index);
         }
 
+        /// @brief Creates a generic button identity for a device-local ordinal.
         [[nodiscard]] constexpr Types::StandardId button(std::uint32_t index) noexcept
         {
             return fromCategory(Types::ControlCategory::Button, index);
         }
 
+        /// @brief Creates a generic axis identity for a device-local ordinal.
         [[nodiscard]] constexpr Types::StandardId axis(std::uint32_t index) noexcept
         {
             return fromCategory(Types::ControlCategory::Axis, index);
         }
 
+        /// @brief Creates a generic slider identity for a device-local ordinal.
         [[nodiscard]] constexpr Types::StandardId slider(std::uint32_t index) noexcept
         {
             return fromCategory(Types::ControlCategory::Slider, index);
         }
 
+        /// @brief Creates a generic hat identity for a device-local ordinal.
         [[nodiscard]] constexpr Types::StandardId hat(std::uint32_t index) noexcept
         {
             return fromCategory(Types::ControlCategory::Hat, index);
         }
 
+        /// @brief Creates a generic dial identity for a device-local ordinal.
         [[nodiscard]] constexpr Types::StandardId dial(std::uint32_t index) noexcept
         {
             return fromCategory(Types::ControlCategory::Dial, index);
         }
 
+        /// @brief Creates a generic wheel identity for a device-local ordinal.
         [[nodiscard]] constexpr Types::StandardId wheel(std::uint32_t index) noexcept
         {
             return fromCategory(Types::ControlCategory::Wheel, index);
         }
 
+        /// @brief Creates a generic touch identity for a device-local ordinal.
         [[nodiscard]] constexpr Types::StandardId touch(std::uint32_t index) noexcept
         {
             return fromCategory(Types::ControlCategory::Touch, index);
         }
 
+        /// @brief Creates a generic sensor identity for a device-local ordinal.
         [[nodiscard]] constexpr Types::StandardId sensor(std::uint32_t index) noexcept
         {
             return fromCategory(Types::ControlCategory::Sensor, index);
         }
 
+        /// @brief Creates a generic pointer identity for a device-local ordinal.
         [[nodiscard]] constexpr Types::StandardId pointer(std::uint32_t index) noexcept
         {
             return fromCategory(Types::ControlCategory::Pointer, index);
         }
 
+        /// @brief Creates a generic switch identity for a device-local ordinal.
         [[nodiscard]] constexpr Types::StandardId switchControl(std::uint32_t index) noexcept
         {
             return fromCategory(Types::ControlCategory::Switch, index);

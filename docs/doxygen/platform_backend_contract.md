@@ -166,8 +166,9 @@ When adding a backend:
 - Run the relevant validation, installed-consumer, and documentation workflows.
 
 Unicode and IO are portable foundation libraries and do not receive artificial
-backend directories. Action and WindowManager are unbuilt reference
-sources outside the supported backend-completeness contract.
+backend directories. Action currently has no native backend; WindowManager
+remains unbuilt reference source outside the supported backend-completeness
+contract.
 
 ## Allowed exceptions
 

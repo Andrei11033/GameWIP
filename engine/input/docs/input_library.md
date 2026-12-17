@@ -117,6 +117,12 @@ control values. Standard identifiers and lookup helpers live under
   with `Query::findStandard` scoped to a device. Use
   `Standard::Generic::displayName` to show a label such as `Axis 1 — X Axis`;
   the descriptor's original name and HID identity remain available.
+- `ElementInfo::controlKind` is a generic binding class, separate from
+  `ValueKind` and device categories. Input infers Button from Key/Button,
+  Axis from Axis/Slider/Dial/Wheel, Switch from Switch, and HatSwitch from Hat.
+  Conflicts and unclassified categories remain Unknown; value representation
+  alone is not used to guess the class. `ElementSelector::controlKind` and
+  `DeviceSelector` support generic filtering without changing discovery.
 - Backend labels use fixed field-specific priorities; registration order breaks
   ties. Input does not judge whether a label looks generic. An optional decoder
   `displayName` remains separate from the backend-reported device name. Frames

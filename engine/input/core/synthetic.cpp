@@ -391,6 +391,8 @@ namespace GameWIP::Input::Synthetic
                     .name = descriptionElement.name,
                     .persistentKey = descriptionElement.persistentKey,
                     .identity = descriptionElement.identity,
+                    .categories = descriptionElement.categories,
+                    .controlKind = descriptionElement.controlKind,
                     .kind = descriptionElement.kind,
                     .reporting = descriptionElement.reporting,
                     .components = descriptionElement.components,
