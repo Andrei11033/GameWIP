@@ -243,11 +243,8 @@ namespace GameWIP::Action
             {
                 elementSelector.persistentKey = element.persistentKey;
             }
-            if(element.persistentKey.empty())
-            {
-                elementSelector.standard = element.identity.standard;
-                elementSelector.hid = element.identity.hid;
-            }
+            elementSelector.standard = element.identity.standard;
+            elementSelector.hid = element.identity.hid;
             if(element.controlKind != Input::Types::ControlKind::Unknown)
             {
                 elementSelector.controlKind = element.controlKind;
@@ -311,21 +308,31 @@ namespace GameWIP::Action
             }
 
             const std::optional<ValueObservation> observation = valueObservation(event, element.reporting);
-            if(!observation.has_value() || !observation->previousKnown || observation->value == nullptr || observation->previousValue == nullptr)
+            if(!observation.has_value() || observation->value == nullptr)
             {
                 return false;
             }
 
             const bool *currentBoolean = std::get_if<bool>(observation->value);
-            const bool *previousBoolean = std::get_if<bool>(observation->previousValue);
-            if(currentBoolean != nullptr && previousBoolean != nullptr)
+            const bool *previousBoolean = observation->previousValue == nullptr ? nullptr : std::get_if<bool>(observation->previousValue);
+            if(currentBoolean != nullptr)
             {
-                if(*currentBoolean == *previousBoolean)
+                if(!observation->previousKnown)
+                {
+                    active = *currentBoolean;
+                    return active;
+                }
+                if(previousBoolean == nullptr || *currentBoolean == *previousBoolean)
                 {
                     return false;
                 }
                 active = *currentBoolean;
                 return true;
+            }
+
+            if(!observation->previousKnown || observation->previousValue == nullptr)
+            {
+                return false;
             }
 
             if(!isSwitch(element) || *observation->value == *observation->previousValue)

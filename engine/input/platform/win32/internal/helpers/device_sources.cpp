@@ -3,6 +3,7 @@
 
 #include "input/platform/win32/internal/device_helpers.h"
 #include "input/platform/win32/internal/device_registration.h"
+#include "input/platform/win32/internal/keyboard_mapping.h"
 #include "input/internal/helpers/backend_writer_helpers.h"
 
 #include <algorithm>
@@ -44,7 +45,8 @@ namespace GameWIP::Input::Platform::Win32
                     Types::ValueKind::Boolean,
                     Types::ReportingMode::Absolute,
                     {},
-                    ElementRole::Standard);
+                    ElementRole::Standard,
+                    Types::ControlCategory::Key);
                 binding.elements.back().nativeIndex = usage;
             }
         }
@@ -70,7 +72,8 @@ namespace GameWIP::Input::Platform::Win32
                 Types::ValueKind::Boolean,
                 Types::ReportingMode::Absolute,
                 {},
-                ElementRole::Standard);
+                ElementRole::Standard,
+                Types::ControlCategory::Button);
         }
 
         addElement(
@@ -84,7 +87,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ReportingMode::Relative,
             {component(0, "X", numericInfo(Types::NumericStorage::Signed32, {}, {}, Types::Unit::Pixel)),
              component(1, "Y", numericInfo(Types::NumericStorage::Signed32, {}, {}, Types::Unit::Pixel))},
-            ElementRole::MouseMovement);
+            ElementRole::MouseMovement,
+            Types::ControlCategory::Axis);
         addElement(
             state,
             device,
@@ -96,7 +100,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ReportingMode::Relative,
             {component(0, "Vertical", numericInfo(Types::NumericStorage::Signed16, {}, {}, Types::Unit::Count)),
              component(1, "Horizontal", numericInfo(Types::NumericStorage::Signed16, {}, {}, Types::Unit::Count))},
-            ElementRole::MouseWheel);
+            ElementRole::MouseWheel,
+            Types::ControlCategory::Wheel);
     }
 
     static void addPointerElements(SystemState &state, Types::DeviceInfo &device, DeviceBinding &binding)
@@ -112,7 +117,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ReportingMode::Absolute,
             {component(0, "X", numericInfo(Types::NumericStorage::Signed32, {}, {}, Types::Unit::Pixel)),
              component(1, "Y", numericInfo(Types::NumericStorage::Signed32, {}, {}, Types::Unit::Pixel))},
-            ElementRole::PointerPosition);
+            ElementRole::PointerPosition,
+            Types::ControlCategory::Axis);
     }
 
     static void addGamepadElements(SystemState &state, Types::DeviceInfo &device, DeviceBinding &binding)
@@ -144,7 +150,8 @@ namespace GameWIP::Input::Platform::Win32
                 Types::ValueKind::Boolean,
                 Types::ReportingMode::Absolute,
                 {},
-                ElementRole::Standard);
+                ElementRole::Standard,
+                Types::ControlCategory::Button);
         }
 
         addElement(
@@ -158,7 +165,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ReportingMode::Absolute,
             {component(0, "X", numericInfo(Types::NumericStorage::Signed16, -1.0F, 1.0F, Types::Unit::NormalizedByBackend)),
              component(1, "Y", numericInfo(Types::NumericStorage::Signed16, -1.0F, 1.0F, Types::Unit::NormalizedByBackend))},
-            ElementRole::LeftStick);
+            ElementRole::LeftStick,
+            Types::ControlCategory::Axis);
         addElement(
             state,
             device,
@@ -170,7 +178,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ReportingMode::Absolute,
             {component(0, "X", numericInfo(Types::NumericStorage::Signed16, -1.0F, 1.0F, Types::Unit::NormalizedByBackend)),
              component(1, "Y", numericInfo(Types::NumericStorage::Signed16, -1.0F, 1.0F, Types::Unit::NormalizedByBackend))},
-            ElementRole::RightStick);
+            ElementRole::RightStick,
+            Types::ControlCategory::Axis);
         addElement(
             state,
             device,
@@ -181,7 +190,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ValueKind::Float32,
             Types::ReportingMode::Absolute,
             {component(0, "Value", numericInfo(Types::NumericStorage::Unsigned8, 0.0F, 1.0F, Types::Unit::NormalizedByBackend))},
-            ElementRole::Trigger);
+            ElementRole::Trigger,
+            Types::ControlCategory::Axis);
         addElement(
             state,
             device,
@@ -192,7 +202,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ValueKind::Float32,
             Types::ReportingMode::Absolute,
             {component(0, "Value", numericInfo(Types::NumericStorage::Unsigned8, 0.0F, 1.0F, Types::Unit::NormalizedByBackend))},
-            ElementRole::Trigger);
+            ElementRole::Trigger,
+            Types::ControlCategory::Axis);
     }
 
     /// ------------------------------------------------------------
@@ -210,6 +221,7 @@ namespace GameWIP::Input::Platform::Win32
         Types::ReportingMode reporting,
         std::vector<Types::ComponentInfo> components,
         ElementRole role,
+        Types::ControlCategory categories,
         std::optional<Types::HidControlId> hid)
     {
         std::string sourcePrefix;
@@ -281,6 +293,8 @@ namespace GameWIP::Input::Platform::Win32
             .name = std::move(name),
             .persistentKey = std::move(key),
             .identity = Types::ControlIdentity{.standard = standard, .hid = hid},
+            .categories = categories,
+            .controlKind = Types::controlKindFromCategories(categories),
             .kind = kind,
             .reporting = reporting,
             .components = std::move(components),
@@ -317,11 +331,16 @@ namespace GameWIP::Input::Platform::Win32
             return Status(Code::InvalidArgument);
         }
 
-        const Types::StandardId standard{Types::StandardDomain::Keyboard, usage};
-        if(ElementBinding *element = standardElement(binding, standard); element != nullptr)
+        const std::optional<Types::StandardId> standard =
+            isStandardKeyboardUsage(usage) ? std::optional<Types::StandardId>{Types::StandardId{Types::StandardDomain::Keyboard, usage}}
+                                           : std::nullopt;
+        if(standard.has_value())
         {
-            outElement = element;
-            return {};
+            if(ElementBinding *element = standardElement(binding, *standard); element != nullptr)
+            {
+                outElement = element;
+                return {};
+            }
         }
 
         const Types::HidControlId hid{.usagePage = 0x07, .usage = usage};
@@ -374,12 +393,13 @@ namespace GameWIP::Input::Platform::Win32
                 descriptor,
                 binding,
                 "Keyboard HID Usage " + std::to_string(usage),
-                "control:7:" + std::to_string(usage),
-                std::nullopt,
+                standard.has_value() ? standardKey(*standard) : "control:7:" + std::to_string(usage),
+                standard,
                 Types::ValueKind::Boolean,
                 Types::ReportingMode::Absolute,
                 {},
                 ElementRole::Standard,
+                Types::ControlCategory::Key,
                 hid);
 
             if(descriptor.elements.size() != initialDescriptorElementCount)

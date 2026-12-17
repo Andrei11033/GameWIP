@@ -41,6 +41,7 @@ namespace
         Input::Types::ElementId keyA{};
         Input::Types::ElementId keyB{};
         Input::Types::ElementId keyC{};
+        Input::Types::ElementId keyD{};
         Input::Types::ElementId axis{};
         Input::Types::ElementId axisSecond{};
         Input::Types::ElementId relativeAxis{};
@@ -79,6 +80,10 @@ namespace
                          .kind = Input::Types::ValueKind::Boolean},
                         {.name = "Key C",
                          .persistentKey = "key-c",
+                         .categories = Input::Types::ControlCategory::Key,
+                         .kind = Input::Types::ValueKind::Boolean},
+                        {.name = "Key D",
+                         .persistentKey = "key-d",
                          .categories = Input::Types::ControlCategory::Key,
                          .kind = Input::Types::ValueKind::Boolean},
                         {.name = "Axis",
@@ -124,11 +129,12 @@ namespace
             const auto a = source.findElement(primaryDevice, "key-a");
             const auto b = source.findElement(primaryDevice, "key-b");
             const auto c = source.findElement(primaryDevice, "key-c");
+            const auto d = source.findElement(primaryDevice, "key-d");
             const auto axisElement = source.findElement(primaryDevice, "axis");
             const auto axisSecondElement = source.findElement(primaryDevice, "axis-second");
             const auto relative = source.findElement(primaryDevice, "relative-axis");
             const auto vector = source.findElement(primaryDevice, "vector-value");
-            if(!a.ok() || !b.ok() || !c.ok() || !axisElement.ok() || !axisSecondElement.ok() || !relative.ok() || !vector.ok())
+            if(!a.ok() || !b.ok() || !c.ok() || !d.ok() || !axisElement.ok() || !axisSecondElement.ok() || !relative.ok() || !vector.ok())
             {
                 return false;
             }
@@ -136,6 +142,7 @@ namespace
             keyA = a.value();
             keyB = b.value();
             keyC = c.value();
+            keyD = d.value();
             axis = axisElement.value();
             axisSecond = axisSecondElement.value();
             relativeAxis = relative.value();

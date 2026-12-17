@@ -60,8 +60,15 @@ without arguments to open the development window.
 
 The executable reports connected-display modes and HDR/color capabilities,
 then opens a borderless-fullscreen window at the desktop resolution. Press
-`Alt+F4` to close it. See @ref project_game_executable for the complete runtime
-sequence and failure behavior.
+`Escape` or `Alt+F4` to close it. In the runtime sample, press `F2` to choose
+Exit or an unbound test action. Exit starts bound to Escape and captures keys
+and buttons; the test action also captures numeric axes. Press Escape during
+capture to cancel; Escape is reserved until capture ends. The prompt's checkbox
+adds an alternative binding; leaving it clear replaces that action's bindings.
+Press `Enter` to log the current in-memory binding profile at Debug. Rebinding
+lasts for this run; the runtime sample does not save profiles to disk. See
+@ref project_game_executable for the complete runtime sequence and failure
+behavior.
 
 The `dev` preset also compiles embedded tests for `--startup-tests`. Release
 builds exclude validation, benchmarks, assertions, and Tracy. All commands,

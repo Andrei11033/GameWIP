@@ -149,6 +149,9 @@ ambiguous identity.
 capture records each press in order and completes after every captured control
 has been released. One press produces a single-control chord; overlapping
 presses produce a chord without a separate single-versus-chord setting. An
+Input's aggregate control events let capture record one control per logical
+device and Standard or HID identity, even when multiple backends report it.
+Capture completes when the aggregate control releases. An
 existing frame supplied when capture starts establishes the event boundary, so
 events already observed by the game are not replayed. An absolute numeric
 capture selects the component with the greatest normalized excursion and
@@ -159,7 +162,8 @@ absolute controls with different native scales. Captures time out without a
 result if they remain incomplete, and an Input discontinuity interrupts the
 capture. The captured selectors preserve weak identity status when available
 device descriptors cannot safely identify a device or control across
-reconnects.
+reconnects. A first observed active Boolean report can begin capture even when
+Input has not yet established a prior released-state baseline.
 
 ## Related pages
 

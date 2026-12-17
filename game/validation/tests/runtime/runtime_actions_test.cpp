@@ -1,5 +1,5 @@
 /// @file runtime_actions_test.cpp
-/// @brief Verifies the runtime's default Escape action through captured Input frames.
+/// @brief Verifies runtime binding capture, profile edits, and action evaluation.
 
 #include "runtime/actions/runtime_actions.h"
 
@@ -10,8 +10,13 @@
 #include "validation/tests/internal/helpers/runner_helpers.h"
 #include "validation/tests/registry.h"
 
+#include <algorithm>
+#include <string_view>
+#include <variant>
+
 namespace
 {
+    namespace Action = GameWIP::Action;
     namespace Input = GameWIP::Input;
     namespace Runtime = GameWIP::Game::Runtime;
     namespace TestSupport = GameWIP::TestSupport;
@@ -26,6 +31,9 @@ namespace
 
         // Runtime control identity
         Input::Types::ElementId escape{};
+        Input::Types::ElementId f2{};
+        Input::Types::ElementId enter{};
+        Input::Types::ElementId axis{};
 
         ~InputFixture()
         {
@@ -56,6 +64,36 @@ namespace
                             .controlKind = Input::Types::ControlKind::Button,
                             .kind = Input::Types::ValueKind::Boolean,
                         },
+                        {
+                            .name = "F2",
+                            .persistentKey = "key-f2",
+                            .identity = {.standard = Input::Standard::Key::F2},
+                            .categories = Input::Types::ControlCategory::Key,
+                            .controlKind = Input::Types::ControlKind::Button,
+                            .kind = Input::Types::ValueKind::Boolean,
+                        },
+                        {
+                            .name = "Enter",
+                            .persistentKey = "key-enter",
+                            .identity = {.standard = Input::Standard::Key::Enter},
+                            .categories = Input::Types::ControlCategory::Key,
+                            .controlKind = Input::Types::ControlKind::Button,
+                            .kind = Input::Types::ValueKind::Boolean,
+                        },
+                        {
+                            .name = "Axis",
+                            .persistentKey = "axis",
+                            .categories = Input::Types::ControlCategory::Axis,
+                            .controlKind = Input::Types::ControlKind::Axis,
+                            .kind = Input::Types::ValueKind::Float32,
+                            .components =
+                                {{.index = 0,
+                                  .name = "Axis",
+                                  .numeric =
+                                      {.minimum = Input::Types::Scalar{-1.0F},
+                                       .maximum = Input::Types::Scalar{1.0F},
+                                       .neutral = Input::Types::Scalar{0.0F}}}},
+                        },
                     },
             };
 
@@ -72,27 +110,140 @@ namespace
             }
 
             escape = element.value();
+
+            const auto f2Element = source.findElement(device.value(), "key-f2");
+            const auto enterElement = source.findElement(device.value(), "key-enter");
+            const auto axisElement = source.findElement(device.value(), "axis");
+            if(!f2Element.ok() || !enterElement.ok() || !axisElement.ok())
+            {
+                return false;
+            }
+
+            f2 = f2Element.value();
+            enter = enterElement.value();
+            axis = axisElement.value();
             return true;
         }
 
-        [[nodiscard]] bool update(Runtime::RuntimeActions &actions)
+        [[nodiscard]] bool update(
+            TestSupport::Context &context,
+            Runtime::RuntimeActions &actions,
+            Action::Types::Seconds elapsed = Action::Types::Seconds{0.016F})
         {
-            if(!system.capture(frame).ok())
+            const auto capture = system.capture(frame);
+            if(!capture.ok())
             {
+                static_cast<void>(context.expectEq("Input frame capture succeeds", GameWIP::Status::Types::Code::Success, capture.status().code()));
                 return false;
             }
 
             const auto devices = system.devices();
             if(!devices.ok())
             {
+                static_cast<void>(
+                    context.expectEq("Input descriptors are available", GameWIP::Status::Types::Code::Success, devices.status().code()));
                 return false;
             }
 
-            return actions.update(frame, devices.value(), GameWIP::Action::Types::Seconds{0.016F}).ok();
+            const auto update = actions.update(frame, devices.value(), elapsed);
+            if(!update.ok())
+            {
+                static_cast<void>(
+                    context.expectEq("Action frame processing succeeds", GameWIP::Status::Types::Code::Success, update.status().code()));
+                return false;
+            }
+            return true;
+        }
+
+        [[nodiscard]] bool synchronize(TestSupport::Context &context, Runtime::RuntimeActions &actions)
+        {
+            const auto capture = system.capture(frame);
+            if(!capture.ok())
+            {
+                static_cast<void>(
+                    context.expectEq("Input baseline capture succeeds", GameWIP::Status::Types::Code::Success, capture.status().code()));
+                return false;
+            }
+
+            const auto devices = system.devices();
+            if(!devices.ok())
+            {
+                static_cast<void>(
+                    context.expectEq("Input descriptors are available", GameWIP::Status::Types::Code::Success, devices.status().code()));
+                return false;
+            }
+
+            const auto sync = actions.synchronizeInput(frame, devices.value());
+            if(!sync.ok())
+            {
+                static_cast<void>(
+                    context.expectEq("Action input synchronization succeeds", GameWIP::Status::Types::Code::Success, sync.status().code()));
+                return false;
+            }
+            return true;
         }
     };
 
-    void testEscapeRequestsExit(TestSupport::Context &context)
+    [[nodiscard]] bool updateFrame(
+        TestSupport::Context &context,
+        InputFixture &input,
+        Runtime::RuntimeActions &actions,
+        Action::Types::Seconds elapsed = Action::Types::Seconds{0.016F})
+    {
+        return input.update(context, actions, elapsed);
+    }
+
+    [[nodiscard]] std::size_t bindingCount(const Runtime::RuntimeActions &actions, std::string_view actionKey)
+    {
+        std::size_t count = 0;
+        for(const Action::Types::Binding::Info &binding : actions.bindings())
+        {
+            count += binding.definition.actionKey == actionKey ? 1U : 0U;
+        }
+        return count;
+    }
+
+    [[nodiscard]] bool captureControl(
+        TestSupport::Context &context,
+        InputFixture &input,
+        Runtime::RuntimeActions &actions,
+        Input::Types::ElementId control,
+        Runtime::RebindTarget target,
+        Runtime::BindingEditMode mode)
+    {
+        const std::size_t initialBindingCount = bindingCount(actions, target == Runtime::RebindTarget::Exit ? "app.exit" : "app.test");
+        if(!context.expectTrue("binding capture starts from the current frame", actions.beginCapture(input.frame, target, mode).ok()))
+        {
+            return false;
+        }
+        if(!context.expectTrue("capture press publishes", input.source.setAbsoluteValue(control, true).ok()) || !updateFrame(context, input, actions))
+        {
+            return false;
+        }
+        if(!context.expectTrue("capture reports its first detected input", actions.takeCaptureProgressNotice()))
+        {
+            return false;
+        }
+        if(!context.expectTrue("capture release publishes", input.source.setAbsoluteValue(control, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return false;
+        }
+
+        const auto notice = actions.takeCaptureNotice();
+        if(!context.expectTrue("capture completes after the control is released", notice == Action::Types::Binding::CaptureState::Captured))
+        {
+            return false;
+        }
+
+        const auto applied = actions.takeAppliedBinding();
+        return context.expectTrue(
+            "capture reports its applied profile edit",
+            applied.has_value() && applied->id.isValid() && applied->mode == mode &&
+                applied->removedBindingCount == (mode == Runtime::BindingEditMode::Replace ? initialBindingCount : 0U));
+    }
+
+    void testExitStartsBoundAndCanBeRebound(TestSupport::Context &context)
     {
         Runtime::RuntimeActions actions;
         if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
@@ -106,25 +257,350 @@ namespace
             return;
         }
 
-        if(!context.expectTrue("Escape baseline publishes", input.source.setAbsoluteValue(input.escape, false).ok()))
+        if(!context.expectTrue("Escape is the default Exit binding", bindingCount(actions, "app.exit") == 1))
         {
             return;
         }
-        if(!context.expectTrue("Escape baseline frame updates", input.update(actions)))
+        if(!context.expectTrue("Escape baseline publishes", input.source.setAbsoluteValue(input.escape, false).ok()) ||
+           !updateFrame(context, input, actions))
         {
             return;
         }
-        static_cast<void>(context.expectFalse("Escape baseline does not request exit", actions.exitRequested()));
 
-        if(!context.expectTrue("Escape press publishes", input.source.setAbsoluteValue(input.escape, true).ok()))
+        if(!context.expectTrue("default Escape press publishes", input.source.setAbsoluteValue(input.escape, true).ok()) ||
+           !updateFrame(context, input, actions))
         {
             return;
         }
-        if(!context.expectTrue("Escape press frame updates", input.update(actions)))
+        static_cast<void>(context.expectTrue("default Escape requests exit", actions.exitRequested()));
+
+        if(!context.expectTrue("default Escape release publishes", input.source.setAbsoluteValue(input.escape, false).ok()) ||
+           !updateFrame(context, input, actions))
         {
             return;
         }
-        static_cast<void>(context.expectTrue("Escape press requests runtime exit", actions.exitRequested()));
+
+        // Reset the runtime map after verifying the default action before testing rebind.
+        if(!context.expectTrue("runtime action map resets", actions.initialize().ok()))
+        {
+            return;
+        }
+
+        if(!captureControl(context, input, actions, input.enter, Runtime::RebindTarget::Exit, Runtime::BindingEditMode::Replace))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("captured Enter is installed on Exit", bindingCount(actions, "app.exit") == 1));
+        static_cast<void>(context.expectTrue(
+            "synthetic capture reports weak persistent identity",
+            actions.takeCaptureBindingStatus() == Action::Types::Binding::Status::WeakIdentity));
+
+        if(!context.expectTrue("weak-identity Enter press publishes", input.source.setAbsoluteValue(input.enter, true).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectFalse("weak-identity binding does not trigger exit", actions.exitRequested()));
+    }
+
+    void testRuntimeShortcutActions(TestSupport::Context &context)
+    {
+        Runtime::RuntimeActions actions;
+        if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
+        {
+            return;
+        }
+
+        InputFixture input;
+        if(!context.expectTrue("synthetic Input fixture starts", input.start()))
+        {
+            return;
+        }
+
+        // Establish known released states before checking shortcut transitions.
+        if(!context.expectTrue("Escape baseline publishes", input.source.setAbsoluteValue(input.escape, false).ok()) ||
+           !context.expectTrue("F2 baseline publishes", input.source.setAbsoluteValue(input.f2, false).ok()) ||
+           !context.expectTrue("Enter baseline publishes", input.source.setAbsoluteValue(input.enter, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("F2 press publishes", input.source.setAbsoluteValue(input.f2, true).ok()) || !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("F2 requests rebinding once", actions.takeRebindRequest()));
+        static_cast<void>(context.expectFalse("rebind request is consumed", actions.takeRebindRequest()));
+
+        if(!context.expectTrue("F2 release publishes", input.source.setAbsoluteValue(input.f2, false).ok()) || !input.synchronize(context, actions))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("prompt F2 press publishes", input.source.setAbsoluteValue(input.f2, true).ok()) ||
+           !input.synchronize(context, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectFalse("prompt input does not request another rebind", actions.takeRebindRequest()));
+
+        if(!context.expectTrue("prompt F2 release publishes", input.source.setAbsoluteValue(input.f2, false).ok()) ||
+           !input.synchronize(context, actions))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("F2 can request rebinding again", input.source.setAbsoluteValue(input.f2, true).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("second F2 press requests rebinding", actions.takeRebindRequest()));
+        static_cast<void>(context.expectFalse("second rebind request is consumed", actions.takeRebindRequest()));
+
+        if(!context.expectTrue("F2 second release publishes", input.source.setAbsoluteValue(input.f2, false).ok()) ||
+           !input.synchronize(context, actions))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("Enter press publishes", input.source.setAbsoluteValue(input.enter, true).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("Enter requests a binding report", actions.takeBindingReportRequest()));
+        static_cast<void>(context.expectFalse("binding report request is consumed", actions.takeBindingReportRequest()));
+
+        if(!context.expectTrue("Enter release publishes", input.source.setAbsoluteValue(input.enter, false).ok()) ||
+           !input.synchronize(context, actions))
+        {
+            return;
+        }
+
+        if(!context.expectTrue(
+               "capture starts for the unbound test action",
+               actions.beginCapture(input.frame, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add).ok()))
+        {
+            return;
+        }
+        if(!context.expectTrue("F2 capture press publishes", input.source.setAbsoluteValue(input.f2, true).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectFalse("captured F2 does not reopen the prompt", actions.takeRebindRequest()));
+
+        if(!context.expectTrue("F2 capture release publishes", input.source.setAbsoluteValue(input.f2, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue(
+            "captured F2 binding is applied to the unbound action",
+            actions.takeCaptureNotice() == Action::Types::Binding::CaptureState::Captured && bindingCount(actions, "app.test") == 1));
+
+        if(!context.expectTrue(
+               "capture can start again after a completed capture",
+               actions.beginCapture(input.frame, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add).ok()) ||
+           !context.expectTrue("Escape cancel press publishes", input.source.setAbsoluteValue(input.escape, true).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue(
+            "Escape cancels capture without adding a binding",
+            actions.takeCaptureNotice() == Action::Types::Binding::CaptureState::Cancelled && bindingCount(actions, "app.test") == 1));
+        static_cast<void>(context.expectFalse("Escape does not exit while cancelling capture", actions.exitRequested()));
+
+        if(!context.expectTrue("Escape cancel release publishes", input.source.setAbsoluteValue(input.escape, false).ok()) ||
+           !updateFrame(context, input, actions) ||
+           !context.expectTrue("Escape is restored as the normal Exit binding", input.source.setAbsoluteValue(input.escape, true).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("Escape triggers Exit after capture ends", actions.exitRequested()));
+    }
+
+    void testUnboundActionSupportsAddAndReplace(TestSupport::Context &context)
+    {
+        Runtime::RuntimeActions actions;
+        if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
+        {
+            return;
+        }
+
+        InputFixture input;
+        if(!context.expectTrue("synthetic Input fixture starts", input.start()))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("test action starts unbound", bindingCount(actions, "app.test") == 0) ||
+           !context.expectTrue("initial button state publishes", input.source.setAbsoluteValue(input.escape, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        if(!captureControl(context, input, actions, input.enter, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("first captured binding is added", bindingCount(actions, "app.test") == 1));
+
+        if(!captureControl(context, input, actions, input.f2, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add))
+        {
+            return;
+        }
+        const auto addedBindings = actions.bindings();
+        const Action::Types::Binding::Definition *firstTestBinding = nullptr;
+        const Action::Types::Binding::Definition *secondTestBinding = nullptr;
+        for(const Action::Types::Binding::Info &binding : addedBindings)
+        {
+            if(binding.definition.actionKey != "app.test")
+            {
+                continue;
+            }
+            if(firstTestBinding == nullptr)
+            {
+                firstTestBinding = &binding.definition;
+            }
+            else
+            {
+                secondTestBinding = &binding.definition;
+            }
+        }
+        static_cast<void>(context.expectTrue(
+            "Add keeps both distinct controls as alternatives",
+            bindingCount(actions, "app.test") == 2 && firstTestBinding != nullptr && secondTestBinding != nullptr &&
+                firstTestBinding->source != secondTestBinding->source));
+
+        if(!captureControl(context, input, actions, input.enter, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Replace))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("Replace leaves one binding", bindingCount(actions, "app.test") == 1));
+        static_cast<void>(context.expectTrue(
+            "test capture reports weak persistent identity",
+            actions.takeCaptureBindingStatus() == Action::Types::Binding::Status::WeakIdentity));
+
+        if(!context.expectTrue("weak-identity test control presses", input.source.setAbsoluteValue(input.enter, true).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectFalse("weak-identity test binding remains unresolved", actions.takeTestActivation()));
+        static_cast<void>(context.expectTrue("normal Enter shortcut resumes after capture", actions.takeBindingReportRequest()));
+        static_cast<void>(context.expectFalse("resumed binding report request is consumed", actions.takeBindingReportRequest()));
+    }
+
+    void testUnboundActionCapturesAxis(TestSupport::Context &context)
+    {
+        Runtime::RuntimeActions actions;
+        if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
+        {
+            return;
+        }
+
+        InputFixture input;
+        if(!context.expectTrue("synthetic Input fixture starts", input.start()))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("axis neutral baseline publishes", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.0F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        if(!context.expectTrue(
+               "axis capture starts for the unbound test action",
+               actions.beginCapture(input.frame, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add).ok()))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("axis movement publishes", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.8F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        if(!context.expectTrue("axis return to neutral publishes", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.0F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        std::optional<Action::Types::Binding::CaptureState> notice{};
+        for(std::size_t tick = 0; tick < 12 && !notice.has_value(); ++tick)
+        {
+            if(!updateFrame(context, input, actions))
+            {
+                return;
+            }
+            notice = actions.takeCaptureNotice();
+        }
+
+        if(!context.expectTrue("axis capture completes after settling", notice == Action::Types::Binding::CaptureState::Captured))
+        {
+            return;
+        }
+
+        const auto binding = std::find_if(
+            actions.bindings().begin(),
+            actions.bindings().end(),
+            [](const Action::Types::Binding::Info &candidate)
+            {
+                return candidate.definition.actionKey == "app.test";
+            });
+        const auto *value = binding == actions.bindings().end() ? nullptr : std::get_if<Action::Types::Binding::Value>(&binding->definition.source);
+        static_cast<void>(context.expectTrue("captured axis becomes a numeric value binding", value != nullptr && value->sourceComponent == 0));
+    }
+
+    void testRuntimeCaptureUsesThirtySecondTimeout(TestSupport::Context &context)
+    {
+        Runtime::RuntimeActions actions;
+        if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
+        {
+            return;
+        }
+
+        InputFixture input;
+        if(!context.expectTrue("synthetic Input fixture starts", input.start()) ||
+           !context.expectTrue("capture baseline publishes", input.source.setAbsoluteValue(input.escape, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        if(!context.expectTrue(
+               "runtime capture starts",
+               actions.beginCapture(input.frame, Runtime::RebindTarget::Exit, Runtime::BindingEditMode::Replace).ok()))
+        {
+            return;
+        }
+        if(!updateFrame(context, input, actions, Action::Types::Seconds{5.1F}))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("capture remains active after five seconds", !actions.takeCaptureNotice().has_value()));
+
+        if(!updateFrame(context, input, actions, Action::Types::Seconds{25.0F}))
+        {
+            return;
+        }
+        static_cast<void>(
+            context.expectTrue("capture times out at thirty seconds", actions.takeCaptureNotice() == Action::Types::Binding::CaptureState::TimedOut));
+
+        if(!context.expectTrue("Escape press publishes after timeout", input.source.setAbsoluteValue(input.escape, true).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("normal Exit context resumes after timeout", actions.exitRequested()));
     }
 
     int run(const GameWIP::Validation::Tests::ModuleInvocation &invocation)
@@ -133,7 +609,11 @@ namespace
         options.appendReport = invocation.appendReport;
 
         TestSupport::Runner runner(RunnerHelpers::makeReportingOptions(options));
-        runner.runSuite("Runtime Escape action", testEscapeRequestsExit);
+        runner.runSuite("Runtime action bindings", testExitStartsBoundAndCanBeRebound);
+        runner.runSuite("Runtime action shortcuts", testRuntimeShortcutActions);
+        runner.runSuite("Runtime profile editing", testUnboundActionSupportsAddAndReplace);
+        runner.runSuite("Runtime axis binding", testUnboundActionCapturesAxis);
+        runner.runSuite("Runtime capture timeout", testRuntimeCaptureUsesThirtySecondTimeout);
         return RunnerHelpers::finalizeRunner(runner);
     }
 

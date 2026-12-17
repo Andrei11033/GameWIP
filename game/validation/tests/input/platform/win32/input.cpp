@@ -284,6 +284,18 @@ namespace
             return;
         }
         static_cast<void>(context.expectTrue("aggregate keyboard exposes the A key", true));
+        const Input::Types::ElementInfo *fallbackKey =
+            Input::Query::findElement(devices, Input::Types::ElementSelector{.hid = Input::Types::HidControlId{.usagePage = 0x07, .usage = 0x04}});
+        if(context.expectTrue("window-message keyboard descriptor is available", fallbackKey != nullptr))
+        {
+            static_cast<void>(context.expectTrue(
+                "window-message keyboard descriptor reports the Key category",
+                Input::Types::hasCategory(fallbackKey->categories, Input::Types::ControlCategory::Key)));
+            static_cast<void>(context.expectEq(
+                "window-message keyboard control is classified as a button",
+                Input::Types::ControlKind::Button,
+                fallbackKey->controlKind));
+        }
         const Input::Types::Value *keyValue = frame.value(*key);
         const auto *keyPressed = keyValue == nullptr ? nullptr : std::get_if<bool>(keyValue);
         if(context.expectTrue("aggregate keyboard A state is available", keyPressed != nullptr))

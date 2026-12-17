@@ -4,6 +4,8 @@
 #include "window_loop.h"
 
 #include "runtime/actions/runtime_actions.h"
+#include "runtime/diagnostics/action_bindings.h"
+#include "runtime/diagnostics/input/event_format.h"
 #include "runtime/diagnostics/runtime_diagnostics.h"
 #include "runtime/logging.h"
 #include "runtime/profiling.h"
@@ -11,10 +13,13 @@
 #include "logger/logging.h"
 #include "logger/message_format.h"
 #include "desktop/window/events.h"
+#include "desktop/dialogs.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
+#include <string_view>
 #include <thread>
 
 namespace
@@ -22,7 +27,202 @@ namespace
     namespace Color = GameWIP::Game::Runtime::Profiling::Color;
     namespace Logger = GameWIP::Logger;
     namespace Diagnostics = GameWIP::Game::RuntimeDiagnostics;
+    namespace InputFormat = GameWIP::Game::RuntimeDiagnostics::InputEventFormat;
+    namespace Dialogs = GameWIP::Desktop::Types::Dialogs;
+    namespace Prompt = GameWIP::Desktop::Types::Dialogs::Prompt;
+    namespace Runtime = GameWIP::Game::Runtime;
     using LogArea = GameWIP::Game::Logging::Area;
+
+    /// @brief Handles a rebind request and consumes its prompt input before returning to Action.
+    void beginRequestedBindingCapture(
+        GameWIP::Desktop::Window &window,
+        GameWIP::Input::System &input,
+        GameWIP::Input::Types::Frame &frame,
+        GameWIP::Game::Runtime::RuntimeActions &actions,
+        GameWIP::Game::Runtime::EventLoopSummary &summary,
+        std::chrono::steady_clock::time_point &previousActionUpdateAt)
+    {
+        if(!actions.takeRebindRequest())
+        {
+            return;
+        }
+
+        constexpr Prompt::ButtonId kStartCapture{1};
+        constexpr Prompt::ButtonId kCancelCapture{2};
+        constexpr Prompt::OptionId kExitAction{1};
+        constexpr Prompt::OptionId kTestAction{2};
+        constexpr std::array buttons{
+            Prompt::Button{.id = kStartCapture, .label = "Start capture", .description = "Begin listening for controls"},
+            Prompt::Button{.id = kCancelCapture, .label = "Cancel", .description = "Keep the current bindings"},
+        };
+        constexpr std::array options{
+            Prompt::Option{.id = kExitAction, .label = "Exit action"},
+            Prompt::Option{.id = kTestAction, .label = "Unbound test action"},
+        };
+
+        // Ask which action to edit and whether to replace or add a binding.
+        const auto dialog = GameWIP::Desktop::Dialogs::showPrompt({
+            .owner = &window,
+            .title = "Rebind runtime action",
+            .heading = "Choose an action and input",
+            .message = "Select Start capture, then press controls after this prompt closes. Escape cancels capture. Chords finish after "
+                       "release; axes after settling (30-second limit).",
+            .severity = Dialogs::Severity::Information,
+            .buttons = buttons,
+            .defaultButton = kStartCapture,
+            .cancelButton = kCancelCapture,
+            .options = options,
+            .defaultOption = kExitAction,
+            .checkBox = Prompt::CheckBox{.label = "Add as an alternative binding", .checked = false},
+        });
+        previousActionUpdateAt = std::chrono::steady_clock::now();
+        if(!dialog.ok())
+        {
+            Diagnostics::reportWarning(LogArea::Runtime, "Could not open the binding prompt", dialog.status());
+            return;
+        }
+
+        // Consume prompt input before either starting capture or returning to the game loop.
+        const auto baseline = input.capture(frame);
+        if(!baseline.ok())
+        {
+            ++summary.inputCaptureFailures;
+            Diagnostics::reportWarning(LogArea::Input, "Could not reset Input after the binding prompt", baseline.status());
+            return;
+        }
+
+        ++summary.inputCaptures;
+        summary.inputEvents += frame.events().size();
+        summary.inputEventsDropped += frame.droppedEvents();
+        summary.inputObservationsDropped += frame.droppedObservations();
+
+        const auto devices = input.devices();
+        if(!devices.ok())
+        {
+            Diagnostics::reportWarning(LogArea::Input, "Could not get devices after the binding prompt", devices.status());
+            return;
+        }
+
+        const auto synchronizeStatus = actions.synchronizeInput(frame, devices.value());
+        if(!synchronizeStatus.ok())
+        {
+            Diagnostics::reportWarning(LogArea::Runtime, "Could not synchronize Action after the binding prompt", synchronizeStatus.status());
+            return;
+        }
+
+        const Prompt::Selection &selection = dialog.value();
+        if(selection.outcome != Dialogs::Outcome::Accepted || selection.button != kStartCapture || !selection.option.has_value())
+        {
+            Logger::debug(LogArea::Runtime, "Binding capture cancelled");
+            return;
+        }
+
+        const Runtime::RebindTarget target = *selection.option == kTestAction ? Runtime::RebindTarget::Test : Runtime::RebindTarget::Exit;
+        const Runtime::BindingEditMode mode =
+            selection.checkBoxChecked.value_or(false) ? Runtime::BindingEditMode::Add : Runtime::BindingEditMode::Replace;
+
+        const auto captureStatus = actions.beginCapture(frame, target, mode);
+        if(!captureStatus.ok())
+        {
+            Diagnostics::reportWarning(LogArea::Runtime, "Could not start binding capture", captureStatus.status());
+            return;
+        }
+
+        const std::string_view actionName = target == Runtime::RebindTarget::Exit ? "Exit" : "Unbound test action";
+        const std::string_view editName = mode == Runtime::BindingEditMode::Add ? "add a binding to" : "replace bindings for";
+        Logger::info(LogArea::Runtime, "Binding capture started (30 s): {} ({})", actionName, editName);
+    }
+
+    /// @brief Logs action-test events and one-shot profile/capture reports.
+    void logRuntimeActionRequests(GameWIP::Game::Runtime::RuntimeActions &actions)
+    {
+        if(actions.takeCaptureProgressNotice())
+        {
+            Logger::debug(LogArea::Runtime, "Binding capture detected input; waiting for release or axis settling");
+        }
+
+        if(actions.takeTestActivation())
+        {
+            Logger::debug(LogArea::Runtime, "Unbound test action activated");
+        }
+
+        if(actions.takeTestValueChange())
+        {
+            const GameWIP::Action::Types::ActionState *state = actions.testActionState();
+            if(state != nullptr)
+            {
+                Logger::debug(LogArea::Runtime, "Unbound test action value: {}", Logger::code(InputFormat::value(state->value)));
+            }
+        }
+
+        if(actions.takeBindingReportRequest())
+        {
+            Diagnostics::logActionBindings(actions.bindings());
+        }
+
+        if(const auto notice = actions.takeCaptureNotice(); notice.has_value())
+        {
+            using CaptureState = GameWIP::Action::Types::Binding::CaptureState;
+            switch(*notice)
+            {
+            case CaptureState::Captured:
+            {
+                const std::optional<Runtime::AppliedBinding> applied = actions.takeAppliedBinding();
+                if(!applied.has_value())
+                {
+                    Logger::info(LogArea::Runtime, "Binding capture completed");
+                    break;
+                }
+
+                const auto bindings = actions.bindings();
+                const auto binding = std::find_if(
+                    bindings.begin(),
+                    bindings.end(),
+                    [&applied](const GameWIP::Action::Types::Binding::Info &candidate)
+                    {
+                        return candidate.id == applied->id;
+                    });
+                if(binding == bindings.end())
+                {
+                    Logger::warn(LogArea::Runtime, "Captured binding is missing from the Action profile");
+                    break;
+                }
+
+                const std::string_view editMode = applied->mode == Runtime::BindingEditMode::Add ? "add" : "replace";
+                Diagnostics::logAppliedActionBinding(*binding, editMode, applied->removedBindingCount);
+                break;
+            }
+            case CaptureState::LimitReached:
+                Logger::warn(LogArea::Runtime, "Binding capture reached its control limit");
+                break;
+            case CaptureState::Interrupted:
+                Logger::warn(LogArea::Runtime, "Binding capture interrupted by an Input discontinuity");
+                break;
+            case CaptureState::TimedOut:
+                Logger::info(LogArea::Runtime, "Binding capture timed out; profile unchanged");
+                break;
+            case CaptureState::Cancelled:
+                Logger::debug(LogArea::Runtime, "Binding capture cancelled");
+                break;
+            case CaptureState::Waiting:
+            case CaptureState::Collecting:
+                break;
+            }
+        }
+
+        if(const auto status = actions.takeCaptureBindingStatus(); status.has_value())
+        {
+            using BindingStatus = GameWIP::Action::Types::Binding::Status;
+            if(*status == BindingStatus::WeakIdentity)
+            {
+                Logger::warn(LogArea::Runtime, "Binding saved with weak device identity; Action will keep it unresolved");
+            }
+            else if(*status == BindingStatus::Ambiguous)
+            {
+                Logger::warn(LogArea::Runtime, "Binding saved with an ambiguous selector; Action will keep it unresolved");
+            }
+        }
+    }
 } // namespace
 
 namespace GameWIP::Game::Runtime
@@ -204,6 +404,10 @@ namespace GameWIP::Game::Runtime
                     GAMEWIP_PROFILE_ZONE("Log Input Events", Color::kInput);
                     Diagnostics::logInputEvents(input, inputFrame, includeInputTraceDetails, includeInputControlEvents, includeInputSensorEvents);
                 }
+
+                // Handle UI requests after reporting this frame; modal-dialog input is reset as the next capture baseline.
+                logRuntimeActionRequests(actions);
+                beginRequestedBindingCapture(window, input, inputFrame, actions, summary, previousActionUpdateAt);
             }
 
             // Stop on a pump failure, an Action exit request, or a Window close request.

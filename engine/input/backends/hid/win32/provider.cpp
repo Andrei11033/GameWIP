@@ -2348,7 +2348,7 @@ namespace GameWIP::Input::Platform::Win32
                 {
                     for(GameWIP::HID::Types::DeviceInfo &device : hid.discoveredDevices)
                     {
-                        canonicalizeHidInterfacePath(device.path);
+                        canonicalizeDeviceInterfacePath(device.path);
                     }
                 }
             }

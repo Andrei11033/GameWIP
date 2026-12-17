@@ -196,6 +196,7 @@ namespace GameWIP::Input::Platform::Win32
             Types::ReportingMode reporting,
             std::vector<Types::ComponentInfo> components,
             std::string_view sourceKey,
+            Types::ControlCategory categories,
             std::optional<Types::HidControlId> hidIdentity = std::nullopt)
         {
             std::string persistentKey;
@@ -223,6 +224,8 @@ namespace GameWIP::Input::Platform::Win32
                 .name = std::move(name),
                 .persistentKey = std::move(persistentKey),
                 .identity = Types::ControlIdentity{.standard = standard, .hid = hid},
+                .categories = categories,
+                .controlKind = Types::controlKindFromCategories(categories),
                 .kind = kind,
                 .reporting = reporting,
                 .components = std::move(components),
@@ -274,6 +277,7 @@ namespace GameWIP::Input::Platform::Win32
                             Types::ReportingMode::Absolute,
                             {},
                             sourceKey,
+                            Types::ControlCategory::Key,
                             Types::HidControlId{.usagePage = 0x07, .usage = usage}),
                         ElementRole::Standard,
                         usage);
@@ -308,7 +312,8 @@ namespace GameWIP::Input::Platform::Win32
                             Types::ValueKind::Boolean,
                             Types::ReportingMode::Absolute,
                             {},
-                            sourceKey),
+                            sourceKey,
+                            Types::ControlCategory::Button),
                         ElementRole::Standard);
                 }
 
@@ -329,7 +334,8 @@ namespace GameWIP::Input::Platform::Win32
                             Types::ValueKind::Boolean,
                             Types::ReportingMode::Absolute,
                             {},
-                            sourceKey),
+                            sourceKey,
+                            Types::ControlCategory::Button),
                         control.role);
                 }
             }
@@ -345,7 +351,8 @@ namespace GameWIP::Input::Platform::Win32
                     Types::ReportingMode::Relative,
                     {component(0, "X", numericInfo(Types::NumericStorage::Signed32, {}, {}, Types::Unit::Pixel)),
                      component(1, "Y", numericInfo(Types::NumericStorage::Signed32, {}, {}, Types::Unit::Pixel))},
-                    sourceKey),
+                    sourceKey,
+                    Types::ControlCategory::Axis | Types::ControlCategory::Pointer),
                 ElementRole::MouseMovement);
             if(mouseInfo != nullptr && (mouseInfo->hasWheelX || mouseInfo->hasWheelY))
             {
@@ -360,7 +367,8 @@ namespace GameWIP::Input::Platform::Win32
                         Types::ReportingMode::Relative,
                         {component(0, "Vertical", numericInfo(Types::NumericStorage::Signed16, {}, {}, Types::Unit::Count)),
                          component(1, "Horizontal", numericInfo(Types::NumericStorage::Signed16, {}, {}, Types::Unit::Count))},
-                        sourceKey),
+                        sourceKey,
+                        Types::ControlCategory::Wheel),
                     ElementRole::MouseWheel);
             }
             appendGameInputElement(
@@ -374,7 +382,8 @@ namespace GameWIP::Input::Platform::Win32
                     Types::ReportingMode::Absolute,
                     {component(0, "X", numericInfo(Types::NumericStorage::Signed32, {}, {}, Types::Unit::Pixel)),
                      component(1, "Y", numericInfo(Types::NumericStorage::Signed32, {}, {}, Types::Unit::Pixel))},
-                    sourceKey),
+                    sourceKey,
+                    Types::ControlCategory::Axis | Types::ControlCategory::Pointer),
                 ElementRole::PointerPosition);
         }
 
@@ -408,7 +417,8 @@ namespace GameWIP::Input::Platform::Win32
                         Types::ValueKind::Boolean,
                         Types::ReportingMode::Absolute,
                         {},
-                        sourceKey),
+                        sourceKey,
+                        Types::ControlCategory::Button),
                     ElementRole::Standard);
             }
 
@@ -432,7 +442,8 @@ namespace GameWIP::Input::Platform::Win32
                         Types::ValueKind::Vector2F32,
                         Types::ReportingMode::Absolute,
                         stickComponents(),
-                        sourceKey),
+                        sourceKey,
+                        Types::ControlCategory::Axis),
                     standard == Standard::Gamepad::LeftStick ? ElementRole::LeftStick : ElementRole::RightStick);
             }
 
@@ -455,7 +466,8 @@ namespace GameWIP::Input::Platform::Win32
                         Types::ValueKind::Float32,
                         Types::ReportingMode::Absolute,
                         triggerComponents(),
-                        sourceKey),
+                        sourceKey,
+                        Types::ControlCategory::Axis),
                     ElementRole::Trigger);
             }
         }
@@ -577,7 +589,8 @@ namespace GameWIP::Input::Platform::Win32
                         Types::ValueKind::Float32,
                         Types::ReportingMode::Absolute,
                         {component(0, "Value", numericInfo(Types::NumericStorage::Float32, 0.0F, 1.0F, Types::Unit::NormalizedByBackend))},
-                        sourceKey),
+                        sourceKey,
+                        Types::ControlCategory::Axis),
                     ElementRole::NativeAxis,
                     static_cast<std::uint32_t>(index));
             }
@@ -596,7 +609,8 @@ namespace GameWIP::Input::Platform::Win32
                         Types::ValueKind::Boolean,
                         Types::ReportingMode::Absolute,
                         {},
-                        sourceKey),
+                        sourceKey,
+                        Types::ControlCategory::Button),
                     ElementRole::NativeButton,
                     static_cast<std::uint32_t>(index));
             }
@@ -616,7 +630,8 @@ namespace GameWIP::Input::Platform::Win32
                             0,
                             "Position",
                             numericInfo(Types::NumericStorage::Unsigned8, std::uint64_t{0}, std::uint64_t{8}, Types::Unit::Count))},
-                        sourceKey),
+                        sourceKey,
+                        Types::ControlCategory::Switch),
                     ElementRole::NativeSwitch,
                     static_cast<std::uint32_t>(index));
             }
@@ -660,9 +675,11 @@ namespace GameWIP::Input::Platform::Win32
             const bool hasNativePath = info->pnpPath != nullptr && info->pnpPath[0] != '\0';
             if(hasNativePath)
             {
-                const std::string path(info->pnpPath);
+                const std::string nativePath(info->pnpPath);
+                std::string path = nativePath;
+                canonicalizeDeviceInterfacePath(path);
                 persistentKey = "win32:device:path:" + path;
-                const std::wstring widePath = utf8ToWide(path);
+                const std::wstring widePath = utf8ToWide(nativePath);
                 const std::string containerKey = containerPersistentKey(widePath);
                 logicalKey = containerKey.empty() ? persistentKey : containerKey;
                 logicalConfidence = containerKey.empty() ? Types::IdentityConfidence::ConnectionPath : Types::IdentityConfidence::DeviceUnique;

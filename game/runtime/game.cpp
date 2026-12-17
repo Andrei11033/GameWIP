@@ -51,7 +51,7 @@ namespace
         std::optional<GameWIP::Desktop::Types::Display::MonitorId> targetMonitor)
     {
         GameWIP::Desktop::Types::Description description;
-        description.title = "GameWIP borderless fullscreen (Escape or Alt+F4 to exit)";
+        description.title = "GameWIP borderless fullscreen (Escape exits, F2 rebinds, Enter logs bindings)";
         description.initialWindowMode = targetMonitor.has_value() ? GameWIP::Desktop::Types::WindowModes::borderlessFullscreen(*targetMonitor)
                                                                   : GameWIP::Desktop::Types::WindowModes::borderlessFullscreen();
         description.activation.visible = true;
@@ -312,8 +312,8 @@ namespace
         }
         Diagnostics::logInputDevices(input.system, options.inputDevices);
 
-        Logger::info(LogArea::Runtime, "Runtime started; press Escape or Alt+F4 to exit");
-        GameWIP::Game::Runtime::Profiling::message("Runtime started; press Escape or Alt+F4 to exit");
+        Logger::info(LogArea::Runtime, "Runtime started; press Escape or Alt+F4 to exit, F2 to rebind, or Enter to log bindings");
+        GameWIP::Game::Runtime::Profiling::message("Runtime started; press Escape or Alt+F4 to exit, F2 to rebind, or Enter to log bindings");
 
         // Run the event loop and report its outcome.
         const auto runStart = std::chrono::steady_clock::now();

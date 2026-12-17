@@ -22,7 +22,7 @@ namespace GameWIP::Input::Platform::Win32
     /// Device names and descriptor data
     /// ------------------------------------------------------------
 
-    void canonicalizeHidInterfacePath(std::string &path) noexcept
+    void canonicalizeDeviceInterfacePath(std::string &path) noexcept
     {
         for(char &character : path)
         {
@@ -66,7 +66,7 @@ namespace GameWIP::Input::Platform::Win32
         }
 
         std::string path = wideToUtf8(nativePath);
-        canonicalizeHidInterfacePath(path);
+        canonicalizeDeviceInterfacePath(path);
         return path;
     }
 

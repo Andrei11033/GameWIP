@@ -67,6 +67,31 @@ void testBindingCapture(TestSupport::Context &context)
         "weak device identity is reported instead of guessed",
         buttonResult != nullptr && buttonResult->status == Action::Types::Binding::Status::WeakIdentity));
 
+    // A first active report can begin capture without a prior released-state report.
+    auto firstPressCaptureResult = Action::BindingCapture::create(fixture.frame, buttonOptions);
+    if(!context.expectTrue("first-press capture starts", firstPressCaptureResult.ok()))
+    {
+        return;
+    }
+    Action::BindingCapture firstPressCapture = std::move(firstPressCaptureResult).value();
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyD, true));
+    static_cast<void>(fixture.capture());
+    buttonState = firstPressCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "first observed button press starts capture",
+        buttonState.ok() && buttonState.value() == Action::Types::Binding::CaptureState::Collecting));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyD, false));
+    static_cast<void>(fixture.capture());
+    buttonState = firstPressCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    const auto *firstPressResult = firstPressCapture.result();
+    const auto *firstPressChord =
+        firstPressResult == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedChord>(&firstPressResult->source);
+    static_cast<void>(context.expectTrue(
+        "first-press capture completes after release",
+        buttonState.ok() && buttonState.value() == Action::Types::Binding::CaptureState::Captured && firstPressChord != nullptr &&
+            firstPressChord->controls.size() == 1));
+
     // A one-control capture uses the same flow as a chord capture.
     auto singleCaptureResult = Action::BindingCapture::create(fixture.frame, buttonOptions);
     if(!context.expectTrue("single-control capture starts", singleCaptureResult.ok()))
@@ -191,4 +216,105 @@ void testBindingCapture(TestSupport::Context &context)
         "relative capture completes after a quiet interval",
         relativeState.ok() && relativeState.value() == Action::Types::Binding::CaptureState::Captured && relative != nullptr &&
             relative->control.element.persistentKey == "relative-axis" && relative->reporting == Input::Types::ReportingMode::Relative));
+
+    // Capture one aggregate control when Input exposes duplicate identities.
+    {
+        Input::System identitySystem;
+        Input::Synthetic::Source identitySource;
+        Input::Types::Configuration configuration{};
+        configuration.enabledBackends.emplace();
+        configuration.captureDeviceStates = false;
+
+        if(!context.expectTrue("identity Input system opens", identitySystem.open(configuration).ok()) ||
+           !context.expectTrue("identity synthetic source attaches", identitySource.attach(identitySystem).ok()))
+        {
+            return;
+        }
+
+        const Input::Types::SyntheticDeviceDescription description{
+            .name = "Identity Capture Device",
+            .persistentKey = "identity-capture-device",
+            .elements =
+                {
+                    {.name = "A",
+                     .persistentKey = "identity-key-a",
+                     .identity = {.standard = Input::Standard::Key::A},
+                     .categories = Input::Types::ControlCategory::Key,
+                     .kind = Input::Types::ValueKind::Boolean},
+                    {.name = "A (alias 2)",
+                     .persistentKey = "identity-key-a-second-source",
+                     .identity = {.standard = Input::Standard::Key::A},
+                     .categories = Input::Types::ControlCategory::Key,
+                     .kind = Input::Types::ValueKind::Boolean},
+                    {.name = "A (alias 3)",
+                     .persistentKey = "identity-key-a-third-source",
+                     .identity = {.standard = Input::Standard::Key::A},
+                     .categories = Input::Types::ControlCategory::Key,
+                     .kind = Input::Types::ValueKind::Boolean},
+                },
+        };
+        const auto device = identitySource.addDevice(description);
+        if(!context.expectTrue("identity test device registers", device.ok()))
+        {
+            return;
+        }
+        const auto element = identitySource.findElement(device.value(), "identity-key-a");
+        const auto secondSourceElement = identitySource.findElement(device.value(), "identity-key-a-second-source");
+        const auto thirdSourceElement = identitySource.findElement(device.value(), "identity-key-a-third-source");
+        if(!context.expectTrue("identity test keys resolve", element.ok() && secondSourceElement.ok() && thirdSourceElement.ok()))
+        {
+            return;
+        }
+
+        Input::Types::Frame identityFrame;
+        if(!context.expectTrue("identity capture baseline succeeds", identitySystem.capture(identityFrame).ok()))
+        {
+            return;
+        }
+        const auto identityDevices = identitySystem.devices();
+        if(!context.expectTrue("identity descriptors are available", identityDevices.ok()))
+        {
+            return;
+        }
+        auto identityCaptureResult = Action::BindingCapture::create(identityFrame, buttonOptions);
+        if(!context.expectTrue("identity capture starts", identityCaptureResult.ok()))
+        {
+            return;
+        }
+        Action::BindingCapture identityCapture = std::move(identityCaptureResult).value();
+
+        static_cast<void>(identitySource.setAbsoluteValue(element.value(), true));
+        static_cast<void>(identitySource.setAbsoluteValue(secondSourceElement.value(), true));
+        static_cast<void>(identitySource.setAbsoluteValue(thirdSourceElement.value(), true));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        auto identityCaptureState = identityCapture.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F});
+
+        static_cast<void>(identitySource.setAbsoluteValue(element.value(), false));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        identityCaptureState = identityCapture.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F});
+        static_cast<void>(context.expectTrue(
+            "capture waits while the aggregate control remains active after the first release",
+            identityCaptureState.ok() && identityCaptureState.value() == Action::Types::Binding::CaptureState::Collecting));
+
+        static_cast<void>(identitySource.setAbsoluteValue(secondSourceElement.value(), false));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        identityCaptureState = identityCapture.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F});
+        static_cast<void>(context.expectTrue(
+            "capture waits while the aggregate control remains active after the second release",
+            identityCaptureState.ok() && identityCaptureState.value() == Action::Types::Binding::CaptureState::Collecting));
+
+        static_cast<void>(identitySource.setAbsoluteValue(thirdSourceElement.value(), false));
+        static_cast<void>(identitySystem.capture(identityFrame));
+        identityCaptureState = identityCapture.update(identityFrame, identityDevices.value(), Action::Types::Seconds{0.016F});
+        const Action::Types::Binding::Captured *identityResult = identityCapture.result();
+        const auto *identityChord = identityResult == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedChord>(&identityResult->source);
+        static_cast<void>(context.expectTrue(
+            "aggregate release captures one control and retains its exact and standard identity",
+            identityCaptureState.ok() && identityCaptureState.value() == Action::Types::Binding::CaptureState::Captured && identityChord != nullptr &&
+                identityChord->controls.size() == 1 && identityChord->controls.front().element.persistentKey == "identity-key-a" &&
+                identityChord->controls.front().element.standard == Input::Standard::Key::A));
+
+        static_cast<void>(identitySource.detach());
+        static_cast<void>(identitySystem.close());
+    }
 }

@@ -219,9 +219,16 @@ startup wiring into runtime composition.
    enable or disable sensor decoding. Text contents are never logged. Repeated
    control invalidations are Trace-only.
    Dropped events and final Input health issues produce warnings.
-4. The Runtime area reports when the session is ready, gives the manual exit
-   path, and logs the loop rate, display, and enabled diagnostic switches at
-   Debug. The Window area logs close requests at Info with their source and
+4. The Runtime area reports when the session is ready and logs the loop rate,
+   display, and enabled diagnostic switches at Debug. In the runtime sample,
+   `Escape` triggers Exit by default. `F2` opens the binding prompt, which can
+   add or replace bindings for Exit or an unbound scalar test action. Press a
+   control after the prompt closes; press Escape to cancel capture. Escape is
+   reserved while capturing. Capture has a 30-second limit. `Enter` logs
+   a Debug snapshot of the current profile. Successful captures log the
+   captured source and target action at Info. Debug logs once when capture first
+   recognizes input. `Alt+F4` remains the window-close
+   path. The Window area logs close requests at Info with their source and
    event sequence, then logs when the window closes successfully. Debug also
    adds the window's actual mode, monitor, visibility, focus, client size, and
    framebuffer size. A `user` close source identifies a user-originated

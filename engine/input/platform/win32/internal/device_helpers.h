@@ -63,6 +63,7 @@ namespace GameWIP::Input::Platform::Win32
         Types::ReportingMode reporting,
         std::vector<Types::ComponentInfo> components,
         ElementRole role,
+        Types::ControlCategory categories = Types::ControlCategory::None,
         std::optional<Types::HidControlId> hid = std::nullopt);
     [[nodiscard]] GameWIP::Status::Types::Status findOrAddKeyboardElement(
         SystemState &state,
