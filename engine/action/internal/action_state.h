@@ -104,6 +104,35 @@ namespace GameWIP::Action::Internal
         bool changingContexts = false;
     };
 
+    enum class BindingCaptureMode : std::uint8_t
+    {
+        Undetermined,
+        Chord,
+        AbsoluteValue,
+        RelativeValue
+    };
+
+    struct CapturedControlRuntime
+    {
+        Types::Binding::ControlRef ref{};
+        Input::Types::Value releaseValue{};
+        bool active = true;
+    };
+
+    struct CapturedAxisRuntime
+    {
+        Types::Binding::ControlRef ref{};
+        Types::Binding::ControlSelector selector{};
+        Types::Binding::Status status = Types::Binding::Status::Ready;
+        Input::Types::ReportingMode reporting = Input::Types::ReportingMode::Absolute;
+        std::uint8_t component = 0;
+        double center = 0.0;
+        double scale = 0.0;
+        double movement = 0.0;
+        double currentMovement = 0.0;
+        bool calibrated = false;
+    };
+
     struct BindingCaptureState
     {
         // Capture request and result
@@ -111,10 +140,14 @@ namespace GameWIP::Action::Internal
         Types::Binding::CaptureState state = Types::Binding::CaptureState::Waiting;
         Types::Binding::Captured result{};
 
-        // Candidate controls and timing
-        std::vector<Types::Binding::ControlRef> controls{};
+        // Captured inputs and timing
+        BindingCaptureMode mode = BindingCaptureMode::Undetermined;
+        std::vector<CapturedControlRuntime> controls{};
+        std::vector<CapturedAxisRuntime> axes{};
+        std::uint64_t lastFrameSequence = 0;
+        std::uint64_t lastEventSequence = 0;
         float elapsed = 0.0F;
-        float chordElapsed = 0.0F;
+        float axisSettleElapsed = 0.0F;
         bool hasResult = false;
     };
 } // namespace GameWIP::Action::Internal

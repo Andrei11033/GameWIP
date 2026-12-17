@@ -143,10 +143,23 @@ restricting device discovery.
 Bindings are resolved against connected descriptors when Input's device
 revision changes. `bindingStatus()` reports disabled, inactive, unavailable,
 weak, ambiguous, or shadowed bindings instead of silently choosing a weak or
-ambiguous identity. `BindingCapture` can capture changed controls and unordered
-chords; it reports weak identity when the available descriptor cannot safely
-identify a device or control across reconnects. A UI can leave such bindings
-unresolved for the user to select again.
+ambiguous identity.
+
+`BindingCapture` detects the input type from the events it receives. A button
+capture records each press in order and completes after every captured control
+has been released. One press produces a single-control chord; overlapping
+presses produce a chord without a separate single-versus-chord setting. An
+existing frame supplied when capture starts establishes the event boundary, so
+events already observed by the game are not replayed. An absolute numeric
+capture selects the component with the greatest normalized excursion and
+completes after it returns near neutral and settles. A relative
+numeric capture selects the component with the greatest accumulated movement
+and completes after a quiet interval. Descriptor ranges are used to compare
+absolute controls with different native scales. Captures time out without a
+result if they remain incomplete, and an Input discontinuity interrupts the
+capture. The captured selectors preserve weak identity status when available
+device descriptors cannot safely identify a device or control across
+reconnects.
 
 ## Related pages
 

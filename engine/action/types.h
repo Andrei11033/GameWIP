@@ -444,20 +444,21 @@ namespace GameWIP::Action::Types
             DeviceSelector device{};                                ///< Device selector applied during capture.
             std::optional<Input::Types::ControlKind> controlKind{}; ///< Required control kind when set.
 
-            // Capture timing and chord limits
-            Seconds timeout{5.0F};                ///< Maximum wait for a complete capture.
-            Seconds chordWindow{0.08F};           ///< Maximum delay between chord controls.
-            std::size_t maximumChordControls = 8; ///< Maximum controls retained in a chord.
-
-            // Capture mode
-            bool captureChord = true; ///< Captures controls pressed within chordWindow as one chord.
+            // Capture timing and limits
+            Seconds timeout{5.0F};                 ///< Maximum duration before an unfinished capture times out.
+            Seconds axisSettleTime{0.15F};         ///< Quiet time required after an axis returns to neutral.
+            std::size_t maximumChordControls = 8;  ///< Maximum controls retained in one chord.
+            float axisActivationThreshold = 0.25F; ///< Normalized movement required to begin absolute-axis capture.
+            float axisReleaseThreshold = 0.10F;    ///< Normalized movement treated as neutral after axis capture.
 
             /// @brief Checks whether filters and timing limits are valid.
             [[nodiscard]] bool isValid() const noexcept
             {
                 return device.isValid() && (!controlKind.has_value() || Input::Types::validControlKind(*controlKind)) &&
-                       std::isfinite(timeout.count()) && timeout.count() > 0.0F && std::isfinite(chordWindow.count()) &&
-                       chordWindow.count() >= 0.0F && chordWindow <= timeout && maximumChordControls > 0 && maximumChordControls <= 32;
+                       std::isfinite(timeout.count()) && timeout.count() > 0.0F && std::isfinite(axisSettleTime.count()) &&
+                       axisSettleTime.count() > 0.0F && axisSettleTime <= timeout && maximumChordControls > 0 && maximumChordControls <= 32 &&
+                       std::isfinite(axisActivationThreshold) && axisActivationThreshold > 0.0F && axisActivationThreshold <= 1.0F &&
+                       std::isfinite(axisReleaseThreshold) && axisReleaseThreshold >= 0.0F && axisReleaseThreshold < axisActivationThreshold;
             }
         };
 
@@ -467,16 +468,32 @@ namespace GameWIP::Action::Types
             Waiting,
             Collecting,
             Captured,
+            LimitReached,
+            Interrupted,
             Cancelled,
             TimedOut
         };
 
-        /// @brief Captured controls and their initial selector resolution status.
+        /// @brief Captured discrete controls; order records their press order.
+        struct CapturedChord
+        {
+            std::vector<ControlSelector> controls{}; ///< One control or an unordered chord, in press order.
+        };
+
+        /// @brief Captured numeric element component selected by axis movement.
+        struct CapturedValue
+        {
+            ControlSelector control{};                                                     ///< Element that reported the selected numeric value.
+            std::uint8_t component = 0;                                                    ///< Component with the greatest observed movement.
+            Input::Types::ReportingMode reporting = Input::Types::ReportingMode::Absolute; ///< Source reporting mode.
+        };
+
+        /// @brief Captured source and its initial selector resolution status.
         struct Captured
         {
-            // Captured controls and initial resolution status
-            std::vector<ControlSelector> controls{}; ///< One control or an unordered chord.
-            Status status = Status::Ready;           ///< Resolution against descriptors at capture time.
+            // Captured source and initial resolution status
+            std::variant<CapturedChord, CapturedValue> source{}; ///< Discrete chord or numeric component.
+            Status status = Status::Ready;                       ///< Resolution against descriptors at capture time.
         };
     } // namespace Binding
 

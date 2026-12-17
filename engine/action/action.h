@@ -284,7 +284,7 @@ namespace GameWIP::Action
     // Binding capture
     // ------------------------------------------------------------
 
-    /// @brief Captures one control or an unordered chord for profile editing.
+    /// @brief Captures one discrete control, an unordered chord, or a numeric component for profile editing.
     class ACTION_EXPORT BindingCapture final
     {
     public:
@@ -299,8 +299,10 @@ namespace GameWIP::Action
         BindingCapture &operator=(BindingCapture &&) noexcept;
         ~BindingCapture();
 
-        /// @brief Starts capture with optional device and control-class filters.
-        [[nodiscard]] static GameWIP::Status::Types::Result<BindingCapture> create(Types::Binding::CaptureOptions options = {});
+        /// @brief Starts capture after the last event in the supplied baseline frame.
+        [[nodiscard]] static GameWIP::Status::Types::Result<BindingCapture> create(
+            const Input::Types::Frame &baseline,
+            Types::Binding::CaptureOptions options = {});
 
         /// @brief Updates capture from one default Input event frame.
         [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::CaptureState> update(
