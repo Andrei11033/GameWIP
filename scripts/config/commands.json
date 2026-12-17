@@ -1181,6 +1181,9 @@
   "defaultStressCount": 32,
   "modules": [
     {
+      "id": "action"
+    },
+    {
       "id": "assert"
     },
     {
