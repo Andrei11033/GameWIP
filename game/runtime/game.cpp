@@ -3,6 +3,7 @@
 
 #include "runtime/game.h"
 
+#include "runtime/actions/runtime_actions.h"
 #include "runtime/diagnostics/display_report.h"
 #include "runtime/diagnostics/runtime_diagnostics.h"
 #include "runtime/lifecycle/logger_lifecycle.h"
@@ -50,7 +51,7 @@ namespace
         std::optional<GameWIP::Desktop::Types::Display::MonitorId> targetMonitor)
     {
         GameWIP::Desktop::Types::Description description;
-        description.title = "GameWIP borderless fullscreen (Alt+F4 to exit)";
+        description.title = "GameWIP borderless fullscreen (Escape or Alt+F4 to exit)";
         description.initialWindowMode = targetMonitor.has_value() ? GameWIP::Desktop::Types::WindowModes::borderlessFullscreen(*targetMonitor)
                                                                   : GameWIP::Desktop::Types::WindowModes::borderlessFullscreen();
         description.activation.visible = true;
@@ -281,6 +282,15 @@ namespace
             }
         }
 
+        // Initialize the actions
+        Runtime::RuntimeActions actions;
+        const auto actionStatus = actions.initialize();
+        if(!actionStatus.ok())
+        {
+            Diagnostics::reportFailure(LogArea::Runtime, "Failed to initialize runtime actions", actionStatus.status());
+            return EXIT_FAILURE;
+        }
+
         // Open the Input session.
         Runtime::RuntimeInput input;
         GameWIP::Input::Types::Configuration inputConfiguration;
@@ -339,8 +349,8 @@ namespace
         }
         Diagnostics::logInputDevices(input.system, options.inputDevices);
 
-        Logger::info(LogArea::Runtime, "Runtime started; press Alt+F4 to exit");
-        GameWIP::Profiling::message("Runtime started; press Alt+F4 to exit");
+        Logger::info(LogArea::Runtime, "Runtime started; press Escape or Alt+F4 to exit");
+        GameWIP::Profiling::message("Runtime started; press Escape or Alt+F4 to exit");
 
         // Run the event loop and report its outcome.
         const auto runStart = std::chrono::steady_clock::now();
@@ -348,6 +358,7 @@ namespace
         if(!Runtime::pumpWindowEvents(
                window,
                input.system,
+               actions,
                input.frame,
                options.eventLoopInterval,
                options.windowEvents,
@@ -357,21 +368,22 @@ namespace
                loopSummary))
         {
             const double eventLoopSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
-            Runtime::logWindowEventLoopSummary(window, loopSummary, eventLoopSeconds, "pump_failure");
+            Runtime::logWindowEventLoopSummary(window, loopSummary, eventLoopSeconds, "event_loop_failure");
             static_cast<void>(input.finish());
 
             const GameWIP::Status::Types::Result<void> closeStatus = closeRuntimeWindow(window);
             if(!closeStatus.ok())
             {
-                Diagnostics::reportFailure(LogArea::Window, "Failed to close window after event-pump failure", closeStatus.status());
+                Diagnostics::reportFailure(LogArea::Window, "Failed to close window after event-loop failure", closeStatus.status());
             }
             const double elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
-            logRuntimeStopped("event_pump_failure", elapsedSeconds);
+            logRuntimeStopped("event_loop_failure", elapsedSeconds);
             return EXIT_FAILURE;
         }
 
+        const std::string_view stopReason = actions.exitRequested() ? "action_request" : "close_request";
         const double eventLoopSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
-        Runtime::logWindowEventLoopSummary(window, loopSummary, eventLoopSeconds, "close_request");
+        Runtime::logWindowEventLoopSummary(window, loopSummary, eventLoopSeconds, stopReason);
         const bool inputClosed = input.finish();
 
         // Detach and close Input before destroying the Window that forwards its native messages.
@@ -382,7 +394,7 @@ namespace
         }
 
         const double elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
-        logRuntimeStopped("close_request", elapsedSeconds);
+        logRuntimeStopped(stopReason, elapsedSeconds);
         if(!closeStatus.ok())
         {
             return EXIT_FAILURE;

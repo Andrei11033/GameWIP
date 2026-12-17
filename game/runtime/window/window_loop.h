@@ -17,6 +17,8 @@ namespace GameWIP::Game::Runtime
 {
     namespace Input = GameWIP::Input;
 
+    class RuntimeActions;
+
     /// @brief Aggregate timing, pump, and event counts for one window session.
     struct EventLoopSummary
     {
@@ -54,6 +56,7 @@ namespace GameWIP::Game::Runtime
     [[nodiscard]] bool pumpWindowEvents(
         Desktop::Window &window,
         Input::System &input,
+        RuntimeActions &actions,
         Input::Types::Frame &inputFrame,
         std::chrono::nanoseconds loopInterval,
         bool includeWindowEventDetails,

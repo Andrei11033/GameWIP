@@ -3,6 +3,7 @@
 
 #include "window_loop.h"
 
+#include "runtime/actions/runtime_actions.h"
 #include "runtime/diagnostics/runtime_diagnostics.h"
 #include "runtime/logging.h"
 #include "runtime/profiling.h"
@@ -72,6 +73,7 @@ namespace GameWIP::Game::Runtime
     bool pumpWindowEvents(
         Desktop::Window &window,
         Input::System &input,
+        RuntimeActions &actions,
         Input::Types::Frame &inputFrame,
         std::chrono::nanoseconds loopInterval,
         bool includeWindowEventDetails,
@@ -85,6 +87,7 @@ namespace GameWIP::Game::Runtime
         std::uint64_t reportedDroppedEvents = 0;
         bool inputCaptureFailureReported = false;
         auto nextPumpAt = Clock::now() + cadence;
+        auto previousActionUpdateAt = Clock::now();
 
         while(true)
         {
@@ -167,6 +170,25 @@ namespace GameWIP::Game::Runtime
                 GAMEWIP_PROFILE_PLOT("Input event drops per capture", static_cast<std::int64_t>(inputFrame.droppedEvents()));
                 GAMEWIP_PROFILE_PLOT("Input observation drops per capture", static_cast<std::int64_t>(inputFrame.droppedObservations()));
 
+                // Evaluate the captured frame against the current device descriptors.
+                const auto devices = input.devices();
+                if(!devices.ok())
+                {
+                    Diagnostics::reportFailure(LogArea::Input, "Failed to get devices for Action update", devices.status());
+                    return false;
+                }
+
+                const auto actionUpdateAt = Clock::now();
+                const auto elapsed = std::chrono::duration_cast<GameWIP::Action::Types::Seconds>(actionUpdateAt - previousActionUpdateAt);
+                previousActionUpdateAt = actionUpdateAt;
+
+                const auto actionStatus = actions.update(inputFrame, devices.value(), elapsed);
+                if(!actionStatus.ok())
+                {
+                    Diagnostics::reportFailure(LogArea::Runtime, "Action update failed", actionStatus.status());
+                    return false;
+                }
+
                 // Count device changes in this frame.
                 for(const Input::Types::Event &inputEvent : inputFrame.events())
                 {
@@ -184,14 +206,14 @@ namespace GameWIP::Game::Runtime
                 }
             }
 
-            // Stop on pump failure or a close request before scheduling another tick.
+            // Stop on a pump failure, an Action exit request, or a Window close request.
             if(!events.ok())
             {
                 Diagnostics::reportFailure(LogArea::Window, "Event pump failed", events.status());
                 return false;
             }
 
-            if(window.hasCloseRequest())
+            if(window.hasCloseRequest() || actions.exitRequested())
             {
                 break;
             }
