@@ -11,6 +11,7 @@
 #include "validation/tests/registry.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string_view>
 #include <variant>
 
@@ -83,6 +84,7 @@ namespace
                         {
                             .name = "Axis",
                             .persistentKey = "axis",
+                            .identity = {.standard = Input::Standard::Gamepad::LeftTrigger},
                             .categories = Input::Types::ControlCategory::Axis,
                             .controlKind = Input::Types::ControlKind::Axis,
                             .kind = Input::Types::ValueKind::Float32,
@@ -90,7 +92,7 @@ namespace
                                 {{.index = 0,
                                   .name = "Axis",
                                   .numeric =
-                                      {.minimum = Input::Types::Scalar{-1.0F},
+                                      {.minimum = Input::Types::Scalar{0.0F},
                                        .maximum = Input::Types::Scalar{1.0F},
                                        .neutral = Input::Types::Scalar{0.0F}}}},
                         },
@@ -292,15 +294,15 @@ namespace
         }
         static_cast<void>(context.expectTrue("captured Enter is installed on Exit", bindingCount(actions, "app.exit") == 1));
         static_cast<void>(context.expectTrue(
-            "synthetic capture reports weak persistent identity",
-            actions.takeCaptureBindingStatus() == Action::Types::Binding::Status::WeakIdentity));
+            "semantic Enter capture is device-independent",
+            actions.takeCaptureBindingStatus() == Action::Types::Binding::Status::Ready));
 
         if(!context.expectTrue("weak-identity Enter press publishes", input.source.setAbsoluteValue(input.enter, true).ok()) ||
            !updateFrame(context, input, actions))
         {
             return;
         }
-        static_cast<void>(context.expectFalse("weak-identity binding does not trigger exit", actions.exitRequested()));
+        static_cast<void>(context.expectTrue("captured Enter triggers exit", actions.exitRequested()));
     }
 
     void testRuntimeShortcutActions(TestSupport::Context &context)
@@ -484,15 +486,15 @@ namespace
         }
         static_cast<void>(context.expectTrue("Replace leaves one binding", bindingCount(actions, "app.test") == 1));
         static_cast<void>(context.expectTrue(
-            "test capture reports weak persistent identity",
-            actions.takeCaptureBindingStatus() == Action::Types::Binding::Status::WeakIdentity));
+            "semantic Enter capture is device-independent",
+            actions.takeCaptureBindingStatus() == Action::Types::Binding::Status::Ready));
 
         if(!context.expectTrue("weak-identity test control presses", input.source.setAbsoluteValue(input.enter, true).ok()) ||
            !updateFrame(context, input, actions))
         {
             return;
         }
-        static_cast<void>(context.expectFalse("weak-identity test binding remains unresolved", actions.takeTestActivation()));
+        static_cast<void>(context.expectTrue("captured Enter activates the test action", actions.takeTestActivation()));
         static_cast<void>(context.expectTrue("normal Enter shortcut resumes after capture", actions.takeBindingReportRequest()));
         static_cast<void>(context.expectFalse("resumed binding report request is consumed", actions.takeBindingReportRequest()));
     }
@@ -548,6 +550,10 @@ namespace
         {
             return;
         }
+        if(!updateFrame(context, input, actions))
+        {
+            return;
+        }
 
         const auto binding = std::find_if(
             actions.bindings().begin(),
@@ -557,7 +563,40 @@ namespace
                 return candidate.definition.actionKey == "app.test";
             });
         const auto *value = binding == actions.bindings().end() ? nullptr : std::get_if<Action::Types::Binding::Value>(&binding->definition.source);
-        static_cast<void>(context.expectTrue("captured axis becomes a numeric value binding", value != nullptr && value->sourceComponent == 0));
+        if(!context.expectTrue("captured axis becomes a numeric value binding", value != nullptr && value->sourceComponent == 0))
+        {
+            return;
+        }
+
+        if(!context.expectTrue(
+               "captured axis resolves to its synthetic device",
+               actions.bindingStatus(binding->id) == Action::Types::Binding::Status::Ready))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("bound axis value publishes", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.75F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        const Action::Types::ActionState *state = actions.testActionState();
+        const float *actionValue = state == nullptr ? nullptr : std::get_if<float>(&state->value);
+        if(!context.expectTrue("bound axis updates the test action value", actionValue != nullptr && std::abs(*actionValue - 0.75F) < 0.001F))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("bound axis returns to neutral", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.0F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        state = actions.testActionState();
+        actionValue = state == nullptr ? nullptr : std::get_if<float>(&state->value);
+        static_cast<void>(context.expectTrue("bound axis clears the test action value", actionValue != nullptr && std::abs(*actionValue) < 0.001F));
     }
 
     void testRuntimeCaptureUsesThirtySecondTimeout(TestSupport::Context &context)

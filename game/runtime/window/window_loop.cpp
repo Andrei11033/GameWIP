@@ -19,6 +19,9 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <format>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <thread>
 
@@ -30,8 +33,187 @@ namespace
     namespace InputFormat = GameWIP::Game::RuntimeDiagnostics::InputEventFormat;
     namespace Dialogs = GameWIP::Desktop::Types::Dialogs;
     namespace Prompt = GameWIP::Desktop::Types::Dialogs::Prompt;
+    namespace Progress = GameWIP::Desktop::Types::Dialogs::Progress;
     namespace Runtime = GameWIP::Game::Runtime;
+    namespace Action = GameWIP::Action;
     using LogArea = GameWIP::Game::Logging::Area;
+
+    struct ActionRequestEffects
+    {
+        // Test-action profile changes
+        std::optional<Action::Types::Binding::Id> numericTestBinding{};
+        bool testBindingsReplacedByChord = false;
+    };
+
+    [[nodiscard]] std::string bindingControlName(const Action::Types::Binding::Info &binding)
+    {
+        const auto *value = std::get_if<Action::Types::Binding::Value>(&binding.definition.source);
+        if(value == nullptr)
+        {
+            return "numeric control";
+        }
+
+        const Action::Types::Binding::ElementSelector &element = value->control.element;
+        if(element.standard.has_value())
+        {
+            return InputFormat::controlName(*element.standard);
+        }
+        if(element.hid.has_value())
+        {
+            return InputFormat::controlName(*element.hid);
+        }
+        if(element.persistentKey.has_value())
+        {
+            return *element.persistentKey;
+        }
+        return "numeric control";
+    }
+
+    [[nodiscard]] std::string_view bindingStatusName(Action::Types::Binding::Status status) noexcept
+    {
+        using BindingStatus = Action::Types::Binding::Status;
+        switch(status)
+        {
+        case BindingStatus::Ready:
+            return "Ready";
+        case BindingStatus::Disabled:
+            return "Disabled";
+        case BindingStatus::ContextInactive:
+            return "Context inactive";
+        case BindingStatus::DeviceUnavailable:
+            return "Device unavailable";
+        case BindingStatus::ControlUnavailable:
+            return "Control unavailable";
+        case BindingStatus::WeakIdentity:
+            return "Weak identity";
+        case BindingStatus::Ambiguous:
+            return "Ambiguous";
+        case BindingStatus::Shadowed:
+            return "Shadowed";
+        }
+        return "Unknown";
+    }
+
+    [[nodiscard]] std::string valueMonitorMessage(
+        const Runtime::RuntimeActions &actions,
+        Action::Types::Binding::Id binding,
+        std::string_view controlName)
+    {
+        const Action::Types::ActionState *state = actions.testActionState();
+        const std::string value = state == nullptr ? "unavailable" : InputFormat::value(state->value);
+        return std::format(
+            "Control: {}\nBinding: {}\nAction value: {}\nClose or cancel this window to stop monitoring.",
+            controlName,
+            bindingStatusName(actions.bindingStatus(binding)),
+            value);
+    }
+
+    void closeValueMonitor(GameWIP::Desktop::ProgressDialog &monitor, std::optional<Action::Types::Binding::Id> &binding, std::string &controlName)
+    {
+        if(!monitor.isOpen())
+        {
+            binding.reset();
+            controlName.clear();
+            return;
+        }
+
+        const auto closeStatus = monitor.close();
+        if(!closeStatus.ok())
+        {
+            Diagnostics::reportWarning(LogArea::Runtime, "Could not close the numeric value monitor", closeStatus.status());
+            return;
+        }
+
+        binding.reset();
+        controlName.clear();
+        Logger::debug(LogArea::Runtime, "Numeric value monitor closed");
+    }
+
+    void beginValueMonitor(
+        GameWIP::Desktop::Window &window,
+        GameWIP::Desktop::ProgressDialog &monitor,
+        Runtime::RuntimeActions &actions,
+        const Action::Types::Binding::Info &binding,
+        std::optional<Action::Types::Binding::Id> &monitoredBinding,
+        std::string &controlName,
+        std::chrono::steady_clock::time_point &nextUpdate)
+    {
+        monitoredBinding = binding.id;
+        controlName = bindingControlName(binding);
+        nextUpdate = std::chrono::steady_clock::now();
+        if(monitor.isOpen())
+        {
+            return;
+        }
+
+        const std::string message = valueMonitorMessage(actions, binding.id, controlName);
+        const auto openStatus = monitor.open({
+            .owner = &window,
+            .title = "GameWIP Input Monitor",
+            .heading = "Numeric binding active",
+            .message = message,
+            .presentationMode = Progress::Mode::Indeterminate,
+            .cancelable = true,
+            .blocksOwner = false,
+        });
+        if(!openStatus.ok())
+        {
+            Diagnostics::reportWarning(LogArea::Runtime, "Could not open the numeric value monitor", openStatus.status());
+            monitoredBinding.reset();
+            controlName.clear();
+            return;
+        }
+
+        Logger::info(LogArea::Runtime, "Numeric value monitor opened; close it to stop monitoring");
+    }
+
+    void updateValueMonitor(
+        GameWIP::Desktop::ProgressDialog &monitor,
+        Runtime::RuntimeActions &actions,
+        std::optional<Action::Types::Binding::Id> &binding,
+        std::string &controlName,
+        std::chrono::steady_clock::time_point &nextUpdate)
+    {
+        if(!monitor.isOpen() || !binding.has_value())
+        {
+            return;
+        }
+
+        const auto bindings = actions.bindings();
+        const auto currentBinding = std::find_if(
+            bindings.begin(),
+            bindings.end(),
+            [&binding](const Action::Types::Binding::Info &candidate)
+            {
+                return candidate.id == *binding;
+            });
+        if(currentBinding == bindings.end())
+        {
+            closeValueMonitor(monitor, binding, controlName);
+            return;
+        }
+
+        if(monitor.hasCancelRequest())
+        {
+            closeValueMonitor(monitor, binding, controlName);
+            return;
+        }
+
+        const auto now = std::chrono::steady_clock::now();
+        if(now < nextUpdate)
+        {
+            return;
+        }
+        nextUpdate = now + std::chrono::milliseconds(100);
+
+        const std::string message = valueMonitorMessage(actions, *binding, controlName);
+        const auto updateStatus = monitor.setMessage(message);
+        if(!updateStatus.ok())
+        {
+            Diagnostics::reportWarning(LogArea::Runtime, "Could not update the numeric value monitor", updateStatus.status());
+            closeValueMonitor(monitor, binding, controlName);
+        }
+    }
 
     /// @brief Handles a rebind request and consumes its prompt input before returning to Action.
     void beginRequestedBindingCapture(
@@ -57,7 +239,7 @@ namespace
         };
         constexpr std::array options{
             Prompt::Option{.id = kExitAction, .label = "Exit action"},
-            Prompt::Option{.id = kTestAction, .label = "Unbound test action"},
+            Prompt::Option{.id = kTestAction, .label = "Test action"},
         };
 
         // Ask which action to edit and whether to replace or add a binding.
@@ -65,8 +247,8 @@ namespace
             .owner = &window,
             .title = "Rebind runtime action",
             .heading = "Choose an action and input",
-            .message = "Select Start capture, then press controls after this prompt closes. Escape cancels capture. Chords finish after "
-                       "release; axes after settling (30-second limit).",
+            .message = "Select Start capture, then press a control/chord or move a numeric control after this prompt closes. Escape cancels. "
+                       "Chords finish after release; numeric controls after settling (30-second limit).",
             .severity = Dialogs::Severity::Information,
             .buttons = buttons,
             .defaultButton = kStartCapture,
@@ -128,14 +310,16 @@ namespace
             return;
         }
 
-        const std::string_view actionName = target == Runtime::RebindTarget::Exit ? "Exit" : "Unbound test action";
+        const std::string_view actionName = target == Runtime::RebindTarget::Exit ? "Exit" : "Test action";
         const std::string_view editName = mode == Runtime::BindingEditMode::Add ? "add a binding to" : "replace bindings for";
         Logger::info(LogArea::Runtime, "Binding capture started (30 s): {} ({})", actionName, editName);
     }
 
     /// @brief Logs action-test events and one-shot profile/capture reports.
-    void logRuntimeActionRequests(GameWIP::Game::Runtime::RuntimeActions &actions)
+    [[nodiscard]] ActionRequestEffects logRuntimeActionRequests(GameWIP::Game::Runtime::RuntimeActions &actions)
     {
+        ActionRequestEffects effects{};
+
         if(actions.takeCaptureProgressNotice())
         {
             Logger::debug(LogArea::Runtime, "Binding capture detected input; waiting for release or axis settling");
@@ -143,7 +327,7 @@ namespace
 
         if(actions.takeTestActivation())
         {
-            Logger::debug(LogArea::Runtime, "Unbound test action activated");
+            Logger::trace(LogArea::Runtime, "Test action activated");
         }
 
         if(actions.takeTestValueChange())
@@ -151,7 +335,7 @@ namespace
             const GameWIP::Action::Types::ActionState *state = actions.testActionState();
             if(state != nullptr)
             {
-                Logger::debug(LogArea::Runtime, "Unbound test action value: {}", Logger::code(InputFormat::value(state->value)));
+                Logger::trace(LogArea::Runtime, "Test action value changed: {}", Logger::code(InputFormat::value(state->value)));
             }
         }
 
@@ -188,6 +372,18 @@ namespace
                     break;
                 }
 
+                if(binding->definition.actionKey == "app.test")
+                {
+                    if(std::holds_alternative<Action::Types::Binding::Value>(binding->definition.source))
+                    {
+                        effects.numericTestBinding = binding->id;
+                    }
+                    else if(applied->mode == Runtime::BindingEditMode::Replace)
+                    {
+                        effects.testBindingsReplacedByChord = true;
+                    }
+                }
+
                 const std::string_view editMode = applied->mode == Runtime::BindingEditMode::Add ? "add" : "replace";
                 Diagnostics::logAppliedActionBinding(*binding, editMode, applied->removedBindingCount);
                 break;
@@ -222,6 +418,8 @@ namespace
                 Logger::warn(LogArea::Runtime, "Binding saved with an ambiguous selector; Action will keep it unresolved");
             }
         }
+
+        return effects;
     }
 } // namespace
 
@@ -288,6 +486,10 @@ namespace GameWIP::Game::Runtime
         bool inputCaptureFailureReported = false;
         auto nextPumpAt = Clock::now() + cadence;
         auto previousActionUpdateAt = Clock::now();
+        Desktop::ProgressDialog valueMonitor;
+        std::optional<Action::Types::Binding::Id> monitoredValueBinding{};
+        std::string monitoredControlName;
+        auto nextValueMonitorUpdate = Clock::time_point::min();
 
         while(true)
         {
@@ -405,8 +607,37 @@ namespace GameWIP::Game::Runtime
                     Diagnostics::logInputEvents(input, inputFrame, includeInputTraceDetails, includeInputControlEvents, includeInputSensorEvents);
                 }
 
-                // Handle UI requests after reporting this frame; modal-dialog input is reset as the next capture baseline.
-                logRuntimeActionRequests(actions);
+                // Handle action reports and update the optional numeric binding monitor.
+                const ActionRequestEffects actionEffects = logRuntimeActionRequests(actions);
+                if(actionEffects.testBindingsReplacedByChord)
+                {
+                    closeValueMonitor(valueMonitor, monitoredValueBinding, monitoredControlName);
+                }
+                if(actionEffects.numericTestBinding.has_value())
+                {
+                    const auto bindings = actions.bindings();
+                    const auto binding = std::find_if(
+                        bindings.begin(),
+                        bindings.end(),
+                        [&actionEffects](const Action::Types::Binding::Info &candidate)
+                        {
+                            return candidate.id == *actionEffects.numericTestBinding;
+                        });
+                    if(binding != bindings.end())
+                    {
+                        beginValueMonitor(
+                            window,
+                            valueMonitor,
+                            actions,
+                            *binding,
+                            monitoredValueBinding,
+                            monitoredControlName,
+                            nextValueMonitorUpdate);
+                    }
+                }
+                updateValueMonitor(valueMonitor, actions, monitoredValueBinding, monitoredControlName, nextValueMonitorUpdate);
+
+                // Reset prompt input before returning to the loop after a rebind request.
                 beginRequestedBindingCapture(window, input, inputFrame, actions, summary, previousActionUpdateAt);
             }
 

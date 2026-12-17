@@ -93,8 +93,11 @@ namespace GameWIP::Game::Runtime
         /// @brief Borrows the profile entries for diagnostics or external persistence.
         [[nodiscard]] std::span<const GameWIP::Action::Types::Binding::Info> bindings() const noexcept;
 
-        /// @brief Returns the latest aggregate value of the unbound-action test target.
+        /// @brief Returns the latest aggregate value of the test action.
         [[nodiscard]] const GameWIP::Action::Types::ActionState *testActionState() const noexcept;
+
+        /// @brief Returns the current resolution status for one binding.
+        [[nodiscard]] GameWIP::Action::Types::Binding::Status bindingStatus(GameWIP::Action::Types::Binding::Id binding) const noexcept;
 
         /// @brief Reports whether an action requested runtime exit.
         [[nodiscard]] bool exitRequested() const noexcept

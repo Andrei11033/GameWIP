@@ -134,7 +134,7 @@ namespace GameWIP::Game::Runtime
         appliedBinding_.reset();
         captureProgressNotice_ = false;
 
-        // Define runtime contexts and actions; Exit and Test intentionally start unbound.
+        // Define runtime contexts and actions; Test intentionally starts unbound.
         Action::MapDefinition definition{
             .contexts =
                 {
@@ -167,7 +167,7 @@ namespace GameWIP::Game::Runtime
                     },
                     {
                         .key = "app.test",
-                        .label = "Unbound test action",
+                        .label = "Test action",
                         .kind = ActionKind::Scalar,
                         .callbacks =
                             {
@@ -519,6 +519,11 @@ namespace GameWIP::Game::Runtime
     const Action::Types::ActionState *RuntimeActions::testActionState() const noexcept
     {
         return processor_.state(testAction_);
+    }
+
+    Action::Types::Binding::Status RuntimeActions::bindingStatus(Action::Types::Binding::Id binding) const noexcept
+    {
+        return processor_.bindingStatus(binding);
     }
 
     GameWIP::Status::Types::Result<void> RuntimeActions::applyCapturedBinding()
