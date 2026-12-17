@@ -19,7 +19,7 @@ namespace GameWIP::Action::Internal
     struct ProfileState
     {
         std::shared_ptr<const MapState> map{};
-        std::vector<Types::BindingInfo> bindings{};
+        std::vector<Types::Binding::Info> bindings{};
         std::uint32_t nextBindingId = 1;
     };
 
@@ -27,7 +27,7 @@ namespace GameWIP::Action::Internal
     {
         // Selector match and Input identity
         std::uint32_t selectorIndex = 0;
-        Types::ControlRef ref{};
+        Types::Binding::ControlRef ref{};
         Input::Types::ControlIdentity identity{};
 
         // Latest reported input value
@@ -61,15 +61,15 @@ namespace GameWIP::Action::Internal
         std::uint8_t tapCount = 0;
 
         // Last trigger source and event order
-        Types::ControlRef triggerControl{};
+        Types::Binding::ControlRef triggerControl{};
         std::uint64_t lastSequence = 0;
     };
 
     struct BindingRuntime
     {
         // Resolved binding state
-        Types::BindingId id{};
-        Types::BindingStatus status = Types::BindingStatus::ControlUnavailable;
+        Types::Binding::Id id{};
+        Types::Binding::Status status = Types::Binding::Status::ControlUnavailable;
         bool resolved = false;
 
         // Matching controls and per-device gesture state
@@ -107,12 +107,12 @@ namespace GameWIP::Action::Internal
     struct BindingCaptureState
     {
         // Capture request and result
-        Types::BindingCaptureOptions options{};
-        Types::CaptureState state = Types::CaptureState::Waiting;
-        Types::CapturedBinding result{};
+        Types::Binding::CaptureOptions options{};
+        Types::Binding::CaptureState state = Types::Binding::CaptureState::Waiting;
+        Types::Binding::Captured result{};
 
         // Candidate controls and timing
-        std::vector<Types::ControlRef> controls{};
+        std::vector<Types::Binding::ControlRef> controls{};
         float elapsed = 0.0F;
         float chordElapsed = 0.0F;
         bool hasResult = false;

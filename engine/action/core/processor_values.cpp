@@ -29,16 +29,16 @@ namespace GameWIP::Action::Internal
             return static_cast<float>(std::clamp(value, -maximum, maximum));
         }
 
-        [[nodiscard]] float deadzoneScalar(double value, const Types::ValueSettings &settings) noexcept
+        [[nodiscard]] float deadzoneScalar(double value, const Types::Binding::ValueSettings &settings) noexcept
         {
             const double magnitude = std::abs(value);
-            if(settings.deadzone != Types::DeadzoneMode::None && magnitude <= static_cast<double>(settings.innerDeadzone))
+            if(settings.deadzone != Types::Binding::DeadzoneMode::None && magnitude <= static_cast<double>(settings.innerDeadzone))
             {
                 return 0.0F;
             }
 
             double output = value;
-            if(settings.deadzone != Types::DeadzoneMode::None)
+            if(settings.deadzone != Types::Binding::DeadzoneMode::None)
             {
                 const double normalized = std::clamp(
                     (magnitude - static_cast<double>(settings.innerDeadzone)) /
@@ -56,7 +56,7 @@ namespace GameWIP::Action::Internal
         }
 
         // Device combination
-        [[nodiscard]] float digitalContribution(float scale, const Types::ValueSettings &settings) noexcept
+        [[nodiscard]] float digitalContribution(float scale, const Types::Binding::ValueSettings &settings) noexcept
         {
             const double signedScale = settings.invert ? -static_cast<double>(scale) : static_cast<double>(scale);
             return finiteFloat(signedScale * static_cast<double>(settings.scale));
@@ -96,9 +96,9 @@ namespace GameWIP::Action::Internal
     [[nodiscard]] std::optional<float> processNumericComponent(
         const Input::Types::Value &value,
         std::uint8_t component,
-        const Types::ValueSettings &settings) noexcept
+        const Types::Binding::ValueSettings &settings) noexcept
     {
-        if(settings.deadzone == Types::DeadzoneMode::Radial)
+        if(settings.deadzone == Types::Binding::DeadzoneMode::Radial)
         {
             const std::optional<double> x = Helpers::numericComponent(value, 0);
             const std::optional<double> y = Helpers::numericComponent(value, 1);
@@ -172,8 +172,8 @@ namespace GameWIP::Action::Internal
         {
             for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
             {
-                const Types::BindingInfo &info = state.profileState->bindings[bindingIndex];
-                if(!info.enabled || info.definition.actionKey != action.key || state.bindings[bindingIndex].status != Types::BindingStatus::Ready)
+                const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
+                if(!info.enabled || info.definition.actionKey != action.key || state.bindings[bindingIndex].status != Types::Binding::Status::Ready)
                 {
                     continue;
                 }
@@ -198,8 +198,8 @@ namespace GameWIP::Action::Internal
         {
             for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
             {
-                const Types::BindingInfo &info = state.profileState->bindings[bindingIndex];
-                if(!info.enabled || info.definition.actionKey != action.key || state.bindings[bindingIndex].status != Types::BindingStatus::Ready)
+                const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
+                if(!info.enabled || info.definition.actionKey != action.key || state.bindings[bindingIndex].status != Types::Binding::Status::Ready)
                 {
                     continue;
                 }
@@ -228,7 +228,7 @@ namespace GameWIP::Action::Internal
             // Sum each logical device's bindings before selecting its strongest contribution.
             for(std::size_t candidateBinding = 0; candidateBinding < state.bindings.size(); ++candidateBinding)
             {
-                const Types::BindingInfo &candidateInfo = state.profileState->bindings[candidateBinding];
+                const Types::Binding::Info &candidateInfo = state.profileState->bindings[candidateBinding];
                 if(candidateInfo.definition.actionKey != action.key || !candidateInfo.enabled)
                 {
                     continue;
@@ -244,7 +244,7 @@ namespace GameWIP::Action::Internal
                     bool previouslySeen = false;
                     for(std::size_t priorBinding = 0; priorBinding <= candidateBinding && !previouslySeen; ++priorBinding)
                     {
-                        const Types::BindingInfo &priorInfo = state.profileState->bindings[priorBinding];
+                        const Types::Binding::Info &priorInfo = state.profileState->bindings[priorBinding];
                         if(priorInfo.definition.actionKey != action.key || !priorInfo.enabled)
                         {
                             continue;
@@ -266,7 +266,7 @@ namespace GameWIP::Action::Internal
                     Types::Vector2 deviceVector{};
                     for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
                     {
-                        const Types::BindingInfo &info = state.profileState->bindings[bindingIndex];
+                        const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
                         if(info.definition.actionKey != action.key || !info.enabled)
                         {
                             continue;
@@ -278,12 +278,12 @@ namespace GameWIP::Action::Internal
                         }
                         const BindingRuntime &binding = state.bindings[bindingIndex];
                         const BindingDeviceRuntime *device = deviceRuntime(binding, candidateDevice.device);
-                        if(device == nullptr || binding.status != Types::BindingStatus::Ready)
+                        if(device == nullptr || binding.status != Types::Binding::Status::Ready)
                         {
                             continue;
                         }
 
-                        if(const auto *chord = std::get_if<Types::ChordBinding>(&info.definition.source); chord != nullptr)
+                        if(const auto *chord = std::get_if<Types::Binding::Chord>(&info.definition.source); chord != nullptr)
                         {
                             held |= device->active;
                             if(device->active)
@@ -291,7 +291,7 @@ namespace GameWIP::Action::Internal
                                 addComponent(deviceScalar, deviceVector, chord->target, digitalContribution(chord->scale, chord->settings));
                             }
                         }
-                        else if(const auto *threshold = std::get_if<Types::ThresholdBinding>(&info.definition.source); threshold != nullptr)
+                        else if(const auto *threshold = std::get_if<Types::Binding::Threshold>(&info.definition.source); threshold != nullptr)
                         {
                             held |= device->active;
                             if(device->active)
@@ -303,7 +303,7 @@ namespace GameWIP::Action::Internal
                                     digitalContribution(threshold->scale, threshold->settings));
                             }
                         }
-                        else if(const auto *value = std::get_if<Types::ValueBinding>(&info.definition.source); value != nullptr)
+                        else if(const auto *value = std::get_if<Types::Binding::Value>(&info.definition.source); value != nullptr)
                         {
                             for(const ResolvedControl &control : binding.controls)
                             {

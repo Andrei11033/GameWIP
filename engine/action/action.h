@@ -5,6 +5,7 @@
 
 #include "action/types.h"
 #include "input/frame.h"
+#include "input/standard.h"
 
 #include <memory>
 #include <optional>
@@ -29,6 +30,9 @@ namespace GameWIP::Status::Types
 
 namespace GameWIP::Action
 {
+    /// @brief Standard control identifiers available to Action bindings.
+    namespace Standard = GameWIP::Input::Standard;
+
     namespace Internal
     {
         struct MapState;
@@ -59,34 +63,37 @@ namespace GameWIP::Action
 
         /// @brief Binds an unordered chord to a gesture.
         /// @details The control span must remain valid until commit() copies it into the profile.
-        BindingBuilder &chord(std::span<const Types::ControlSelector> controls, Types::Gesture gesture = Types::Press{});
+        BindingBuilder &chord(std::span<const Types::Binding::ControlSelector> controls, Types::Binding::Gesture gesture = Types::Binding::Press{});
 
         /// @brief Binds an absolute numeric control threshold to a gesture.
-        BindingBuilder &threshold(Types::ControlSelector control, Types::AxisThreshold threshold, Types::Gesture gesture = Types::Press{});
+        BindingBuilder &threshold(
+            Types::Binding::ControlSelector control,
+            Types::Binding::AxisThreshold threshold,
+            Types::Binding::Gesture gesture = Types::Binding::Press{});
 
         /// @brief Maps one reported numeric component into an action value.
         BindingBuilder &value(
-            Types::ControlSelector control,
+            Types::Binding::ControlSelector control,
             std::uint8_t sourceComponent = 0,
             Types::ActionComponent target = Types::ActionComponent::Scalar,
-            Types::ValueSettings settings = {});
+            Types::Binding::ValueSettings settings = {});
 
         /// @brief Binds committed text, optionally from one text surface.
         BindingBuilder &text(std::optional<Input::Types::SurfaceId> surface = std::nullopt);
 
         /// @brief Validates and adds the binding to its profile.
-        [[nodiscard]] GameWIP::Status::Types::Result<Types::BindingId> commit();
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::Id> commit();
 
     private:
         friend class Profile;
 
         struct ChordView
         {
-            std::span<const Types::ControlSelector> controls{};
-            Types::Gesture gesture = Types::Press{};
+            std::span<const Types::Binding::ControlSelector> controls{};
+            Types::Binding::Gesture gesture = Types::Binding::Press{};
         };
 
-        using SourceDefinition = std::variant<std::monostate, ChordView, Types::ThresholdBinding, Types::ValueBinding, Types::TextBinding>;
+        using SourceDefinition = std::variant<std::monostate, ChordView, Types::Binding::Threshold, Types::Binding::Value, Types::Binding::Text>;
 
         BindingBuilder(Profile &profile, std::string_view actionKey, std::string_view contextKey);
 
@@ -121,19 +128,19 @@ namespace GameWIP::Action
         ~Profile();
 
         /// @brief Borrows the profile's ordered bindings.
-        [[nodiscard]] std::span<const Types::BindingInfo> bindings() const noexcept;
+        [[nodiscard]] std::span<const Types::Binding::Info> bindings() const noexcept;
 
         /// @brief Adds a validated binding and returns its profile-local ID.
-        [[nodiscard]] GameWIP::Status::Types::Result<Types::BindingId> addBinding(Types::BindingDefinition binding);
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::Id> addBinding(Types::Binding::Definition binding);
 
         /// @brief Replaces a binding while retaining its ID.
-        [[nodiscard]] GameWIP::Status::Types::Result<void> replaceBinding(Types::BindingId id, Types::BindingDefinition binding);
+        [[nodiscard]] GameWIP::Status::Types::Result<void> replaceBinding(Types::Binding::Id id, Types::Binding::Definition binding);
 
         /// @brief Removes a binding by its profile-local ID.
-        [[nodiscard]] GameWIP::Status::Types::Result<void> removeBinding(Types::BindingId id) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<void> removeBinding(Types::Binding::Id id) noexcept;
 
         /// @brief Enables or disables a binding without removing its definition.
-        [[nodiscard]] GameWIP::Status::Types::Result<void> setBindingEnabled(Types::BindingId id, bool enabled) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<void> setBindingEnabled(Types::Binding::Id id, bool enabled) noexcept;
 
         /// @brief Removes all profile bindings.
         void clearBindings() noexcept;
@@ -162,7 +169,7 @@ namespace GameWIP::Action
     // Immutable action map
     // ------------------------------------------------------------
 
-    /// @brief Immutable actions, contexts, callbacks, and default bindings.
+    /// @brief Immutable actions, contexts, callbacks, and authored bindings.
     class ACTION_EXPORT Map final
     {
     public:
@@ -193,11 +200,11 @@ namespace GameWIP::Action
         /// @brief Finds a context by its stable key.
         [[nodiscard]] std::optional<Types::ContextId> findContext(std::string_view key) const noexcept;
 
-        /// @brief Creates a profile containing the map's default bindings.
+        /// @brief Creates an editable profile seeded with the map's authored bindings.
         [[nodiscard]] GameWIP::Status::Types::Result<Profile> makeDefaultProfile() const;
 
         /// @brief Creates a profile from externally loaded binding definitions.
-        [[nodiscard]] GameWIP::Status::Types::Result<Profile> makeProfile(std::span<const Types::BindingDefinition> bindings) const;
+        [[nodiscard]] GameWIP::Status::Types::Result<Profile> makeProfile(std::span<const Types::Binding::Definition> bindings) const;
 
         /// @brief Returns whether this Map owns a valid definition.
         [[nodiscard]] bool isValid() const noexcept
@@ -258,7 +265,7 @@ namespace GameWIP::Action
         [[nodiscard]] const Types::ActionState *state(Types::ActionId action) const noexcept;
 
         /// @brief Returns the current resolution state for one profile binding.
-        [[nodiscard]] Types::BindingStatus bindingStatus(Types::BindingId binding) const noexcept;
+        [[nodiscard]] Types::Binding::Status bindingStatus(Types::Binding::Id binding) const noexcept;
 
         /// @brief Reports whether an active Text binding needs Input text events.
         [[nodiscard]] bool wantsTextInput() const noexcept;
@@ -297,10 +304,10 @@ namespace GameWIP::Action
         ~BindingCapture();
 
         /// @brief Starts capture with optional device and control-class filters.
-        [[nodiscard]] static GameWIP::Status::Types::Result<BindingCapture> create(Types::BindingCaptureOptions options = {});
+        [[nodiscard]] static GameWIP::Status::Types::Result<BindingCapture> create(Types::Binding::CaptureOptions options = {});
 
         /// @brief Updates capture from one default Input event frame.
-        [[nodiscard]] GameWIP::Status::Types::Result<Types::CaptureState> update(
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::CaptureState> update(
             const Input::Types::Frame &frame,
             std::span<const Input::Types::DeviceInfo> devices,
             Types::Seconds elapsed);
@@ -309,10 +316,10 @@ namespace GameWIP::Action
         void cancel() noexcept;
 
         /// @brief Returns captured controls after completion.
-        [[nodiscard]] const Types::CapturedBinding *result() const noexcept;
+        [[nodiscard]] const Types::Binding::Captured *result() const noexcept;
 
         /// @brief Returns the current capture phase.
-        [[nodiscard]] Types::CaptureState state() const noexcept;
+        [[nodiscard]] Types::Binding::CaptureState state() const noexcept;
 
     private:
         explicit BindingCapture(std::unique_ptr<Internal::BindingCaptureState> state) noexcept;

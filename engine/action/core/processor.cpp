@@ -109,7 +109,7 @@ namespace GameWIP::Action
             initializeEffectiveContexts(*state);
 
             // Create one runtime record for every profile binding.
-            for(const Types::BindingInfo &binding : state->profile.state_->bindings)
+            for(const Types::Binding::Info &binding : state->profile.state_->bindings)
             {
                 state->bindings.push_back({.id = binding.id});
             }
@@ -132,38 +132,38 @@ namespace GameWIP::Action
         return &state_->actions[static_cast<std::size_t>(action.value - 1)];
     }
 
-    Types::BindingStatus Processor::bindingStatus(Types::BindingId binding) const noexcept
+    Types::Binding::Status Processor::bindingStatus(Types::Binding::Id binding) const noexcept
     {
         if(state_ == nullptr || state_->profile.state_ == nullptr)
         {
-            return Types::BindingStatus::ControlUnavailable;
+            return Types::Binding::Status::ControlUnavailable;
         }
 
         const auto index = Internal::Helpers::bindingIndex(*state_->profile.state_, binding);
         if(!index.has_value())
         {
-            return Types::BindingStatus::ControlUnavailable;
+            return Types::Binding::Status::ControlUnavailable;
         }
 
-        const Types::BindingInfo &info = state_->profile.state_->bindings[*index];
+        const Types::Binding::Info &info = state_->profile.state_->bindings[*index];
         if(!info.enabled)
         {
-            return Types::BindingStatus::Disabled;
+            return Types::Binding::Status::Disabled;
         }
 
         const auto context = Internal::Helpers::contextIndex(*state_->map, info.definition.contextKey);
         if(!context.has_value() || !state_->contexts[*context].effective)
         {
-            return Types::BindingStatus::ContextInactive;
+            return Types::Binding::Status::ContextInactive;
         }
 
         if(*index >= state_->bindings.size())
         {
-            return Types::BindingStatus::ControlUnavailable;
+            return Types::Binding::Status::ControlUnavailable;
         }
 
         const Internal::BindingRuntime &runtime = state_->bindings[*index];
-        if(runtime.status == Types::BindingStatus::Ready && !runtime.devices.empty() &&
+        if(runtime.status == Types::Binding::Status::Ready && !runtime.devices.empty() &&
            std::all_of(
                runtime.devices.begin(),
                runtime.devices.end(),
@@ -172,7 +172,7 @@ namespace GameWIP::Action
                    return device.shadowed;
                }))
         {
-            return Types::BindingStatus::Shadowed;
+            return Types::Binding::Status::Shadowed;
         }
         return runtime.status;
     }
@@ -186,8 +186,8 @@ namespace GameWIP::Action
 
         for(std::size_t index = 0; index < state_->profile.state_->bindings.size(); ++index)
         {
-            const Types::BindingInfo &binding = state_->profile.state_->bindings[index];
-            if(!binding.enabled || !std::holds_alternative<Types::TextBinding>(binding.definition.source))
+            const Types::Binding::Info &binding = state_->profile.state_->bindings[index];
+            if(!binding.enabled || !std::holds_alternative<Types::Binding::Text>(binding.definition.source))
             {
                 continue;
             }
@@ -219,12 +219,12 @@ namespace GameWIP::Action
             bindings.reserve(profile.state_->bindings.size());
 
             // Preserve runtime state only when a binding and its enabled state are unchanged.
-            for(const Types::BindingInfo &next : profile.state_->bindings)
+            for(const Types::Binding::Info &next : profile.state_->bindings)
             {
                 const auto oldIndex = Internal::Helpers::bindingIndex(*state_->profile.state_, next.id);
                 if(oldIndex.has_value())
                 {
-                    const Types::BindingInfo &old = state_->profile.state_->bindings[*oldIndex];
+                    const Types::Binding::Info &old = state_->profile.state_->bindings[*oldIndex];
                     if(old.enabled == next.enabled && old.definition == next.definition && *oldIndex < state_->bindings.size())
                     {
                         bindings.push_back(state_->bindings[*oldIndex]);

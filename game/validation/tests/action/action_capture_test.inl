@@ -8,7 +8,7 @@ void testBindingCapture(TestSupport::Context &context)
         return;
     }
 
-    Action::Types::BindingCaptureOptions options{
+    Action::Types::Binding::CaptureOptions options{
         .controlKind = Input::Types::ControlKind::Button,
         .timeout = Action::Types::Seconds{2.0F},
         .chordWindow = Action::Types::Seconds{0.1F},
@@ -29,30 +29,33 @@ void testBindingCapture(TestSupport::Context &context)
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
     static_cast<void>(fixture.capture());
     auto state = capture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
-    static_cast<void>(
-        context.expectTrue("first generic control starts chord capture", state.ok() && state.value() == Action::Types::CaptureState::Collecting));
+    static_cast<void>(context.expectTrue(
+        "first generic control starts chord capture",
+        state.ok() && state.value() == Action::Types::Binding::CaptureState::Collecting));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, true));
     static_cast<void>(fixture.capture());
     state = capture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
-    static_cast<void>(
-        context.expectTrue("second control joins the unordered chord", state.ok() && state.value() == Action::Types::CaptureState::Collecting));
+    static_cast<void>(context.expectTrue(
+        "second control joins the unordered chord",
+        state.ok() && state.value() == Action::Types::Binding::CaptureState::Collecting));
 
     static_cast<void>(fixture.capture());
     state = capture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.1F});
-    static_cast<void>(
-        context.expectTrue("chord capture completes after its window", state.ok() && state.value() == Action::Types::CaptureState::Captured));
+    static_cast<void>(context.expectTrue(
+        "chord capture completes after its window",
+        state.ok() && state.value() == Action::Types::Binding::CaptureState::Captured));
 
-    const Action::Types::CapturedBinding *result = capture.result();
+    const Action::Types::Binding::Captured *result = capture.result();
     static_cast<void>(context.expectTrue("captured binding owns both selectors", result != nullptr && result->controls.size() == 2));
     static_cast<void>(context.expectTrue(
         "weak device identity is reported instead of guessed",
-        result != nullptr && result->status == Action::Types::BindingStatus::WeakIdentity));
+        result != nullptr && result->status == Action::Types::Binding::Status::WeakIdentity));
     static_cast<void>(context.expectTrue(
         "captured controls can be stored in a profile",
         result != nullptr && result->controls[0].device.singleDevice && result->controls[0].element.persistentKey.has_value()));
 
-    Action::Types::BindingCaptureOptions axisOptions{
+    Action::Types::Binding::CaptureOptions axisOptions{
         .controlKind = Input::Types::ControlKind::Axis,
         .timeout = Action::Types::Seconds{1.0F},
         .captureChord = false,
@@ -69,18 +72,18 @@ void testBindingCapture(TestSupport::Context &context)
     auto axisState = axisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(context.expectTrue(
         "axis baseline does not capture an unknown initial value",
-        axisState.ok() && axisState.value() == Action::Types::CaptureState::Waiting));
+        axisState.ok() && axisState.value() == Action::Types::Binding::CaptureState::Waiting));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.75F));
     static_cast<void>(fixture.capture());
     axisState = axisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
-    const Action::Types::CapturedBinding *axisResult = axisCapture.result();
+    const Action::Types::Binding::Captured *axisResult = axisCapture.result();
     static_cast<void>(context.expectTrue(
         "absolute axis movement captures its control",
-        axisState.ok() && axisState.value() == Action::Types::CaptureState::Captured && axisResult != nullptr && axisResult->controls.size() == 1 &&
-            axisResult->controls[0].element.controlKind == Input::Types::ControlKind::Axis));
+        axisState.ok() && axisState.value() == Action::Types::Binding::CaptureState::Captured && axisResult != nullptr &&
+            axisResult->controls.size() == 1 && axisResult->controls[0].element.controlKind == Input::Types::ControlKind::Axis));
 
-    Action::Types::BindingCaptureOptions buttonOptions{
+    Action::Types::Binding::CaptureOptions buttonOptions{
         .controlKind = Input::Types::ControlKind::Button,
         .timeout = Action::Types::Seconds{1.0F},
         .captureChord = false,
@@ -97,21 +100,21 @@ void testBindingCapture(TestSupport::Context &context)
     auto buttonState = buttonCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(context.expectTrue(
         "unknown absolute button baseline does not capture as a press",
-        buttonState.ok() && buttonState.value() == Action::Types::CaptureState::Waiting));
+        buttonState.ok() && buttonState.value() == Action::Types::Binding::CaptureState::Waiting));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyC, false));
     static_cast<void>(fixture.capture());
     buttonState = buttonCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(context.expectTrue(
         "button release only establishes its baseline",
-        buttonState.ok() && buttonState.value() == Action::Types::CaptureState::Waiting));
+        buttonState.ok() && buttonState.value() == Action::Types::Binding::CaptureState::Waiting));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyC, true));
     static_cast<void>(fixture.capture());
     buttonState = buttonCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(context.expectTrue(
         "known absolute button press is captured",
-        buttonState.ok() && buttonState.value() == Action::Types::CaptureState::Captured));
+        buttonState.ok() && buttonState.value() == Action::Types::Binding::CaptureState::Captured));
 
     auto relativeCaptureResult = Action::BindingCapture::create(axisOptions);
     if(!context.expectTrue("relative axis binding capture starts", relativeCaptureResult.ok()))
@@ -125,6 +128,6 @@ void testBindingCapture(TestSupport::Context &context)
     const auto relativeState = relativeCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(context.expectTrue(
         "relative axis delta is captured without an absolute baseline",
-        relativeState.ok() && relativeState.value() == Action::Types::CaptureState::Captured && relativeCapture.result() != nullptr &&
+        relativeState.ok() && relativeState.value() == Action::Types::Binding::CaptureState::Captured && relativeCapture.result() != nullptr &&
             relativeCapture.result()->controls.size() == 1));
 }

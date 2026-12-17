@@ -27,21 +27,21 @@ namespace GameWIP::Action::Internal::Helpers
             return std::isfinite(duration.count()) && (allowZero ? duration.count() >= 0.0F : duration.count() > 0.0F);
         }
 
-        [[nodiscard]] bool validGesture(const Types::Gesture &gestureValue) noexcept
+        [[nodiscard]] bool validGesture(const Types::Binding::Gesture &gestureValue) noexcept
         {
             return std::visit(
                 [](const auto &gesture)
                 {
                     using Gesture = std::decay_t<decltype(gesture)>;
-                    if constexpr(std::is_same_v<Gesture, Types::Hold>)
+                    if constexpr(std::is_same_v<Gesture, Types::Binding::Hold>)
                     {
                         return validDuration(gesture.duration);
                     }
-                    else if constexpr(std::is_same_v<Gesture, Types::Tap>)
+                    else if constexpr(std::is_same_v<Gesture, Types::Binding::Tap>)
                     {
                         return gesture.count != 0 && validDuration(gesture.maximumDuration) && validDuration(gesture.maximumGap, true);
                     }
-                    else if constexpr(std::is_same_v<Gesture, Types::Repeat>)
+                    else if constexpr(std::is_same_v<Gesture, Types::Binding::Repeat>)
                     {
                         return validDuration(gesture.initialDelay, true) && validDuration(gesture.interval);
                     }
@@ -53,9 +53,9 @@ namespace GameWIP::Action::Internal::Helpers
                 gestureValue);
         }
 
-        [[nodiscard]] bool validValueSettings(const Types::ValueSettings &settings) noexcept
+        [[nodiscard]] bool validValueSettings(const Types::Binding::ValueSettings &settings) noexcept
         {
-            return settings.deadzone <= Types::DeadzoneMode::Radial && std::isfinite(settings.innerDeadzone) &&
+            return settings.deadzone <= Types::Binding::DeadzoneMode::Radial && std::isfinite(settings.innerDeadzone) &&
                    std::isfinite(settings.outerDeadzone) && settings.innerDeadzone >= 0.0F && settings.outerDeadzone > settings.innerDeadzone &&
                    std::isfinite(settings.curveExponent) && settings.curveExponent > 0.0F && std::isfinite(settings.scale);
         }
@@ -65,24 +65,25 @@ namespace GameWIP::Action::Internal::Helpers
             return std::isfinite(settings.activationThreshold) && settings.activationThreshold >= 0.0F;
         }
 
-        [[nodiscard]] bool validThreshold(const Types::AxisThreshold &threshold) noexcept
+        [[nodiscard]] bool validThreshold(const Types::Binding::AxisThreshold &threshold) noexcept
         {
-            if(threshold.condition > Types::AxisCondition::OutsideRange || threshold.component >= 16 || !std::isfinite(threshold.activationLow) ||
-               !std::isfinite(threshold.activationHigh) || !std::isfinite(threshold.releaseLow) || !std::isfinite(threshold.releaseHigh))
+            if(threshold.condition > Types::Binding::AxisCondition::OutsideRange || threshold.component >= 16 ||
+               !std::isfinite(threshold.activationLow) || !std::isfinite(threshold.activationHigh) || !std::isfinite(threshold.releaseLow) ||
+               !std::isfinite(threshold.releaseHigh))
             {
                 return false;
             }
 
             switch(threshold.condition)
             {
-            case Types::AxisCondition::Above:
+            case Types::Binding::AxisCondition::Above:
                 return threshold.releaseHigh <= threshold.activationHigh;
-            case Types::AxisCondition::Below:
+            case Types::Binding::AxisCondition::Below:
                 return threshold.releaseLow >= threshold.activationLow;
-            case Types::AxisCondition::WithinRange:
+            case Types::Binding::AxisCondition::WithinRange:
                 return threshold.activationLow <= threshold.activationHigh && threshold.releaseLow <= threshold.activationLow &&
                        threshold.releaseHigh >= threshold.activationHigh && threshold.releaseLow <= threshold.releaseHigh;
-            case Types::AxisCondition::OutsideRange:
+            case Types::Binding::AxisCondition::OutsideRange:
                 return threshold.activationLow <= threshold.activationHigh && threshold.releaseLow >= threshold.activationLow &&
                        threshold.releaseHigh <= threshold.activationHigh && threshold.releaseLow <= threshold.releaseHigh;
             }
@@ -90,7 +91,7 @@ namespace GameWIP::Action::Internal::Helpers
             return false;
         }
 
-        [[nodiscard]] bool validSelector(const Types::ControlSelector &selector) noexcept
+        [[nodiscard]] bool validSelector(const Types::Binding::ControlSelector &selector) noexcept
         {
             constexpr std::uint8_t knownDeviceCategories = (1U << 7U) - 1U;
             const auto categories = static_cast<std::uint8_t>(selector.device.categories);
@@ -117,9 +118,9 @@ namespace GameWIP::Action::Internal::Helpers
             return kind <= Types::ActionKind::Text;
         }
 
-        [[nodiscard]] bool validTriggerKind(Types::TriggerKind trigger) noexcept
+        [[nodiscard]] bool validTriggerKind(Types::Binding::TriggerKind trigger) noexcept
         {
-            return trigger <= Types::TriggerKind::Text;
+            return trigger <= Types::Binding::TriggerKind::Text;
         }
 
         [[nodiscard]] bool validComponent(Types::ActionComponent component) noexcept
@@ -159,7 +160,7 @@ namespace GameWIP::Action::Internal::Helpers
         return std::nullopt;
     }
 
-    std::optional<std::size_t> bindingIndex(const ProfileState &profile, Types::BindingId id) noexcept
+    std::optional<std::size_t> bindingIndex(const ProfileState &profile, Types::Binding::Id id) noexcept
     {
         if(!id.isValid())
         {
@@ -177,37 +178,37 @@ namespace GameWIP::Action::Internal::Helpers
         return std::nullopt;
     }
 
-    bool triggerAllowed(const ActionDefinition &action, Types::TriggerKind trigger) noexcept
+    bool triggerAllowed(const ActionDefinition &action, Types::Binding::TriggerKind trigger) noexcept
     {
         return action.allowedTriggers.empty() ||
                std::find(action.allowedTriggers.begin(), action.allowedTriggers.end(), trigger) != action.allowedTriggers.end();
     }
 
-    Types::TriggerKind triggerKind(const Types::Gesture &gestureValue) noexcept
+    Types::Binding::TriggerKind triggerKind(const Types::Binding::Gesture &gestureValue) noexcept
     {
         return std::visit(
             [](const auto &gesture)
             {
                 using Gesture = std::decay_t<decltype(gesture)>;
-                if constexpr(std::is_same_v<Gesture, Types::Press>)
+                if constexpr(std::is_same_v<Gesture, Types::Binding::Press>)
                 {
-                    return Types::TriggerKind::Press;
+                    return Types::Binding::TriggerKind::Press;
                 }
-                else if constexpr(std::is_same_v<Gesture, Types::Release>)
+                else if constexpr(std::is_same_v<Gesture, Types::Binding::Release>)
                 {
-                    return Types::TriggerKind::Release;
+                    return Types::Binding::TriggerKind::Release;
                 }
-                else if constexpr(std::is_same_v<Gesture, Types::Hold>)
+                else if constexpr(std::is_same_v<Gesture, Types::Binding::Hold>)
                 {
-                    return Types::TriggerKind::Hold;
+                    return Types::Binding::TriggerKind::Hold;
                 }
-                else if constexpr(std::is_same_v<Gesture, Types::Tap>)
+                else if constexpr(std::is_same_v<Gesture, Types::Binding::Tap>)
                 {
-                    return Types::TriggerKind::Tap;
+                    return Types::Binding::TriggerKind::Tap;
                 }
                 else
                 {
-                    return Types::TriggerKind::Repeat;
+                    return Types::Binding::TriggerKind::Repeat;
                 }
             },
             gestureValue);
@@ -215,7 +216,7 @@ namespace GameWIP::Action::Internal::Helpers
 
     GameWIP::Status::Types::Status validateMap(const MapDefinition &definition) noexcept
     {
-        if(definition.contexts.empty() || definition.actions.empty() || definition.chordResolution > Types::ChordResolution::MostSpecific)
+        if(definition.contexts.empty() || definition.actions.empty() || definition.chordResolution > Types::Binding::ChordResolution::MostSpecific)
         {
             return failure(Code::InvalidArgument);
         }
@@ -273,7 +274,7 @@ namespace GameWIP::Action::Internal::Helpers
 
             for(std::size_t triggerIndex = 0; triggerIndex < action.allowedTriggers.size(); ++triggerIndex)
             {
-                const Types::TriggerKind trigger = action.allowedTriggers[triggerIndex];
+                const Types::Binding::TriggerKind trigger = action.allowedTriggers[triggerIndex];
                 if(!validTriggerKind(trigger))
                 {
                     return failure(Code::InvalidArgument);
@@ -286,7 +287,7 @@ namespace GameWIP::Action::Internal::Helpers
             }
         }
 
-        for(const Types::BindingDefinition &binding : definition.defaultBindings)
+        for(const Types::Binding::Definition &binding : definition.bindings)
         {
             if(const Status status = validateBinding(definition, binding); !status.ok())
             {
@@ -297,12 +298,12 @@ namespace GameWIP::Action::Internal::Helpers
         return Status{};
     }
 
-    GameWIP::Status::Types::Status validateBinding(const MapState &map, const Types::BindingDefinition &binding) noexcept
+    GameWIP::Status::Types::Status validateBinding(const MapState &map, const Types::Binding::Definition &binding) noexcept
     {
         return validateBinding(map.definition, binding);
     }
 
-    GameWIP::Status::Types::Status validateBinding(const MapDefinition &definition, const Types::BindingDefinition &binding) noexcept
+    GameWIP::Status::Types::Status validateBinding(const MapDefinition &definition, const Types::Binding::Definition &binding) noexcept
     {
         if(!validKey(binding.actionKey) || !validKey(binding.contextKey))
         {
@@ -338,7 +339,7 @@ namespace GameWIP::Action::Internal::Helpers
             [&action = *action](const auto &source) -> Status
             {
                 using Source = std::decay_t<decltype(source)>;
-                if constexpr(std::is_same_v<Source, Types::ChordBinding>)
+                if constexpr(std::is_same_v<Source, Types::Binding::Chord>)
                 {
                     if(source.controls.empty() || source.controls.size() > kMaximumChordControls || !validGesture(source.gesture) ||
                        !std::isfinite(source.scale) || !validValueSettings(source.settings))
@@ -369,7 +370,7 @@ namespace GameWIP::Action::Internal::Helpers
                     }
                     return Status{};
                 }
-                else if constexpr(std::is_same_v<Source, Types::ThresholdBinding>)
+                else if constexpr(std::is_same_v<Source, Types::Binding::Threshold>)
                 {
                     if(!validSelector(source.control) || !validThreshold(source.threshold) || !validGesture(source.gesture) ||
                        !std::isfinite(source.scale) || !validValueSettings(source.settings) ||
@@ -390,7 +391,7 @@ namespace GameWIP::Action::Internal::Helpers
                     }
                     return Status{};
                 }
-                else if constexpr(std::is_same_v<Source, Types::ValueBinding>)
+                else if constexpr(std::is_same_v<Source, Types::Binding::Value>)
                 {
                     if(!validSelector(source.control) || !validValueSettings(source.settings))
                     {
@@ -423,24 +424,24 @@ namespace GameWIP::Action::Internal::Helpers
             return status;
         }
 
-        Types::TriggerKind trigger = Types::TriggerKind::Text;
-        if(const auto *chord = std::get_if<Types::ChordBinding>(&binding.source); chord != nullptr)
+        Types::Binding::TriggerKind trigger = Types::Binding::TriggerKind::Text;
+        if(const auto *chord = std::get_if<Types::Binding::Chord>(&binding.source); chord != nullptr)
         {
             trigger = triggerKind(chord->gesture);
         }
-        else if(const auto *threshold = std::get_if<Types::ThresholdBinding>(&binding.source); threshold != nullptr)
+        else if(const auto *threshold = std::get_if<Types::Binding::Threshold>(&binding.source); threshold != nullptr)
         {
             trigger = triggerKind(threshold->gesture);
         }
-        else if(std::holds_alternative<Types::ValueBinding>(binding.source))
+        else if(std::holds_alternative<Types::Binding::Value>(binding.source))
         {
-            trigger = Types::TriggerKind::ValueChanged;
+            trigger = Types::Binding::TriggerKind::ValueChanged;
         }
 
         return triggerAllowed(*action, trigger) ? Status{} : failure(Code::Unsupported);
     }
 
-    bool isStrictChordSubset(const Types::ChordBinding &subset, const Types::ChordBinding &superset) noexcept
+    bool isStrictChordSubset(const Types::Binding::Chord &subset, const Types::Binding::Chord &superset) noexcept
     {
         if(subset.controls.size() >= superset.controls.size())
         {
@@ -450,7 +451,7 @@ namespace GameWIP::Action::Internal::Helpers
         return std::all_of(
             subset.controls.begin(),
             subset.controls.end(),
-            [&superset](const Types::ControlSelector &control)
+            [&superset](const Types::Binding::ControlSelector &control)
             {
                 return std::find(superset.controls.begin(), superset.controls.end(), control) != superset.controls.end();
             });

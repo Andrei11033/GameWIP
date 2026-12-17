@@ -22,19 +22,19 @@ namespace GameWIP::Action::Internal
     }
 
     [[nodiscard]] bool sourceAcceptsElement(
-        const Types::BindingSource &source,
+        const Types::Binding::Source &source,
         const ActionDefinition &action,
         const Input::Types::ElementInfo &element) noexcept
     {
-        if(std::holds_alternative<Types::ChordBinding>(source))
+        if(std::holds_alternative<Types::Binding::Chord>(source))
         {
             return element.kind == Input::Types::ValueKind::Boolean;
         }
-        if(std::holds_alternative<Types::ThresholdBinding>(source))
+        if(std::holds_alternative<Types::Binding::Threshold>(source))
         {
             return numericKind(element.kind) && element.reporting == Input::Types::ReportingMode::Absolute;
         }
-        if(std::holds_alternative<Types::ValueBinding>(source))
+        if(std::holds_alternative<Types::Binding::Value>(source))
         {
             return action.kind == Types::ActionKind::Value || numericKind(element.kind);
         }
@@ -70,7 +70,7 @@ namespace GameWIP::Action::Internal
         return binding.devices.size() - 1;
     }
 
-    [[nodiscard]] bool selectorNeedsStrongDeviceIdentity(const Types::DeviceSelector &selector) noexcept
+    [[nodiscard]] bool selectorNeedsStrongDeviceIdentity(const Types::Binding::DeviceSelector &selector) noexcept
     {
         return selector.singleDevice || selector.persistentKey.has_value();
     }
@@ -86,12 +86,12 @@ namespace GameWIP::Action::Internal
     }
 
     void resolveBinding(
-        const Types::BindingInfo &info,
+        const Types::Binding::Info &info,
         BindingRuntime &runtime,
         const MapState &map,
         std::span<const Input::Types::DeviceInfo> devices)
     {
-        const bool preserveState = runtime.resolved && runtime.status == Types::BindingStatus::Ready;
+        const bool preserveState = runtime.resolved && runtime.status == Types::Binding::Status::Ready;
         std::vector<ResolvedControl> previousControls = std::move(runtime.controls);
         std::vector<BindingDeviceRuntime> previousDevices = std::move(runtime.devices);
         runtime.id = info.id;
@@ -99,13 +99,13 @@ namespace GameWIP::Action::Internal
 
         if(!info.enabled)
         {
-            runtime.status = Types::BindingStatus::Disabled;
+            runtime.status = Types::Binding::Status::Disabled;
             runtime.resolved = true;
             return;
         }
-        if(std::holds_alternative<Types::TextBinding>(info.definition.source))
+        if(std::holds_alternative<Types::Binding::Text>(info.definition.source))
         {
-            runtime.status = Types::BindingStatus::Ready;
+            runtime.status = Types::Binding::Status::Ready;
             runtime.resolved = true;
             return;
         }
@@ -113,7 +113,7 @@ namespace GameWIP::Action::Internal
         const auto actionIndex = Helpers::actionIndex(map, info.definition.actionKey);
         if(!actionIndex.has_value())
         {
-            runtime.status = Types::BindingStatus::ControlUnavailable;
+            runtime.status = Types::Binding::Status::ControlUnavailable;
             runtime.resolved = true;
             return;
         }
@@ -127,7 +127,7 @@ namespace GameWIP::Action::Internal
         // Resolve each selector against the current connected descriptors.
         for(std::size_t selectorIndex = 0; selectorIndex < selectorCount; ++selectorIndex)
         {
-            const Types::ControlSelector *selector = Helpers::selectorAt(info.definition.source, selectorIndex);
+            const Types::Binding::ControlSelector *selector = Helpers::selectorAt(info.definition.source, selectorIndex);
             if(selector == nullptr)
             {
                 everySelectorMatched = false;
@@ -240,27 +240,27 @@ namespace GameWIP::Action::Internal
 
         if(selectorCount == 0)
         {
-            runtime.status = Types::BindingStatus::Ready;
+            runtime.status = Types::Binding::Status::Ready;
         }
         else if(anySelectorAmbiguous)
         {
-            runtime.status = Types::BindingStatus::Ambiguous;
+            runtime.status = Types::Binding::Status::Ambiguous;
         }
         else if(runtime.controls.empty() && anySelectorWeak)
         {
-            runtime.status = Types::BindingStatus::WeakIdentity;
+            runtime.status = Types::Binding::Status::WeakIdentity;
         }
         else if(!everySelectorMatched)
         {
-            runtime.status = anyDeviceMatched ? Types::BindingStatus::ControlUnavailable : Types::BindingStatus::DeviceUnavailable;
+            runtime.status = anyDeviceMatched ? Types::Binding::Status::ControlUnavailable : Types::Binding::Status::DeviceUnavailable;
         }
         else
         {
-            runtime.status = Types::BindingStatus::Ready;
+            runtime.status = Types::Binding::Status::Ready;
         }
 
         // A chord cannot use the same physical control for separate selectors.
-        if(runtime.status == Types::BindingStatus::Ready && std::holds_alternative<Types::ChordBinding>(info.definition.source))
+        if(runtime.status == Types::Binding::Status::Ready && std::holds_alternative<Types::Binding::Chord>(info.definition.source))
         {
             for(std::size_t first = 0; first < runtime.controls.size(); ++first)
             {
@@ -269,7 +269,7 @@ namespace GameWIP::Action::Internal
                     if(runtime.controls[first].selectorIndex != runtime.controls[second].selectorIndex &&
                        runtime.controls[first].ref == runtime.controls[second].ref)
                     {
-                        runtime.status = Types::BindingStatus::Ambiguous;
+                        runtime.status = Types::Binding::Status::Ambiguous;
                         runtime.controls.clear();
                         runtime.devices.clear();
                         runtime.resolved = true;
@@ -317,8 +317,8 @@ namespace GameWIP::Action::Internal
                 device = runtime.devices.erase(device);
             }
 
-            runtime.status = runtime.devices.empty() ? Types::BindingStatus::ControlUnavailable : Types::BindingStatus::Ready;
-            if(runtime.status != Types::BindingStatus::Ready)
+            runtime.status = runtime.devices.empty() ? Types::Binding::Status::ControlUnavailable : Types::Binding::Status::Ready;
+            if(runtime.status != Types::Binding::Status::Ready)
             {
                 runtime.controls.clear();
                 runtime.devices.clear();
@@ -327,7 +327,7 @@ namespace GameWIP::Action::Internal
             return;
         }
 
-        if(runtime.status != Types::BindingStatus::Ready)
+        if(runtime.status != Types::Binding::Status::Ready)
         {
             runtime.controls.clear();
             runtime.devices.clear();

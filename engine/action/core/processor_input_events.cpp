@@ -148,13 +148,13 @@ namespace GameWIP::Action::Internal
             return;
         }
 
-        for(const Types::BindingInfo &binding : state.profileState->bindings)
+        for(const Types::Binding::Info &binding : state.profileState->bindings)
         {
             if(!binding.enabled)
             {
                 continue;
             }
-            const auto *textBinding = std::get_if<Types::TextBinding>(&binding.definition.source);
+            const auto *textBinding = std::get_if<Types::Binding::Text>(&binding.definition.source);
             const auto context = contextIndex(state, binding.definition.contextKey);
             const auto action = actionIndex(state, binding.definition.actionKey);
             if(textBinding == nullptr || !context.has_value() || !action.has_value() || !state.contexts[*context].effective ||
@@ -169,7 +169,7 @@ namespace GameWIP::Action::Internal
                 definition.callbacks
                     .onText(definition.callbacks.userData, Types::ActionId{static_cast<std::uint32_t>(*action + 1)}, binding.id, *text);
             }
-            emitTriggered(state, *action, binding.id, Types::TriggerKind::Text, {}, event.sequence, true);
+            emitTriggered(state, *action, binding.id, Types::Binding::TriggerKind::Text, {}, event.sequence, true);
         }
     }
 
@@ -212,7 +212,7 @@ namespace GameWIP::Action::Internal
         for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
         {
             BindingRuntime &binding = state.bindings[bindingIndex];
-            const Types::BindingInfo &info = state.profileState->bindings[bindingIndex];
+            const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
             const auto context = contextIndex(state, info.definition.contextKey);
             const bool contextEffective = context.has_value() && state.contexts[*context].effective;
             const auto action = actionIndex(state, info.definition.actionKey);
@@ -318,9 +318,9 @@ namespace GameWIP::Action::Internal
         // Notify only value bindings that selected this control.
         for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
         {
-            const Types::BindingInfo &binding = state.profileState->bindings[bindingIndex];
-            if(!binding.enabled || state.bindings[bindingIndex].status != Types::BindingStatus::Ready ||
-               !std::holds_alternative<Types::ValueBinding>(binding.definition.source))
+            const Types::Binding::Info &binding = state.profileState->bindings[bindingIndex];
+            if(!binding.enabled || state.bindings[bindingIndex].status != Types::Binding::Status::Ready ||
+               !std::holds_alternative<Types::Binding::Value>(binding.definition.source))
             {
                 continue;
             }

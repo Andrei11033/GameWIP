@@ -16,8 +16,8 @@ namespace GameWIP::Action::Internal
     struct ValueCause
     {
         // Binding and control identity
-        Types::BindingId binding{};
-        Types::ControlRef control{};
+        Types::Binding::Id binding{};
+        Types::Binding::ControlRef control{};
 
         // Reported Input change
         Input::Types::ReportingMode reporting = Input::Types::ReportingMode::Absolute;
@@ -37,18 +37,18 @@ namespace GameWIP::Action::Internal
     [[nodiscard]] std::optional<float> processNumericComponent(
         const Input::Types::Value &value,
         std::uint8_t component,
-        const Types::ValueSettings &settings) noexcept;
+        const Types::Binding::ValueSettings &settings) noexcept;
     void refreshAction(ProcessorState &state, std::size_t actionPosition, const ValueCause *cause = nullptr);
     void refreshAllActions(ProcessorState &state);
 
     // Frame and context processing
-    void updateThresholds(const Types::BindingInfo &info, BindingRuntime &binding, bool contextEffective, Input::Types::EventCause cause);
+    void updateThresholds(const Types::Binding::Info &info, BindingRuntime &binding, bool contextEffective, Input::Types::EventCause cause);
     void emitTriggered(
         ProcessorState &state,
         std::size_t actionIndex,
-        Types::BindingId binding,
-        Types::TriggerKind trigger,
-        Types::ControlRef control,
+        Types::Binding::Id binding,
+        Types::Binding::TriggerKind trigger,
+        Types::Binding::ControlRef control,
         std::uint64_t sequence,
         bool active);
     void updateBindingTransitions(ProcessorState &state, std::uint64_t sequence, bool emitTrigger);

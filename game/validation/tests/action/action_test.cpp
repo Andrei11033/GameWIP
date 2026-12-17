@@ -166,22 +166,21 @@ namespace
             return Input::Query::findDevice(devices(), primaryDevice);
         }
 
-        [[nodiscard]] Action::Types::ControlSelector selector(
+        [[nodiscard]] Action::Types::Binding::ControlSelector selector(
             std::string_view persistentKey,
             Input::Types::ControlKind controlKind,
             Input::Types::ValueKind valueKind,
             Input::Types::ReportingMode reporting = Input::Types::ReportingMode::Absolute) const
         {
-            return {
-                .element =
-                    {
-                        .persistentKey = std::string(persistentKey),
-                        .controlKind = controlKind,
-                        .valueKind = valueKind,
-                        .reporting = reporting,
-                        .singleControl = true,
-                    },
-            };
+            return Action::Types::Binding::ControlSelector::matching(
+                {},
+                {
+                    .persistentKey = std::string(persistentKey),
+                    .controlKind = controlKind,
+                    .valueKind = valueKind,
+                    .reporting = reporting,
+                    .singleControl = true,
+                });
         }
 
         [[nodiscard]] bool update(Action::Processor &processor, float elapsed = 0.016F)
@@ -203,7 +202,7 @@ namespace
         int deactivated = 0;
         int valuesChanged = 0;
         int textReceived = 0;
-        Action::Types::TriggerKind lastTrigger = Action::Types::TriggerKind::Press;
+        Action::Types::Binding::TriggerKind lastTrigger = Action::Types::Binding::TriggerKind::Press;
         Action::Types::ActionValue lastActionValue{};
         Input::Types::Value lastInputValue{};
         std::string text{};
@@ -217,7 +216,7 @@ namespace
         int attempts = 0;
     };
 
-    void onTriggered(void *userData, const Action::Types::TriggerEvent &event)
+    void onTriggered(void *userData, const Action::Types::Binding::TriggerEvent &event)
     {
         auto &counts = *static_cast<CallbackCounts *>(userData);
         ++counts.triggered;
@@ -255,7 +254,7 @@ namespace
         counts.lastInputValue = event.inputValue;
     }
 
-    void onText(void *userData, Action::Types::ActionId, Action::Types::BindingId, const Input::Types::TextEvent &event)
+    void onText(void *userData, Action::Types::ActionId, Action::Types::Binding::Id, const Input::Types::TextEvent &event)
     {
         auto &counts = *static_cast<CallbackCounts *>(userData);
         ++counts.textReceived;
@@ -275,13 +274,13 @@ namespace
         };
     }
 
-    [[nodiscard]] Action::Types::BindingDefinition chordBinding(
+    [[nodiscard]] Action::Types::Binding::Definition chordBinding(
         std::string_view actionKey,
         std::string_view contextKey,
-        std::span<const Action::Types::ControlSelector> controls,
-        Action::Types::Gesture gesture = Action::Types::Press{})
+        std::span<const Action::Types::Binding::ControlSelector> controls,
+        Action::Types::Binding::Gesture gesture = Action::Types::Binding::Press{})
     {
-        Action::Types::ChordBinding chord{};
+        Action::Types::Binding::Chord chord{};
         chord.controls.assign(controls.begin(), controls.end());
         chord.gesture = std::move(gesture);
         return {
@@ -291,11 +290,11 @@ namespace
         };
     }
 
-    [[nodiscard]] Action::Types::ValueBinding valueBinding(
-        Action::Types::ControlSelector control,
+    [[nodiscard]] Action::Types::Binding::Value valueBinding(
+        Action::Types::Binding::ControlSelector control,
         std::uint8_t component = 0,
         Action::Types::ActionComponent target = Action::Types::ActionComponent::Scalar,
-        Action::Types::ValueSettings settings = {})
+        Action::Types::Binding::ValueSettings settings = {})
     {
         return {
             .control = std::move(control),

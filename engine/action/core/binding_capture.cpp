@@ -69,25 +69,25 @@ namespace GameWIP::Action
             return previousKnown && value != previousValue;
         }
 
-        [[nodiscard]] Types::BindingStatus mergeStatus(Types::BindingStatus left, Types::BindingStatus right) noexcept
+        [[nodiscard]] Types::Binding::Status mergeStatus(Types::Binding::Status left, Types::Binding::Status right) noexcept
         {
-            if(left == Types::BindingStatus::Ambiguous || right == Types::BindingStatus::Ambiguous)
+            if(left == Types::Binding::Status::Ambiguous || right == Types::Binding::Status::Ambiguous)
             {
-                return Types::BindingStatus::Ambiguous;
+                return Types::Binding::Status::Ambiguous;
             }
-            if(left == Types::BindingStatus::WeakIdentity || right == Types::BindingStatus::WeakIdentity)
+            if(left == Types::Binding::Status::WeakIdentity || right == Types::Binding::Status::WeakIdentity)
             {
-                return Types::BindingStatus::WeakIdentity;
+                return Types::Binding::Status::WeakIdentity;
             }
-            return Types::BindingStatus::Ready;
+            return Types::Binding::Status::Ready;
         }
 
-        [[nodiscard]] Types::ControlSelector makeSelector(
+        [[nodiscard]] Types::Binding::ControlSelector makeSelector(
             const Input::Types::DeviceInfo &device,
             const Input::Types::ElementInfo &element,
-            Types::BindingStatus &status)
+            Types::Binding::Status &status)
         {
-            Types::DeviceSelector deviceSelector{};
+            Types::Binding::DeviceSelector deviceSelector{};
             if(!device.persistentKey.empty())
             {
                 deviceSelector.persistentKey = device.persistentKey;
@@ -98,16 +98,16 @@ namespace GameWIP::Action
                 deviceSelector.vendorId = device.vendorId;
                 deviceSelector.productId = device.productId;
                 deviceSelector.categories = device.categories;
-                status = Types::BindingStatus::WeakIdentity;
+                status = Types::Binding::Status::WeakIdentity;
             }
             deviceSelector.singleDevice = true;
 
             if(device.identityConfidence < Input::Types::IdentityConfidence::ConnectionPath)
             {
-                status = Types::BindingStatus::WeakIdentity;
+                status = Types::Binding::Status::WeakIdentity;
             }
 
-            Types::ElementSelector elementSelector{};
+            Types::Binding::ElementSelector elementSelector{};
             if(!element.persistentKey.empty())
             {
                 elementSelector.persistentKey = element.persistentKey;
@@ -127,10 +127,10 @@ namespace GameWIP::Action
 
             if(element.persistentKey.empty() && !element.identity.isValid())
             {
-                status = Types::BindingStatus::WeakIdentity;
+                status = Types::Binding::Status::WeakIdentity;
             }
 
-            return {.device = std::move(deviceSelector), .element = std::move(elementSelector)};
+            return Types::Binding::ControlSelector::matching(std::move(deviceSelector), std::move(elementSelector));
         }
 
         [[nodiscard]] bool activatingEvent(
@@ -169,8 +169,8 @@ namespace GameWIP::Action
             return false;
         }
 
-        [[nodiscard]] Types::BindingStatus assessSelector(
-            const Types::ControlSelector &selector,
+        [[nodiscard]] Types::Binding::Status assessSelector(
+            const Types::Binding::ControlSelector &selector,
             const Input::Types::DeviceInfo &device,
             const Input::Types::ElementInfo &element,
             std::span<const Input::Types::DeviceInfo> devices)
@@ -178,7 +178,7 @@ namespace GameWIP::Action
             if(device.identityConfidence < Input::Types::IdentityConfidence::ConnectionPath || device.persistentKey.empty() ||
                (element.persistentKey.empty() && !element.identity.isValid()))
             {
-                return Types::BindingStatus::WeakIdentity;
+                return Types::Binding::Status::WeakIdentity;
             }
 
             std::size_t deviceMatches = 0;
@@ -189,7 +189,7 @@ namespace GameWIP::Action
             }
             if(selector.device.singleDevice && deviceMatches > 1)
             {
-                return Types::BindingStatus::Ambiguous;
+                return Types::Binding::Status::Ambiguous;
             }
 
             std::size_t elementMatches = 0;
@@ -199,9 +199,9 @@ namespace GameWIP::Action
             }
             if(selector.element.singleControl && elementMatches > 1)
             {
-                return Types::BindingStatus::Ambiguous;
+                return Types::Binding::Status::Ambiguous;
             }
-            return Types::BindingStatus::Ready;
+            return Types::Binding::Status::Ready;
         }
     } // namespace
 
@@ -214,7 +214,7 @@ namespace GameWIP::Action
     BindingCapture &BindingCapture::operator=(BindingCapture &&) noexcept = default;
     BindingCapture::~BindingCapture() = default;
 
-    Result<BindingCapture> BindingCapture::create(Types::BindingCaptureOptions options)
+    Result<BindingCapture> BindingCapture::create(Types::Binding::CaptureOptions options)
     {
         if(!options.isValid())
         {
@@ -235,29 +235,29 @@ namespace GameWIP::Action
         }
     }
 
-    Result<Types::CaptureState> BindingCapture::update(
+    Result<Types::Binding::CaptureState> BindingCapture::update(
         const Input::Types::Frame &frame,
         std::span<const Input::Types::DeviceInfo> devices,
         Types::Seconds elapsed)
     {
         if(state_ == nullptr)
         {
-            return Result<Types::CaptureState>::failure(failure(Code::NotOpen));
+            return Result<Types::Binding::CaptureState>::failure(failure(Code::NotOpen));
         }
         if(!std::isfinite(elapsed.count()) || elapsed.count() < 0.0F)
         {
-            return Result<Types::CaptureState>::failure(failure(Code::InvalidArgument));
+            return Result<Types::Binding::CaptureState>::failure(failure(Code::InvalidArgument));
         }
-        if(state_->state == Types::CaptureState::Captured || state_->state == Types::CaptureState::Cancelled ||
-           state_->state == Types::CaptureState::TimedOut)
+        if(state_->state == Types::Binding::CaptureState::Captured || state_->state == Types::Binding::CaptureState::Cancelled ||
+           state_->state == Types::Binding::CaptureState::TimedOut)
         {
-            return Result<Types::CaptureState>::success(state_->state);
+            return Result<Types::Binding::CaptureState>::success(state_->state);
         }
 
         try
         {
             state_->elapsed += elapsed.count();
-            if(state_->state == Types::CaptureState::Collecting)
+            if(state_->state == Types::Binding::CaptureState::Collecting)
             {
                 state_->chordElapsed += elapsed.count();
             }
@@ -285,68 +285,68 @@ namespace GameWIP::Action
                     continue;
                 }
 
-                const Types::ControlRef controlRef{.device = device->id, .element = element->id, .identity = element->identity};
+                const Types::Binding::ControlRef controlRef{.device = device->id, .element = element->id, .identity = element->identity};
                 const bool duplicate = std::find(state_->controls.begin(), state_->controls.end(), controlRef) != state_->controls.end();
                 if(duplicate)
                 {
                     continue;
                 }
 
-                Types::BindingStatus bindingStatus = Types::BindingStatus::Ready;
-                Types::ControlSelector selector = makeSelector(*device, *element, bindingStatus);
+                Types::Binding::Status bindingStatus = Types::Binding::Status::Ready;
+                Types::Binding::ControlSelector selector = makeSelector(*device, *element, bindingStatus);
                 bindingStatus = mergeStatus(bindingStatus, assessSelector(selector, *device, *element, devices));
                 state_->controls.push_back(controlRef);
                 state_->result.controls.push_back(std::move(selector));
                 state_->result.status = mergeStatus(state_->result.status, bindingStatus);
 
-                if(state_->state == Types::CaptureState::Waiting)
+                if(state_->state == Types::Binding::CaptureState::Waiting)
                 {
-                    state_->state = Types::CaptureState::Collecting;
+                    state_->state = Types::Binding::CaptureState::Collecting;
                     state_->chordElapsed = 0.0F;
                 }
                 if(!state_->options.captureChord || state_->result.controls.size() >= state_->options.maximumChordControls)
                 {
-                    state_->state = Types::CaptureState::Captured;
+                    state_->state = Types::Binding::CaptureState::Captured;
                     state_->hasResult = true;
                     break;
                 }
             }
 
-            if(state_->state == Types::CaptureState::Collecting && state_->chordElapsed >= state_->options.chordWindow.count())
+            if(state_->state == Types::Binding::CaptureState::Collecting && state_->chordElapsed >= state_->options.chordWindow.count())
             {
-                state_->state = Types::CaptureState::Captured;
+                state_->state = Types::Binding::CaptureState::Captured;
                 state_->hasResult = !state_->result.controls.empty();
             }
-            if(state_->state != Types::CaptureState::Captured && state_->elapsed >= state_->options.timeout.count())
+            if(state_->state != Types::Binding::CaptureState::Captured && state_->elapsed >= state_->options.timeout.count())
             {
-                state_->state = state_->result.controls.empty() ? Types::CaptureState::TimedOut : Types::CaptureState::Captured;
-                state_->hasResult = state_->state == Types::CaptureState::Captured;
+                state_->state = state_->result.controls.empty() ? Types::Binding::CaptureState::TimedOut : Types::Binding::CaptureState::Captured;
+                state_->hasResult = state_->state == Types::Binding::CaptureState::Captured;
             }
 
-            return Result<Types::CaptureState>::success(state_->state);
+            return Result<Types::Binding::CaptureState>::success(state_->state);
         }
         catch(const std::bad_alloc &)
         {
-            return Result<Types::CaptureState>::failure(failure(Code::OutOfMemory));
+            return Result<Types::Binding::CaptureState>::failure(failure(Code::OutOfMemory));
         }
     }
 
     void BindingCapture::cancel() noexcept
     {
-        if(state_ != nullptr && state_->state != Types::CaptureState::Captured)
+        if(state_ != nullptr && state_->state != Types::Binding::CaptureState::Captured)
         {
-            state_->state = Types::CaptureState::Cancelled;
+            state_->state = Types::Binding::CaptureState::Cancelled;
             state_->hasResult = false;
         }
     }
 
-    const Types::CapturedBinding *BindingCapture::result() const noexcept
+    const Types::Binding::Captured *BindingCapture::result() const noexcept
     {
         return state_ != nullptr && state_->hasResult ? &state_->result : nullptr;
     }
 
-    Types::CaptureState BindingCapture::state() const noexcept
+    Types::Binding::CaptureState BindingCapture::state() const noexcept
     {
-        return state_ == nullptr ? Types::CaptureState::Cancelled : state_->state;
+        return state_ == nullptr ? Types::Binding::CaptureState::Cancelled : state_->state;
     }
 } // namespace GameWIP::Action

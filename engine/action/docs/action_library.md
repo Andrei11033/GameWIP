@@ -7,7 +7,7 @@ decide what an action does in the game.
 
 ## Basic flow
 
-1. Define contexts, actions, callbacks, and programmer-provided default bindings
+1. Define contexts, actions, callbacks, and programmer-authored bindings
    in an `Action::MapDefinition`.
 2. Create an immutable `Action::Map` and an editable `Action::Profile`.
 3. Create an `Action::Processor` with that map and profile.
@@ -23,18 +23,7 @@ text events; the caller enables or disables text capture through Input.
 
 ```cpp
 #include "action/action.h"
-#include "input/standard.h"
-
 namespace Action = GameWIP::Action;
-namespace Input = GameWIP::Input;
-
-const Action::Types::ControlSelector space{
-    .element = {
-        .standard = Input::Standard::Key::Space,
-        .controlKind = Input::Types::ControlKind::Button,
-        .valueKind = Input::Types::ValueKind::Boolean,
-    },
-};
 
 Action::MapDefinition definition{
     .contexts = {
@@ -46,9 +35,9 @@ Action::MapDefinition definition{
         {.key = "player.jump", .label = "Jump", .kind = Action::Types::ActionKind::Button},
         {.key = "player.move", .label = "Move", .kind = Action::Types::ActionKind::Vector2},
     },
-    .defaultBindings = {
+    .bindings = {
         {.actionKey = "player.jump", .contextKey = "gameplay",
-         .source = Action::Types::ChordBinding{{space}, Action::Types::Press{}}},
+         .source = Action::Types::Binding::Chord{{Action::Standard::Key::Space}, Action::Types::Binding::Press{}}},
     },
 };
 
@@ -60,27 +49,29 @@ auto processorResult = Action::Processor::create(mapResult.value(), std::move(pr
 processorResult.value().update(frame, input.devices().value(), elapsed);
 ```
 
-The `space` selector is a programmer-chosen `Action::Types::ControlSelector`.
-Selectors can use standard or HID identity, persistent device/control keys,
-origin, vendor/product, device categories, control class, value kind, and
-reporting mode. Supplied criteria must all match. Display names are not identity.
+Standard controls can be placed directly in a binding's `controls` list. Use an
+`Action::Types::Binding::ControlSelector` when a binding needs device filters,
+HID or persistent identity, or value and reporting constraints. Supplied
+criteria must all match; display names are not identity.
 
 ## Definitions and profiles
 
 The map defines stable action and context keys, display labels, value kinds,
-callbacks, allowed contexts, and allowed binding trigger kinds. It also owns
-default bindings and the map-wide chord rule. Map definitions are immutable
-after creation.
+callbacks, allowed contexts, allowed binding trigger kinds, and the map-wide
+chord rule. `MapDefinition::bindings` seeds each new profile with the
+programmer-authored bindings. Map definitions are immutable after creation.
 
-A profile contains editable bindings only. A binding names one action and one
-context and has one source:
+A profile contains the editable bindings used by the processor. Add player
+bindings with `Profile::bind()` or `Profile::addBinding()`. Save definitions
+from `Profile::bindings()` and restore them with `Map::makeProfile()`.
+A binding names one action and one context and has one source:
 
-- `ChordBinding` combines one or more Boolean controls in any press order.
-- `ThresholdBinding` turns an absolute numeric component into a gesture using
+- `Action::Types::Binding::Chord` combines one or more Boolean controls in any press order.
+- `Action::Types::Binding::Threshold` turns an absolute numeric component into a gesture using
   separate activation and release bounds.
-- `ValueBinding` maps a numeric component into a Scalar or Vector2 action, or
+- `Action::Types::Binding::Value` maps a numeric component into a Scalar or Vector2 action, or
   forwards the complete Input value to a Value action.
-- `TextBinding` forwards committed text and composition events to a Text action.
+- `Action::Types::Binding::Text` forwards committed text and composition events to a Text action.
 
 An action can have multiple bindings, including bindings from different devices
 and contexts. `Profile::bind()` offers a fluent builder; its chord span must

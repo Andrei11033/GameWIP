@@ -20,14 +20,14 @@ void testValuesAndText(TestSupport::Context &context)
     CallbackCounts genericCallbacks{};
     CallbackCounts textCallbacks{};
 
-    const Action::Types::ControlSelector axis = fixture.selector("axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32);
-    const Action::Types::ControlSelector axisSecond =
+    const Action::Types::Binding::ControlSelector axis = fixture.selector("axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32);
+    const Action::Types::Binding::ControlSelector axisSecond =
         fixture.selector("axis-second", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32);
-    const Action::Types::ControlSelector axisSecondary =
+    const Action::Types::Binding::ControlSelector axisSecondary =
         fixture.selector("axis-secondary", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32);
-    const Action::Types::ControlSelector relative =
+    const Action::Types::Binding::ControlSelector relative =
         fixture.selector("relative-axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32, Input::Types::ReportingMode::Relative);
-    const Action::Types::ControlSelector vector =
+    const Action::Types::Binding::ControlSelector vector =
         fixture.selector("vector-value", Input::Types::ControlKind::Unknown, Input::Types::ValueKind::Vector3F32);
 
     Action::ActionDefinition move{
@@ -54,35 +54,35 @@ void testValuesAndText(TestSupport::Context &context)
     };
 
     Action::MapDefinition definition = baseDefinition({std::move(move), std::move(look), std::move(rawValue), std::move(text)});
-    definition.defaultBindings.push_back({
+    definition.bindings.push_back({
         .actionKey = "player.move",
         .contextKey = "gameplay",
         .source = valueBinding(axis),
     });
-    definition.defaultBindings.push_back({
+    definition.bindings.push_back({
         .actionKey = "player.move",
         .contextKey = "gameplay",
         .source = valueBinding(axisSecond),
     });
-    definition.defaultBindings.push_back({
+    definition.bindings.push_back({
         .actionKey = "player.move",
         .contextKey = "gameplay",
         .source = valueBinding(axisSecondary),
     });
-    definition.defaultBindings.push_back({
+    definition.bindings.push_back({
         .actionKey = "camera.delta",
         .contextKey = "gameplay",
         .source = valueBinding(relative),
     });
-    definition.defaultBindings.push_back({
+    definition.bindings.push_back({
         .actionKey = "sensor.value",
         .contextKey = "gameplay",
         .source = valueBinding(vector),
     });
-    definition.defaultBindings.push_back({
+    definition.bindings.push_back({
         .actionKey = "text.input",
         .contextKey = "gameplay",
-        .source = Action::Types::TextBinding{.surface = Input::Types::SurfaceId{7}},
+        .source = Action::Types::Binding::Text{.surface = Input::Types::SurfaceId{7}},
     });
 
     auto mapResult = Action::Map::create(std::move(definition));
@@ -139,16 +139,15 @@ void testValuesAndText(TestSupport::Context &context)
     relativeValue = std::get_if<float>(&processor.state(*lookAction)->value);
     static_cast<void>(context.expectTrue("relative contribution resets instead of accumulating", relativeValue != nullptr && *relativeValue == 0.0F));
 
-    const Action::Types::ControlSelector ambiguousAxis{
-        .element =
-            {
-                .controlKind = Input::Types::ControlKind::Axis,
-                .valueKind = Input::Types::ValueKind::Float32,
-                .singleControl = true,
-            },
-    };
+    const Action::Types::Binding::ControlSelector ambiguousAxis = Action::Types::Binding::ControlSelector::matching(
+        {},
+        {
+            .controlKind = Input::Types::ControlKind::Axis,
+            .valueKind = Input::Types::ValueKind::Float32,
+            .singleControl = true,
+        });
     Action::MapDefinition ambiguousValueDefinition = baseDefinition({{.key = "ambiguous.value", .kind = Action::Types::ActionKind::Value}});
-    ambiguousValueDefinition.defaultBindings.push_back({
+    ambiguousValueDefinition.bindings.push_back({
         .actionKey = "ambiguous.value",
         .contextKey = "gameplay",
         .source = valueBinding(ambiguousAxis),
@@ -175,7 +174,7 @@ void testValuesAndText(TestSupport::Context &context)
     static_cast<void>(context.expectTrue("ambiguous value input is processed", fixture.update(ambiguousValueProcessor)));
     static_cast<void>(context.expectEq(
         "value binding reports ambiguous controls",
-        Action::Types::BindingStatus::Ambiguous,
+        Action::Types::Binding::Status::Ambiguous,
         ambiguousValueProcessor.bindingStatus({1})));
     static_cast<void>(context.expectTrue(
         "ambiguous raw values are not exposed by the action",
@@ -197,39 +196,38 @@ void testNumericMappingLimits(TestSupport::Context &context)
         return;
     }
 
-    Action::Types::ValueSettings scalarSettings{};
+    Action::Types::Binding::ValueSettings scalarSettings{};
     scalarSettings.curveExponent = 4.0F;
     scalarSettings.scale = std::numeric_limits<float>::max();
-    Action::Types::ValueSettings radialSettings{};
-    radialSettings.deadzone = Action::Types::DeadzoneMode::Radial;
+    Action::Types::Binding::ValueSettings radialSettings{};
+    radialSettings.deadzone = Action::Types::Binding::DeadzoneMode::Radial;
 
-    const Action::Types::ControlSelector axis = fixture.selector("axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32);
-    const Action::Types::ControlSelector vector{
-        .element =
-            {
-                .persistentKey = "vector-value",
-                .valueKind = Input::Types::ValueKind::Vector3F32,
-                .singleControl = true,
-            },
-    };
+    const Action::Types::Binding::ControlSelector axis = fixture.selector("axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32);
+    const Action::Types::Binding::ControlSelector vector = Action::Types::Binding::ControlSelector::matching(
+        {},
+        {
+            .persistentKey = "vector-value",
+            .valueKind = Input::Types::ValueKind::Vector3F32,
+            .singleControl = true,
+        });
     Action::MapDefinition definition = baseDefinition({
         {.key = "numeric.large", .kind = Action::Types::ActionKind::Scalar, .settings = {.clampValue = false}},
         {.key = "numeric.radial", .kind = Action::Types::ActionKind::Scalar, .settings = {.clampValue = false}},
     });
-    definition.defaultBindings.push_back({
+    definition.bindings.push_back({
         .actionKey = "numeric.large",
         .contextKey = "gameplay",
         .source =
-            Action::Types::ValueBinding{
+            Action::Types::Binding::Value{
                 .control = axis,
                 .settings = scalarSettings,
             },
     });
-    definition.defaultBindings.push_back({
+    definition.bindings.push_back({
         .actionKey = "numeric.radial",
         .contextKey = "gameplay",
         .source =
-            Action::Types::ValueBinding{
+            Action::Types::Binding::Value{
                 .control = vector,
                 .settings = radialSettings,
             },

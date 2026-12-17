@@ -23,6 +23,11 @@ void testSelectors(TestSupport::Context &context)
     static_cast<void>(context.expectEq("axis category infers Axis", Input::Types::ControlKind::Axis, axis->controlKind));
     static_cast<void>(context.expectEq("sensor category stays unclassified", Input::Types::ControlKind::Unknown, sensor->controlKind));
 
+    const Action::Types::Binding::Chord standardChord{.controls = {Action::Standard::Key::Escape}};
+    static_cast<void>(context.expectTrue(
+        "standard controls can be bound directly",
+        standardChord.controls.size() == 1 && standardChord.controls.front().element.standard == Action::Standard::Key::Escape));
+
     const Input::Types::DeviceSelector anyDevice{};
     static_cast<void>(context.expectTrue("empty device selector matches any device", Input::Query::matches(*device, anyDevice)));
 

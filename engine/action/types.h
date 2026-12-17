@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -57,20 +58,6 @@ namespace GameWIP::Action::Types
         friend constexpr bool operator==(ContextId, ContextId) noexcept = default;
     };
 
-    /// @brief Profile-local identity for one editable binding.
-    struct BindingId
-    {
-        std::uint32_t value = 0; ///< Nonzero profile-local identity; zero is invalid.
-
-        /// @brief Returns whether this ID names a binding.
-        [[nodiscard]] constexpr bool isValid() const noexcept
-        {
-            return value != 0;
-        }
-
-        friend constexpr bool operator==(BindingId, BindingId) noexcept = default;
-    };
-
     // ------------------------------------------------------------
     // Action and context behavior
     // ------------------------------------------------------------
@@ -100,222 +87,6 @@ namespace GameWIP::Action::Types
         Exclusive
     };
 
-    /// @brief Whether an active chord shadows its strict subsets.
-    enum class ChordResolution : std::uint8_t
-    {
-        Independent,
-        MostSpecific
-    };
-
-    /// @brief Trigger category reported by a binding.
-    enum class TriggerKind : std::uint8_t
-    {
-        Press,
-        Release,
-        Hold,
-        Tap,
-        Repeat,
-        ValueChanged,
-        Text
-    };
-
-    /// @brief Current availability and resolution state of a binding.
-    enum class BindingStatus : std::uint8_t
-    {
-        Ready,
-        Disabled,
-        ContextInactive,
-        DeviceUnavailable,
-        ControlUnavailable,
-        WeakIdentity,
-        Ambiguous,
-        Shadowed
-    };
-
-    /// @brief Deadzone geometry applied to numeric input values.
-    enum class DeadzoneMode : std::uint8_t
-    {
-        None,
-        Axial,
-        Radial
-    };
-
-    /// @brief Comparison used by an axis-threshold binding.
-    enum class AxisCondition : std::uint8_t
-    {
-        Above,
-        Below,
-        WithinRange,
-        OutsideRange
-    };
-
-    // ------------------------------------------------------------
-    // Persistent selectors
-    // ------------------------------------------------------------
-
-    /// @brief Criteria for matching one or more logical Input devices.
-    struct DeviceSelector
-    {
-        // Device match
-        std::optional<std::string> persistentKey{};                                   ///< Persistent device identity; unset matches any value.
-        std::optional<Input::Types::DeviceOrigin> origin{};                           ///< Required source origin when set.
-        std::optional<std::uint16_t> vendorId{};                                      ///< Required vendor ID when set.
-        std::optional<std::uint16_t> productId{};                                     ///< Required product ID when set.
-        Input::Types::DeviceCategory categories = Input::Types::DeviceCategory::None; ///< Required capabilities; None matches any.
-
-        // Ambiguity policy
-        bool singleDevice = false; ///< Require exactly one matching device.
-
-        /// @brief Checks whether selector fields contain valid values.
-        [[nodiscard]] bool isValid() const noexcept
-        {
-            constexpr std::uint8_t knownCategories = (1U << 7U) - 1U;
-            const auto categoryBits = static_cast<std::uint8_t>(categories);
-            return (!persistentKey.has_value() || (!persistentKey->empty() && persistentKey->find('\0') == std::string::npos)) &&
-                   (!origin.has_value() || *origin <= Input::Types::DeviceOrigin::OperatingSystemService) &&
-                   (categoryBits & static_cast<std::uint8_t>(~knownCategories)) == 0;
-        }
-        friend bool operator==(const DeviceSelector &, const DeviceSelector &) = default;
-    };
-
-    /// @brief Criteria for matching one or more elements on each device.
-    struct ElementSelector
-    {
-        // Control identity
-        std::optional<std::string> persistentKey{};         ///< Persistent element identity when supplied by Input.
-        std::optional<Input::Types::StandardId> standard{}; ///< Standard control identity when available.
-        std::optional<Input::Types::HidControlId> hid{};    ///< HID usage identity when available.
-
-        // Reported value filters
-        std::optional<Input::Types::ControlKind> controlKind{}; ///< Required physical control class when set.
-        std::optional<Input::Types::ValueKind> valueKind{};     ///< Required value representation when set.
-        std::optional<Input::Types::ReportingMode> reporting{}; ///< Required reporting mode when set.
-
-        // Ambiguity policy
-        bool singleControl = false; ///< Require exactly one matching element per matched device.
-
-        /// @brief Checks that the selector has at least one valid criterion.
-        [[nodiscard]] bool isValid() const noexcept
-        {
-            const bool hasCriterion = persistentKey.has_value() || standard.has_value() || hid.has_value() || controlKind.has_value() ||
-                                      valueKind.has_value() || reporting.has_value();
-            return hasCriterion && (!persistentKey.has_value() || (!persistentKey->empty() && persistentKey->find('\0') == std::string::npos)) &&
-                   (!standard.has_value() || standard->isValid()) && (!hid.has_value() || hid->isValid()) &&
-                   (!controlKind.has_value() || Input::Types::validControlKind(*controlKind)) &&
-                   (!valueKind.has_value() || *valueKind <= Input::Types::ValueKind::Spatial) &&
-                   (!reporting.has_value() || *reporting <= Input::Types::ReportingMode::Relative);
-        }
-        friend bool operator==(const ElementSelector &, const ElementSelector &) = default;
-    };
-
-    /// @brief Device and element criteria that must both match.
-    struct ControlSelector
-    {
-        // Both selectors' criteria must match.
-        DeviceSelector device{};   ///< Device-level criteria.
-        ElementSelector element{}; ///< Element-level criteria.
-
-        /// @brief Checks both nested selectors.
-        [[nodiscard]] bool isValid() const noexcept
-        {
-            return device.isValid() && element.isValid();
-        }
-        friend bool operator==(const ControlSelector &, const ControlSelector &) = default;
-    };
-
-    /// @brief Resolved runtime reference to an Input control.
-    struct ControlRef
-    {
-        Input::Types::DeviceId device{};          ///< Logical device identity.
-        Input::Types::ElementId element{};        ///< Runtime element identity, when available.
-        Input::Types::ControlIdentity identity{}; ///< Portable control identity, when available.
-
-        /// @brief Checks for a valid device and control identity.
-        [[nodiscard]] constexpr bool isValid() const noexcept
-        {
-            return device.isValid() && (element.isValid() || identity.isValid());
-        }
-
-        friend constexpr bool operator==(ControlRef, ControlRef) noexcept = default;
-    };
-
-    // ------------------------------------------------------------
-    // Binding triggers and value processing
-    // ------------------------------------------------------------
-
-    /// @brief Fires when all controls in a chord become active.
-    struct Press
-    {
-        friend constexpr bool operator==(Press, Press) noexcept = default;
-    };
-
-    /// @brief Fires when an active chord is released.
-    struct Release
-    {
-        friend constexpr bool operator==(Release, Release) noexcept = default;
-    };
-
-    /// @brief Fires once after a chord remains active for a duration.
-    struct Hold
-    {
-        Seconds duration{0.5F}; ///< Required uninterrupted active time.
-        friend constexpr bool operator==(Hold, Hold) noexcept = default;
-    };
-
-    /// @brief Fires after the configured number of short presses.
-    struct Tap
-    {
-        std::uint8_t count = 1;         ///< Number of presses required.
-        Seconds maximumDuration{0.25F}; ///< Longest accepted duration for each press.
-        Seconds maximumGap{0.3F};       ///< Longest accepted gap between presses.
-
-        friend constexpr bool operator==(Tap, Tap) noexcept = default;
-    };
-
-    /// @brief Fires immediately, then repeatedly while a chord remains active.
-    struct Repeat
-    {
-        Seconds initialDelay{0.4F}; ///< Delay before the first repeat.
-        Seconds interval{0.05F};    ///< Time between subsequent repeats.
-
-        friend constexpr bool operator==(Repeat, Repeat) noexcept = default;
-    };
-
-    /// @brief Gesture assigned to a chord or threshold binding.
-    using Gesture = std::variant<Press, Release, Hold, Tap, Repeat>;
-
-    /// @brief Numeric component range and hysteresis for a threshold binding.
-    struct AxisThreshold
-    {
-        // Source and activation range
-        std::uint8_t component = 0;                     ///< Numeric component read from the control.
-        AxisCondition condition = AxisCondition::Above; ///< Condition evaluated while inactive.
-        float activationLow = -0.5F;                    ///< Lower activation bound.
-        float activationHigh = 0.5F;                    ///< Upper activation bound.
-
-        // Release range provides hysteresis
-        float releaseLow = -0.4F; ///< Lower release bound.
-        float releaseHigh = 0.4F; ///< Upper release bound.
-
-        friend constexpr bool operator==(AxisThreshold, AxisThreshold) noexcept = default;
-    };
-
-    /// @brief Per-binding numeric shaping applied before contribution.
-    struct ValueSettings
-    {
-        // Deadzone shape and bounds
-        DeadzoneMode deadzone = DeadzoneMode::None; ///< Deadzone geometry.
-        float innerDeadzone = 0.0F;                 ///< Magnitude at which output begins.
-        float outerDeadzone = 1.0F;                 ///< Magnitude mapped to full output.
-
-        // Response curve and output scale
-        float curveExponent = 1.0F; ///< Exponent applied to normalized magnitude.
-        float scale = 1.0F;         ///< Contribution multiplier.
-        bool invert = false;        ///< Reverses the resulting component sign.
-
-        friend constexpr bool operator==(ValueSettings, ValueSettings) noexcept = default;
-    };
-
     /// @brief Aggregate value and activation rules for an action.
     struct ActionSettings
     {
@@ -326,84 +97,391 @@ namespace GameWIP::Action::Types
         friend constexpr bool operator==(ActionSettings, ActionSettings) noexcept = default;
     };
 
-    /// @brief Binding that recognizes a chord and contributes a scaled value.
-    struct ChordBinding
+    // ------------------------------------------------------------
+    // Binding types
+    // ------------------------------------------------------------
+
+    namespace Binding
     {
-        // Controls and gesture
-        std::vector<ControlSelector> controls{}; ///< Unordered controls required for the chord.
-        Gesture gesture = Press{};               ///< Gesture evaluated while the chord is active.
+        /// @brief Profile-local identity for one editable binding.
+        struct Id
+        {
+            std::uint32_t value = 0; ///< Nonzero profile-local identity; zero is invalid.
 
-        // Action contribution
-        ActionComponent target = ActionComponent::Scalar; ///< Action component receiving the contribution.
-        float scale = 1.0F;                               ///< Boolean contribution magnitude and sign.
-        ValueSettings settings{};                         ///< Per-binding shaping for numeric contributions.
+            /// @brief Returns whether this ID names a binding.
+            [[nodiscard]] constexpr bool isValid() const noexcept
+            {
+                return value != 0;
+            }
 
-        friend bool operator==(const ChordBinding &, const ChordBinding &) = default;
-    };
+            friend constexpr bool operator==(Id, Id) noexcept = default;
+        };
 
-    /// @brief Binding that turns a numeric threshold into a gesture.
-    struct ThresholdBinding
-    {
-        // Control, threshold, and gesture
-        ControlSelector control{}; ///< Numeric control to monitor.
-        AxisThreshold threshold{}; ///< Activation and release conditions.
-        Gesture gesture = Press{}; ///< Gesture evaluated from threshold state.
+        /// @brief Whether an active chord shadows its strict subsets.
+        enum class ChordResolution : std::uint8_t
+        {
+            Independent,
+            MostSpecific
+        };
 
-        // Action contribution
-        ActionComponent target = ActionComponent::Scalar; ///< Action component receiving the contribution.
-        float scale = 1.0F;                               ///< Boolean contribution magnitude and sign.
-        ValueSettings settings{};                         ///< Shaping applied before threshold comparison and contribution.
+        /// @brief Trigger category reported by a binding.
+        enum class TriggerKind : std::uint8_t
+        {
+            Press,
+            Release,
+            Hold,
+            Tap,
+            Repeat,
+            ValueChanged,
+            Text
+        };
 
-        friend bool operator==(const ThresholdBinding &, const ThresholdBinding &) = default;
-    };
+        /// @brief Current availability and resolution state of a binding.
+        enum class Status : std::uint8_t
+        {
+            Ready,
+            Disabled,
+            ContextInactive,
+            DeviceUnavailable,
+            ControlUnavailable,
+            WeakIdentity,
+            Ambiguous,
+            Shadowed
+        };
 
-    /// @brief Binding that maps a continuous Input value into an action.
-    struct ValueBinding
-    {
-        // Input component and action target
-        ControlSelector control{};                        ///< Numeric control to map.
-        std::uint8_t sourceComponent = 0;                 ///< Component read from the source value.
-        ActionComponent target = ActionComponent::Scalar; ///< Action component receiving the value.
+        /// @brief Deadzone geometry applied to numeric input values.
+        enum class DeadzoneMode : std::uint8_t
+        {
+            None,
+            Axial,
+            Radial
+        };
 
-        // Per-binding value shaping
-        ValueSettings settings{}; ///< Deadzone, response curve, scale, and inversion.
+        /// @brief Comparison used by an axis-threshold binding.
+        enum class AxisCondition : std::uint8_t
+        {
+            Above,
+            Below,
+            WithinRange,
+            OutsideRange
+        };
 
-        friend bool operator==(const ValueBinding &, const ValueBinding &) = default;
-    };
+        // ------------------------------------------------------------
+        // Persistent selectors
+        // ------------------------------------------------------------
 
-    /// @brief Binding that forwards committed text from Input.
-    struct TextBinding
-    {
-        std::optional<Input::Types::SurfaceId> surface{}; ///< Required text surface; unset accepts any surface.
+        /// @brief Criteria for matching one or more logical Input devices.
+        struct DeviceSelector
+        {
+            // Device match
+            std::optional<std::string> persistentKey{};                                   ///< Persistent device identity; unset matches any value.
+            std::optional<Input::Types::DeviceOrigin> origin{};                           ///< Required source origin when set.
+            std::optional<std::uint16_t> vendorId{};                                      ///< Required vendor ID when set.
+            std::optional<std::uint16_t> productId{};                                     ///< Required product ID when set.
+            Input::Types::DeviceCategory categories = Input::Types::DeviceCategory::None; ///< Required capabilities; None matches any.
 
-        friend constexpr bool operator==(TextBinding, TextBinding) noexcept = default;
-    };
+            // Ambiguity policy
+            bool singleDevice = false; ///< Require exactly one matching device.
 
-    /// @brief Input source and behavior stored by a binding.
-    using BindingSource = std::variant<ChordBinding, ThresholdBinding, ValueBinding, TextBinding>;
+            /// @brief Checks whether selector fields contain valid values.
+            [[nodiscard]] bool isValid() const noexcept
+            {
+                constexpr std::uint8_t knownCategories = (1U << 7U) - 1U;
+                const auto categoryBits = static_cast<std::uint8_t>(categories);
+                return (!persistentKey.has_value() || (!persistentKey->empty() && persistentKey->find('\0') == std::string::npos)) &&
+                       (!origin.has_value() || *origin <= Input::Types::DeviceOrigin::OperatingSystemService) &&
+                       (categoryBits & static_cast<std::uint8_t>(~knownCategories)) == 0;
+            }
+            friend bool operator==(const DeviceSelector &, const DeviceSelector &) = default;
+        };
 
-    /// @brief Serializable definition of one profile binding.
-    struct BindingDefinition
-    {
-        // Action and context receiving this binding
-        std::string actionKey{};  ///< Stable key of the target action.
-        std::string contextKey{}; ///< Stable key of the context that enables the binding.
+        /// @brief Criteria for matching one or more elements on each device.
+        struct ElementSelector
+        {
+            // Control identity
+            std::optional<std::string> persistentKey{};         ///< Persistent element identity when supplied by Input.
+            std::optional<Input::Types::StandardId> standard{}; ///< Standard control identity when available.
+            std::optional<Input::Types::HidControlId> hid{};    ///< HID usage identity when available.
 
-        // Input source and its trigger or mapping
-        BindingSource source{}; ///< Binding source, gesture, and contribution settings.
+            // Reported value filters
+            std::optional<Input::Types::ControlKind> controlKind{}; ///< Required physical control class when set.
+            std::optional<Input::Types::ValueKind> valueKind{};     ///< Required value representation when set.
+            std::optional<Input::Types::ReportingMode> reporting{}; ///< Required reporting mode when set.
 
-        friend bool operator==(const BindingDefinition &, const BindingDefinition &) = default;
-    };
+            // Ambiguity policy
+            bool singleControl = false; ///< Require exactly one matching element per matched device.
 
-    /// @brief Editable profile entry with its current ID and enabled state.
-    struct BindingInfo
-    {
-        BindingId id{};                 ///< Profile-local identity.
-        BindingDefinition definition{}; ///< Stored binding data.
-        bool enabled = true;            ///< Whether the processor evaluates this binding.
+            /// @brief Checks that the selector has at least one valid criterion.
+            [[nodiscard]] bool isValid() const noexcept
+            {
+                const bool hasCriterion = persistentKey.has_value() || standard.has_value() || hid.has_value() || controlKind.has_value() ||
+                                          valueKind.has_value() || reporting.has_value();
+                return hasCriterion && (!persistentKey.has_value() || (!persistentKey->empty() && persistentKey->find('\0') == std::string::npos)) &&
+                       (!standard.has_value() || standard->isValid()) && (!hid.has_value() || hid->isValid()) &&
+                       (!controlKind.has_value() || Input::Types::validControlKind(*controlKind)) &&
+                       (!valueKind.has_value() || *valueKind <= Input::Types::ValueKind::Spatial) &&
+                       (!reporting.has_value() || *reporting <= Input::Types::ReportingMode::Relative);
+            }
+            friend bool operator==(const ElementSelector &, const ElementSelector &) = default;
+        };
 
-        friend bool operator==(const BindingInfo &, const BindingInfo &) = default;
-    };
+        /// @brief Device and element criteria that must both match.
+        struct ControlSelector
+        {
+            ControlSelector() = default;
+
+            /// @brief Selects a standard control on any matching device.
+            ControlSelector(Input::Types::StandardId standard) noexcept
+                : element{.standard = standard}
+            {
+            }
+
+            /// @brief Combines explicit device and element criteria.
+            [[nodiscard]] static ControlSelector matching(DeviceSelector device, ElementSelector element)
+            {
+                ControlSelector selector;
+                selector.device = std::move(device);
+                selector.element = std::move(element);
+                return selector;
+            }
+
+            // Both selectors' criteria must match.
+            DeviceSelector device{};   ///< Device-level criteria.
+            ElementSelector element{}; ///< Element-level criteria.
+
+            /// @brief Checks both nested selectors.
+            [[nodiscard]] bool isValid() const noexcept
+            {
+                return device.isValid() && element.isValid();
+            }
+            friend bool operator==(const ControlSelector &, const ControlSelector &) = default;
+        };
+
+        /// @brief Resolved runtime reference to an Input control.
+        struct ControlRef
+        {
+            Input::Types::DeviceId device{};          ///< Logical device identity.
+            Input::Types::ElementId element{};        ///< Runtime element identity, when available.
+            Input::Types::ControlIdentity identity{}; ///< Portable control identity, when available.
+
+            /// @brief Checks for a valid device and control identity.
+            [[nodiscard]] constexpr bool isValid() const noexcept
+            {
+                return device.isValid() && (element.isValid() || identity.isValid());
+            }
+
+            friend constexpr bool operator==(ControlRef, ControlRef) noexcept = default;
+        };
+
+        // ------------------------------------------------------------
+        // Binding triggers and value processing
+        // ------------------------------------------------------------
+
+        /// @brief Fires when all controls in a chord become active.
+        struct Press
+        {
+            friend constexpr bool operator==(Press, Press) noexcept = default;
+        };
+
+        /// @brief Fires when an active chord is released.
+        struct Release
+        {
+            friend constexpr bool operator==(Release, Release) noexcept = default;
+        };
+
+        /// @brief Fires once after a chord remains active for a duration.
+        struct Hold
+        {
+            Seconds duration{0.5F}; ///< Required uninterrupted active time.
+            friend constexpr bool operator==(Hold, Hold) noexcept = default;
+        };
+
+        /// @brief Fires after the configured number of short presses.
+        struct Tap
+        {
+            std::uint8_t count = 1;         ///< Number of presses required.
+            Seconds maximumDuration{0.25F}; ///< Longest accepted duration for each press.
+            Seconds maximumGap{0.3F};       ///< Longest accepted gap between presses.
+
+            friend constexpr bool operator==(Tap, Tap) noexcept = default;
+        };
+
+        /// @brief Fires immediately, then repeatedly while a chord remains active.
+        struct Repeat
+        {
+            Seconds initialDelay{0.4F}; ///< Delay before the first repeat.
+            Seconds interval{0.05F};    ///< Time between subsequent repeats.
+
+            friend constexpr bool operator==(Repeat, Repeat) noexcept = default;
+        };
+
+        /// @brief Gesture assigned to a chord or threshold binding.
+        using Gesture = std::variant<Press, Release, Hold, Tap, Repeat>;
+
+        /// @brief Numeric component range and hysteresis for a threshold binding.
+        struct AxisThreshold
+        {
+            // Source and activation range
+            std::uint8_t component = 0;                     ///< Numeric component read from the control.
+            AxisCondition condition = AxisCondition::Above; ///< Condition evaluated while inactive.
+            float activationLow = -0.5F;                    ///< Lower activation bound.
+            float activationHigh = 0.5F;                    ///< Upper activation bound.
+
+            // Release range provides hysteresis
+            float releaseLow = -0.4F; ///< Lower release bound.
+            float releaseHigh = 0.4F; ///< Upper release bound.
+
+            friend constexpr bool operator==(AxisThreshold, AxisThreshold) noexcept = default;
+        };
+
+        /// @brief Per-binding numeric shaping applied before contribution.
+        struct ValueSettings
+        {
+            // Deadzone shape and bounds
+            DeadzoneMode deadzone = DeadzoneMode::None; ///< Deadzone geometry.
+            float innerDeadzone = 0.0F;                 ///< Magnitude at which output begins.
+            float outerDeadzone = 1.0F;                 ///< Magnitude mapped to full output.
+
+            // Response curve and output scale
+            float curveExponent = 1.0F; ///< Exponent applied to normalized magnitude.
+            float scale = 1.0F;         ///< Contribution multiplier.
+            bool invert = false;        ///< Reverses the resulting component sign.
+
+            friend constexpr bool operator==(ValueSettings, ValueSettings) noexcept = default;
+        };
+
+        /// @brief Binding that recognizes a chord and contributes a scaled value.
+        struct Chord
+        {
+            // Controls and gesture
+            std::vector<ControlSelector> controls{}; ///< Unordered controls required for the chord.
+            Gesture gesture = Press{};               ///< Gesture evaluated while the chord is active.
+
+            // Action contribution
+            ActionComponent target = ActionComponent::Scalar; ///< Action component receiving the contribution.
+            float scale = 1.0F;                               ///< Boolean contribution magnitude and sign.
+            ValueSettings settings{};                         ///< Per-binding shaping for numeric contributions.
+
+            friend bool operator==(const Chord &, const Chord &) = default;
+        };
+
+        /// @brief Binding that turns a numeric threshold into a gesture.
+        struct Threshold
+        {
+            // Control, threshold, and gesture
+            ControlSelector control{}; ///< Numeric control to monitor.
+            AxisThreshold threshold{}; ///< Activation and release conditions.
+            Gesture gesture = Press{}; ///< Gesture evaluated from threshold state.
+
+            // Action contribution
+            ActionComponent target = ActionComponent::Scalar; ///< Action component receiving the contribution.
+            float scale = 1.0F;                               ///< Boolean contribution magnitude and sign.
+            ValueSettings settings{};                         ///< Shaping applied before threshold comparison and contribution.
+
+            friend bool operator==(const Threshold &, const Threshold &) = default;
+        };
+
+        /// @brief Binding that maps a continuous Input value into an action.
+        struct Value
+        {
+            // Input component and action target
+            ControlSelector control{};                        ///< Numeric control to map.
+            std::uint8_t sourceComponent = 0;                 ///< Component read from the source value.
+            ActionComponent target = ActionComponent::Scalar; ///< Action component receiving the value.
+
+            // Per-binding value shaping
+            ValueSettings settings{}; ///< Deadzone, response curve, scale, and inversion.
+
+            friend bool operator==(const Value &, const Value &) = default;
+        };
+
+        /// @brief Binding that forwards committed text from Input.
+        struct Text
+        {
+            std::optional<Input::Types::SurfaceId> surface{}; ///< Required text surface; unset accepts any surface.
+
+            friend constexpr bool operator==(Text, Text) noexcept = default;
+        };
+
+        /// @brief Input source and behavior stored by a binding.
+        using Source = std::variant<Chord, Threshold, Value, Text>;
+
+        /// @brief Serializable definition of one profile binding.
+        struct Definition
+        {
+            // Action and context receiving this binding
+            std::string actionKey{};  ///< Stable key of the target action.
+            std::string contextKey{}; ///< Stable key of the context that enables the binding.
+
+            // Input source and its trigger or mapping
+            Source source{}; ///< Binding source, gesture, and contribution settings.
+
+            friend bool operator==(const Definition &, const Definition &) = default;
+        };
+
+        /// @brief Editable profile entry with its current ID and enabled state.
+        struct Info
+        {
+            Id id{};                 ///< Profile-local identity.
+            Definition definition{}; ///< Stored binding data.
+            bool enabled = true;     ///< Whether the processor evaluates this binding.
+
+            friend bool operator==(const Info &, const Info &) = default;
+        };
+
+        /// @brief Event emitted when a binding's gesture triggers.
+        struct TriggerEvent
+        {
+            ActionId action{};                        ///< Triggered action.
+            Id binding{};                             ///< Binding that produced the trigger.
+            TriggerKind trigger = TriggerKind::Press; ///< Trigger category.
+            ControlRef control{};                     ///< Control responsible for the event, when available.
+            std::uint64_t inputSequence = 0;          ///< Source Input event sequence.
+            bool active = false;                      ///< Whether the binding remains active after the event.
+        };
+
+        /// @brief Filters and timing limits for interactive binding capture.
+        struct CaptureOptions
+        {
+            // Optional capture filters
+            DeviceSelector device{};                                ///< Device selector applied during capture.
+            std::optional<Input::Types::ControlKind> controlKind{}; ///< Required control kind when set.
+
+            // Capture timing and chord limits
+            Seconds timeout{5.0F};                ///< Maximum wait for a complete capture.
+            Seconds chordWindow{0.08F};           ///< Maximum delay between chord controls.
+            std::size_t maximumChordControls = 8; ///< Maximum controls retained in a chord.
+
+            // Capture mode
+            bool captureChord = true; ///< Captures controls pressed within chordWindow as one chord.
+
+            /// @brief Checks whether filters and timing limits are valid.
+            [[nodiscard]] bool isValid() const noexcept
+            {
+                return device.isValid() && (!controlKind.has_value() || Input::Types::validControlKind(*controlKind)) &&
+                       std::isfinite(timeout.count()) && timeout.count() > 0.0F && std::isfinite(chordWindow.count()) &&
+                       chordWindow.count() >= 0.0F && chordWindow <= timeout && maximumChordControls > 0 && maximumChordControls <= 32;
+            }
+        };
+
+        /// @brief Current phase of a binding capture operation.
+        enum class CaptureState : std::uint8_t
+        {
+            Waiting,
+            Collecting,
+            Captured,
+            Cancelled,
+            TimedOut
+        };
+
+        /// @brief Captured controls and their initial selector resolution status.
+        struct Captured
+        {
+            // Captured controls and initial resolution status
+            std::vector<ControlSelector> controls{}; ///< One control or an unordered chord.
+            Status status = Status::Ready;           ///< Resolution against descriptors at capture time.
+        };
+    } // namespace Binding
 
     // ------------------------------------------------------------
     // Action values and callback events
@@ -427,17 +505,6 @@ namespace GameWIP::Action::Types
         ActionValue value{}; ///< Current combined output value.
     };
 
-    /// @brief Event emitted when a binding's gesture triggers.
-    struct TriggerEvent
-    {
-        ActionId action{};                        ///< Triggered action.
-        BindingId binding{};                      ///< Binding that produced the trigger.
-        TriggerKind trigger = TriggerKind::Press; ///< Trigger category.
-        ControlRef control{};                     ///< Control responsible for the event, when available.
-        std::uint64_t inputSequence = 0;          ///< Source Input event sequence.
-        bool active = false;                      ///< Whether the binding remains active after the event.
-    };
-
     /// @brief Event describing an action's aggregate activation state.
     struct StateEvent
     {
@@ -449,11 +516,11 @@ namespace GameWIP::Action::Types
     struct ValueChangeEvent
     {
         // Action and binding that changed
-        ActionId action{};   ///< Action receiving the changed value.
-        BindingId binding{}; ///< Binding that produced the change.
+        ActionId action{};     ///< Action receiving the changed value.
+        Binding::Id binding{}; ///< Binding that produced the change.
 
         // Input value that produced the change
-        ControlRef control{};                                                          ///< Source control.
+        Binding::ControlRef control{};                                                 ///< Source control.
         Input::Types::ReportingMode reporting = Input::Types::ReportingMode::Absolute; ///< Source reporting mode.
         InputValue inputValue{};                                                       ///< Current source value.
         InputValue previousInputValue{};                                               ///< Previous source value when known.
@@ -465,7 +532,7 @@ namespace GameWIP::Action::Types
     };
 
     /// @brief Callback for binding trigger events.
-    using TriggerCallback = void (*)(void *, const TriggerEvent &);
+    using TriggerCallback = void (*)(void *, const Binding::TriggerEvent &);
 
     /// @brief Callback for aggregate activation-state events.
     using StateCallback = void (*)(void *, const StateEvent &);
@@ -474,7 +541,7 @@ namespace GameWIP::Action::Types
     using ValueChangeCallback = void (*)(void *, const ValueChangeEvent &);
 
     /// @brief Callback for committed text events.
-    using TextCallback = void (*)(void *, ActionId, BindingId, const Input::Types::TextEvent &);
+    using TextCallback = void (*)(void *, ActionId, Binding::Id, const Input::Types::TextEvent &);
 
     /// @brief Synchronous callbacks invoked by Processor for one action.
     struct ActionCallbacks
@@ -493,47 +560,6 @@ namespace GameWIP::Action::Types
         TextCallback onText = nullptr;                ///< Called for each accepted committed text event.
     };
 
-    /// @brief Filters and timing limits for interactive binding capture.
-    struct BindingCaptureOptions
-    {
-        // Optional capture filters
-        DeviceSelector device{};                                ///< Device selector applied during capture.
-        std::optional<Input::Types::ControlKind> controlKind{}; ///< Required control kind when set.
-
-        // Capture timing and chord limits
-        Seconds timeout{5.0F};                ///< Maximum wait for a complete capture.
-        Seconds chordWindow{0.08F};           ///< Maximum delay between chord controls.
-        std::size_t maximumChordControls = 8; ///< Maximum controls retained in a chord.
-
-        // Capture mode
-        bool captureChord = true; ///< Captures controls pressed within chordWindow as one chord.
-
-        /// @brief Checks whether filters and timing limits are valid.
-        [[nodiscard]] bool isValid() const noexcept
-        {
-            return device.isValid() && (!controlKind.has_value() || Input::Types::validControlKind(*controlKind)) && std::isfinite(timeout.count()) &&
-                   timeout.count() > 0.0F && std::isfinite(chordWindow.count()) && chordWindow.count() >= 0.0F && chordWindow <= timeout &&
-                   maximumChordControls > 0 && maximumChordControls <= 32;
-        }
-    };
-
-    /// @brief Current phase of a BindingCapture operation.
-    enum class CaptureState : std::uint8_t
-    {
-        Waiting,
-        Collecting,
-        Captured,
-        Cancelled,
-        TimedOut
-    };
-
-    /// @brief Captured controls and their initial selector resolution status.
-    struct CapturedBinding
-    {
-        // Captured controls and initial resolution status
-        std::vector<ControlSelector> controls{};     ///< One control or an unordered chord.
-        BindingStatus status = BindingStatus::Ready; ///< Resolution against descriptors at capture time.
-    };
 } // namespace GameWIP::Action::Types
 
 namespace GameWIP::Action
@@ -560,22 +586,22 @@ namespace GameWIP::Action
         std::string group{}; ///< Optional UI grouping label.
 
         // Runtime behavior and binding choices
-        Types::ActionKind kind = Types::ActionKind::Button; ///< Output value shape.
-        Types::ActionSettings settings{};                   ///< Aggregate value behavior.
-        Types::ActionCallbacks callbacks{};                 ///< Synchronous action notifications.
-        std::vector<std::string> allowedContexts{};         ///< Accepted context keys; empty accepts any context.
-        std::vector<Types::TriggerKind> allowedTriggers{};  ///< Accepted trigger kinds; empty accepts any kind.
+        Types::ActionKind kind = Types::ActionKind::Button;         ///< Output value shape.
+        Types::ActionSettings settings{};                           ///< Aggregate value behavior.
+        Types::ActionCallbacks callbacks{};                         ///< Synchronous action notifications.
+        std::vector<std::string> allowedContexts{};                 ///< Accepted context keys; empty accepts any context.
+        std::vector<Types::Binding::TriggerKind> allowedTriggers{}; ///< Accepted trigger kinds; empty accepts any kind.
     };
 
-    /// @brief Complete programmer-defined action map and default profile data.
+    /// @brief Complete programmer-defined action map and initial profile bindings.
     struct MapDefinition
     {
         // Programmable map structure
         std::vector<ContextDefinition> contexts{}; ///< Contexts available to the map.
         std::vector<ActionDefinition> actions{};   ///< Actions and their callback behavior.
 
-        // User-editable defaults and global chord behavior
-        std::vector<Types::BindingDefinition> defaultBindings{};                       ///< Bindings used by makeDefaultProfile().
-        Types::ChordResolution chordResolution = Types::ChordResolution::MostSpecific; ///< Global chord shadowing policy.
+        // Initial profile bindings and global chord behavior
+        std::vector<Types::Binding::Definition> bindings{}; ///< Authored bindings copied into each new default Profile.
+        Types::Binding::ChordResolution chordResolution = Types::Binding::ChordResolution::MostSpecific; ///< Global chord policy.
     };
 } // namespace GameWIP::Action

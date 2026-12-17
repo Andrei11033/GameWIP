@@ -8,11 +8,12 @@ void testProfiles(TestSupport::Context &context)
         return;
     }
 
-    const Action::Types::ControlSelector keyA = fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
-    Action::Types::BindingDefinition defaultBinding = chordBinding("player.fire", "gameplay", std::span{&keyA, 1});
+    const Action::Types::Binding::ControlSelector keyA =
+        fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
+    Action::Types::Binding::Definition defaultBinding = chordBinding("player.fire", "gameplay", std::span{&keyA, 1});
 
     Action::MapDefinition definition = baseDefinition({{.key = "player.fire", .kind = Action::Types::ActionKind::Button}});
-    definition.defaultBindings.push_back(defaultBinding);
+    definition.bindings.push_back(defaultBinding);
     auto mapResult = Action::Map::create(std::move(definition));
     if(!context.expectTrue("valid map is created", mapResult.ok()))
     {
@@ -91,15 +92,15 @@ void testProfiles(TestSupport::Context &context)
     static_cast<void>(context.expectEq("duplicate action keys are rejected", Code::AlreadyExists, duplicateResult.status().code()));
 
     Action::MapDefinition invalidBinding = baseDefinition({{.key = "player.fire", .kind = Action::Types::ActionKind::Button}});
-    invalidBinding.defaultBindings.push_back(chordBinding("missing.action", "gameplay", std::span{&keyA, 1}));
+    invalidBinding.bindings.push_back(chordBinding("missing.action", "gameplay", std::span{&keyA, 1}));
     const auto invalidBindingResult = Action::Map::create(std::move(invalidBinding));
     static_cast<void>(context.expectEq("map rejects bindings for unknown actions", Code::NotFound, invalidBindingResult.status().code()));
 
     Action::MapDefinition invalidChordScale = baseDefinition({{.key = "player.fire", .kind = Action::Types::ActionKind::Button}});
-    Action::Types::ChordBinding chordWithInvalidScale{};
+    Action::Types::Binding::Chord chordWithInvalidScale{};
     chordWithInvalidScale.controls.push_back(keyA);
     chordWithInvalidScale.scale = std::numeric_limits<float>::quiet_NaN();
-    invalidChordScale.defaultBindings.push_back({
+    invalidChordScale.bindings.push_back({
         .actionKey = "player.fire",
         .contextKey = "gameplay",
         .source = std::move(chordWithInvalidScale),
@@ -108,11 +109,11 @@ void testProfiles(TestSupport::Context &context)
     static_cast<void>(context.expectEq("map rejects a non-finite chord scale", Code::InvalidArgument, invalidChordScaleResult.status().code()));
 
     Action::MapDefinition invalidThresholdScale = baseDefinition({{.key = "axis.high", .kind = Action::Types::ActionKind::Button}});
-    invalidThresholdScale.defaultBindings.push_back({
+    invalidThresholdScale.bindings.push_back({
         .actionKey = "axis.high",
         .contextKey = "gameplay",
         .source =
-            Action::Types::ThresholdBinding{
+            Action::Types::Binding::Threshold{
                 .control = fixture.selector("axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32),
                 .scale = std::numeric_limits<float>::infinity(),
             },

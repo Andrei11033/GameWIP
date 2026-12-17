@@ -3,8 +3,6 @@
 
 #include "runtime/actions/runtime_actions.h"
 
-#include "input/standard.h"
-
 #include <utility>
 
 namespace GameWIP::Game::Runtime
@@ -26,16 +24,6 @@ namespace GameWIP::Game::Runtime
         using Result = GameWIP::Status::Types::Result<void>;
 
         exitRequested_ = false;
-
-        // Escape control
-
-        const Action::Types::ControlSelector escape{
-            .element =
-                {
-                    .standard = Input::Standard::Key::Escape,
-                    .valueKind = Input::Types::ValueKind::Boolean,
-                },
-        };
 
         // Base application actions
 
@@ -63,15 +51,15 @@ namespace GameWIP::Game::Runtime
                             },
                     },
                 },
-            .defaultBindings =
+            .bindings =
                 {
                     {
                         .actionKey = "app.exit",
                         .contextKey = "primary",
                         .source =
-                            Action::Types::ChordBinding{
-                                .controls = {escape},
-                                .gesture = Action::Types::Press{},
+                            Action::Types::Binding::Chord{
+                                .controls = {Action::Standard::Key::Escape},
+                                .gesture = Action::Types::Binding::Press{},
                             },
                     },
                 },

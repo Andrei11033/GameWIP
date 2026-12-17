@@ -82,10 +82,10 @@ namespace GameWIP::Action
 
     Result<Profile> Map::makeDefaultProfile() const
     {
-        return makeProfile(definition().defaultBindings);
+        return makeProfile(definition().bindings);
     }
 
-    Result<Profile> Map::makeProfile(std::span<const Types::BindingDefinition> bindings) const
+    Result<Profile> Map::makeProfile(std::span<const Types::Binding::Definition> bindings) const
     {
         if(state_ == nullptr)
         {
@@ -102,7 +102,7 @@ namespace GameWIP::Action
             profile->map = state_;
             profile->bindings.reserve(bindings.size());
 
-            for(const Types::BindingDefinition &definition : bindings)
+            for(const Types::Binding::Definition &definition : bindings)
             {
                 if(const Status status = Internal::Helpers::validateBinding(*state_, definition); !status.ok())
                 {
@@ -110,7 +110,7 @@ namespace GameWIP::Action
                 }
 
                 profile->bindings.push_back({
-                    .id = Types::BindingId{profile->nextBindingId++},
+                    .id = Types::Binding::Id{profile->nextBindingId++},
                     .definition = definition,
                 });
             }

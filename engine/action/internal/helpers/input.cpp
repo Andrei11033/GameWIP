@@ -11,7 +11,7 @@
 namespace GameWIP::Action::Internal::Helpers
 {
 
-    Input::Types::DeviceSelector inputSelector(const Types::DeviceSelector &selector) noexcept
+    Input::Types::DeviceSelector inputSelector(const Types::Binding::DeviceSelector &selector) noexcept
     {
         return {
             .persistentKey = selector.persistentKey.has_value() ? std::optional<std::string_view>{*selector.persistentKey} : std::nullopt,
@@ -22,7 +22,7 @@ namespace GameWIP::Action::Internal::Helpers
         };
     }
 
-    Input::Types::ElementSelector inputSelector(const Types::ElementSelector &selector) noexcept
+    Input::Types::ElementSelector inputSelector(const Types::Binding::ElementSelector &selector) noexcept
     {
         return {
             .persistentKey = selector.persistentKey.has_value() ? std::optional<std::string_view>{*selector.persistentKey} : std::nullopt,
@@ -34,7 +34,10 @@ namespace GameWIP::Action::Internal::Helpers
         };
     }
 
-    bool matches(const Input::Types::DeviceInfo &device, const Input::Types::ElementInfo &element, const Types::ControlSelector &selector) noexcept
+    bool matches(
+        const Input::Types::DeviceInfo &device,
+        const Input::Types::ElementInfo &element,
+        const Types::Binding::ControlSelector &selector) noexcept
     {
         return Input::Query::matches(device, inputSelector(selector.device)) && Input::Query::matches(element, inputSelector(selector.element));
     }
@@ -194,17 +197,17 @@ namespace GameWIP::Action::Internal::Helpers
             value);
     }
 
-    const Types::ControlSelector *selectorAt(const Types::BindingSource &source, std::size_t index) noexcept
+    const Types::Binding::ControlSelector *selectorAt(const Types::Binding::Source &source, std::size_t index) noexcept
     {
         return std::visit(
-            [index](const auto &value) -> const Types::ControlSelector *
+            [index](const auto &value) -> const Types::Binding::ControlSelector *
             {
                 using Source = std::decay_t<decltype(value)>;
-                if constexpr(std::is_same_v<Source, Types::ChordBinding>)
+                if constexpr(std::is_same_v<Source, Types::Binding::Chord>)
                 {
                     return index < value.controls.size() ? &value.controls[index] : nullptr;
                 }
-                else if constexpr(std::is_same_v<Source, Types::ThresholdBinding> || std::is_same_v<Source, Types::ValueBinding>)
+                else if constexpr(std::is_same_v<Source, Types::Binding::Threshold> || std::is_same_v<Source, Types::Binding::Value>)
                 {
                     return index == 0 ? &value.control : nullptr;
                 }
@@ -216,17 +219,17 @@ namespace GameWIP::Action::Internal::Helpers
             source);
     }
 
-    std::size_t selectorCount(const Types::BindingSource &source) noexcept
+    std::size_t selectorCount(const Types::Binding::Source &source) noexcept
     {
         return std::visit(
             [](const auto &value) -> std::size_t
             {
                 using Source = std::decay_t<decltype(value)>;
-                if constexpr(std::is_same_v<Source, Types::ChordBinding>)
+                if constexpr(std::is_same_v<Source, Types::Binding::Chord>)
                 {
                     return value.controls.size();
                 }
-                else if constexpr(std::is_same_v<Source, Types::ThresholdBinding> || std::is_same_v<Source, Types::ValueBinding>)
+                else if constexpr(std::is_same_v<Source, Types::Binding::Threshold> || std::is_same_v<Source, Types::Binding::Value>)
                 {
                     return 1;
                 }
@@ -235,17 +238,17 @@ namespace GameWIP::Action::Internal::Helpers
             source);
     }
 
-    Types::Gesture gesture(const Types::BindingSource &source) noexcept
+    Types::Binding::Gesture gesture(const Types::Binding::Source &source) noexcept
     {
         return std::visit(
-            [](const auto &value) -> Types::Gesture
+            [](const auto &value) -> Types::Binding::Gesture
             {
                 using Source = std::decay_t<decltype(value)>;
-                if constexpr(std::is_same_v<Source, Types::ChordBinding> || std::is_same_v<Source, Types::ThresholdBinding>)
+                if constexpr(std::is_same_v<Source, Types::Binding::Chord> || std::is_same_v<Source, Types::Binding::Threshold>)
                 {
                     return value.gesture;
                 }
-                return Types::Press{};
+                return Types::Binding::Press{};
             },
             source);
     }

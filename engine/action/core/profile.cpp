@@ -53,40 +53,40 @@ namespace GameWIP::Action
     Profile &Profile::operator=(Profile &&) noexcept = default;
     Profile::~Profile() = default;
 
-    std::span<const Types::BindingInfo> Profile::bindings() const noexcept
+    std::span<const Types::Binding::Info> Profile::bindings() const noexcept
     {
-        return state_ == nullptr ? std::span<const Types::BindingInfo>{} : std::span<const Types::BindingInfo>{state_->bindings};
+        return state_ == nullptr ? std::span<const Types::Binding::Info>{} : std::span<const Types::Binding::Info>{state_->bindings};
     }
 
-    Result<Types::BindingId> Profile::addBinding(Types::BindingDefinition binding)
+    Result<Types::Binding::Id> Profile::addBinding(Types::Binding::Definition binding)
     {
         if(state_ == nullptr || state_->map == nullptr)
         {
-            return Result<Types::BindingId>::failure(failure(Code::NotOpen));
+            return Result<Types::Binding::Id>::failure(failure(Code::NotOpen));
         }
         if(state_->nextBindingId == 0)
         {
-            return Result<Types::BindingId>::failure(failure(Code::SizeLimitExceeded));
+            return Result<Types::Binding::Id>::failure(failure(Code::SizeLimitExceeded));
         }
         if(const Status status = Internal::Helpers::validateBinding(*state_->map, binding); !status.ok())
         {
-            return Result<Types::BindingId>::failure(status);
+            return Result<Types::Binding::Id>::failure(status);
         }
 
         try
         {
-            const Types::BindingId id{state_->nextBindingId};
+            const Types::Binding::Id id{state_->nextBindingId};
             state_->bindings.push_back({.id = id, .definition = std::move(binding)});
             ++state_->nextBindingId;
-            return Result<Types::BindingId>::success(id);
+            return Result<Types::Binding::Id>::success(id);
         }
         catch(const std::bad_alloc &)
         {
-            return Result<Types::BindingId>::failure(failure(Code::OutOfMemory));
+            return Result<Types::Binding::Id>::failure(failure(Code::OutOfMemory));
         }
     }
 
-    Result<void> Profile::replaceBinding(Types::BindingId id, Types::BindingDefinition binding)
+    Result<void> Profile::replaceBinding(Types::Binding::Id id, Types::Binding::Definition binding)
     {
         if(state_ == nullptr || state_->map == nullptr)
         {
@@ -107,7 +107,7 @@ namespace GameWIP::Action
         return Result<void>::success();
     }
 
-    Result<void> Profile::removeBinding(Types::BindingId id) noexcept
+    Result<void> Profile::removeBinding(Types::Binding::Id id) noexcept
     {
         if(state_ == nullptr)
         {
@@ -124,7 +124,7 @@ namespace GameWIP::Action
         return Result<void>::success();
     }
 
-    Result<void> Profile::setBindingEnabled(Types::BindingId id, bool enabled) noexcept
+    Result<void> Profile::setBindingEnabled(Types::Binding::Id id, bool enabled) noexcept
     {
         if(state_ == nullptr)
         {
@@ -195,15 +195,18 @@ namespace GameWIP::Action
     }
     BindingBuilder::~BindingBuilder() = default;
 
-    BindingBuilder &BindingBuilder::chord(std::span<const Types::ControlSelector> controls, Types::Gesture gesture)
+    BindingBuilder &BindingBuilder::chord(std::span<const Types::Binding::ControlSelector> controls, Types::Binding::Gesture gesture)
     {
         source_ = ChordView{.controls = controls, .gesture = std::move(gesture)};
         return *this;
     }
 
-    BindingBuilder &BindingBuilder::threshold(Types::ControlSelector control, Types::AxisThreshold threshold, Types::Gesture gesture)
+    BindingBuilder &BindingBuilder::threshold(
+        Types::Binding::ControlSelector control,
+        Types::Binding::AxisThreshold threshold,
+        Types::Binding::Gesture gesture)
     {
-        source_ = Types::ThresholdBinding{
+        source_ = Types::Binding::Threshold{
             .control = std::move(control),
             .threshold = threshold,
             .gesture = std::move(gesture),
@@ -212,12 +215,12 @@ namespace GameWIP::Action
     }
 
     BindingBuilder &BindingBuilder::value(
-        Types::ControlSelector control,
+        Types::Binding::ControlSelector control,
         std::uint8_t sourceComponent,
         Types::ActionComponent target,
-        Types::ValueSettings settings)
+        Types::Binding::ValueSettings settings)
     {
-        source_ = Types::ValueBinding{
+        source_ = Types::Binding::Value{
             .control = std::move(control),
             .sourceComponent = sourceComponent,
             .target = target,
@@ -228,70 +231,70 @@ namespace GameWIP::Action
 
     BindingBuilder &BindingBuilder::text(std::optional<Input::Types::SurfaceId> surface)
     {
-        source_ = Types::TextBinding{.surface = surface};
+        source_ = Types::Binding::Text{.surface = surface};
         return *this;
     }
 
-    Result<Types::BindingId> BindingBuilder::commit()
+    Result<Types::Binding::Id> BindingBuilder::commit()
     {
         if(committed_ || profile_ == nullptr)
         {
-            return Result<Types::BindingId>::failure(failure(Code::AlreadyExists));
+            return Result<Types::Binding::Id>::failure(failure(Code::AlreadyExists));
         }
 
         try
         {
             if(profile_->state_ == nullptr || profile_->state_->map == nullptr)
             {
-                return Result<Types::BindingId>::failure(failure(Code::NotOpen));
+                return Result<Types::Binding::Id>::failure(failure(Code::NotOpen));
             }
             if(!action_.isValid() || !context_.isValid())
             {
-                return Result<Types::BindingId>::failure(failure(Code::NotFound));
+                return Result<Types::Binding::Id>::failure(failure(Code::NotFound));
             }
 
             const MapDefinition &map = profile_->state_->map->definition;
             if(action_.value > map.actions.size() || context_.value > map.contexts.size())
             {
-                return Result<Types::BindingId>::failure(failure(Code::NotFound));
+                return Result<Types::Binding::Id>::failure(failure(Code::NotFound));
             }
 
-            Types::BindingDefinition definition{
+            Types::Binding::Definition definition{
                 .actionKey = map.actions[static_cast<std::size_t>(action_.value - 1)].key,
                 .contextKey = map.contexts[static_cast<std::size_t>(context_.value - 1)].key,
             };
 
             if(const auto *chord = std::get_if<ChordView>(&source_); chord != nullptr)
             {
-                Types::ChordBinding binding{};
+                Types::Binding::Chord binding{};
                 binding.controls.assign(chord->controls.begin(), chord->controls.end());
                 binding.gesture = chord->gesture;
                 definition.source = std::move(binding);
             }
-            else if(const auto *threshold = std::get_if<Types::ThresholdBinding>(&source_); threshold != nullptr)
+            else if(const auto *threshold = std::get_if<Types::Binding::Threshold>(&source_); threshold != nullptr)
             {
                 definition.source = *threshold;
             }
-            else if(const auto *value = std::get_if<Types::ValueBinding>(&source_); value != nullptr)
+            else if(const auto *value = std::get_if<Types::Binding::Value>(&source_); value != nullptr)
             {
                 definition.source = *value;
             }
-            else if(const auto *text = std::get_if<Types::TextBinding>(&source_); text != nullptr)
+            else if(const auto *text = std::get_if<Types::Binding::Text>(&source_); text != nullptr)
             {
                 definition.source = *text;
             }
             else
             {
-                return Result<Types::BindingId>::failure(failure(Code::InvalidArgument));
+                return Result<Types::Binding::Id>::failure(failure(Code::InvalidArgument));
             }
 
-            Result<Types::BindingId> result = profile_->addBinding(std::move(definition));
+            Result<Types::Binding::Id> result = profile_->addBinding(std::move(definition));
             committed_ = result.ok();
             return result;
         }
         catch(const std::bad_alloc &)
         {
-            return Result<Types::BindingId>::failure(failure(Code::OutOfMemory));
+            return Result<Types::Binding::Id>::failure(failure(Code::OutOfMemory));
         }
     }
 } // namespace GameWIP::Action

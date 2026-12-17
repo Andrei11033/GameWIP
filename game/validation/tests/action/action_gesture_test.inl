@@ -11,7 +11,8 @@ void testGesturesAndContexts(TestSupport::Context &context)
     CallbackCounts gameplayCallbacks{};
     CallbackCounts menuCallbacks{};
     CallbackCounts releaseCallbacks{};
-    const Action::Types::ControlSelector keyA = fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
+    const Action::Types::Binding::ControlSelector keyA =
+        fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
 
     Action::MapDefinition definition = baseDefinition({
         {.key = "player.fire", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(gameplayCallbacks)},
@@ -19,11 +20,11 @@ void testGesturesAndContexts(TestSupport::Context &context)
         {.key = "player.release",
          .kind = Action::Types::ActionKind::Button,
          .callbacks = callbacks(releaseCallbacks),
-         .allowedTriggers = {Action::Types::TriggerKind::Release}},
+         .allowedTriggers = {Action::Types::Binding::TriggerKind::Release}},
     });
-    definition.defaultBindings.push_back(chordBinding("player.fire", "gameplay", std::span{&keyA, 1}));
-    definition.defaultBindings.push_back(chordBinding("menu.select", "menu", std::span{&keyA, 1}));
-    definition.defaultBindings.push_back(chordBinding("player.release", "gameplay", std::span{&keyA, 1}, Action::Types::Release{}));
+    definition.bindings.push_back(chordBinding("player.fire", "gameplay", std::span{&keyA, 1}));
+    definition.bindings.push_back(chordBinding("menu.select", "menu", std::span{&keyA, 1}));
+    definition.bindings.push_back(chordBinding("player.release", "gameplay", std::span{&keyA, 1}, Action::Types::Binding::Release{}));
 
     auto mapResult = Action::Map::create(std::move(definition));
     if(!context.expectTrue("gesture map is valid", mapResult.ok()))
@@ -68,7 +69,8 @@ void testGesturesAndContexts(TestSupport::Context &context)
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
     static_cast<void>(context.expectTrue("Gameplay release is processed", fixture.update(processor)));
     static_cast<void>(context.expectEq("Release gesture fires while its context is active", 1, releaseCallbacks.triggered));
-    static_cast<void>(context.expectEq("Release gesture identifies its event", Action::Types::TriggerKind::Release, releaseCallbacks.lastTrigger));
+    static_cast<void>(
+        context.expectEq("Release gesture identifies its event", Action::Types::Binding::TriggerKind::Release, releaseCallbacks.lastTrigger));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
     static_cast<void>(context.expectTrue("Gameplay binding can activate again", fixture.update(processor)));
@@ -102,11 +104,12 @@ void testDescriptorRefreshKeepsHeldControls(TestSupport::Context &context)
     }
 
     CallbackCounts counts{};
-    const Action::Types::ControlSelector keyA = fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
+    const Action::Types::Binding::ControlSelector keyA =
+        fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
     Action::MapDefinition definition = baseDefinition({
         {.key = "player.fire", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(counts)},
     });
-    definition.defaultBindings.push_back(chordBinding("player.fire", "gameplay", std::span{&keyA, 1}));
+    definition.bindings.push_back(chordBinding("player.fire", "gameplay", std::span{&keyA, 1}));
 
     auto mapResult = Action::Map::create(std::move(definition));
     if(!context.expectTrue("descriptor refresh map is valid", mapResult.ok()))
@@ -129,20 +132,22 @@ void testDescriptorRefreshKeepsHeldControls(TestSupport::Context &context)
     }
 
     Action::Processor processor = std::move(processorResult).value();
-    const Action::Types::BindingId binding = processor.profile().bindings().front().id;
+    const Action::Types::Binding::Id binding = processor.profile().bindings().front().id;
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
     static_cast<void>(context.expectTrue("initial key state is processed", fixture.update(processor)));
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
     static_cast<void>(context.expectTrue("key press activates the action", fixture.update(processor)));
-    static_cast<void>(context.expectEq("held binding resolves", Action::Types::BindingStatus::Ready, processor.bindingStatus(binding)));
+    static_cast<void>(context.expectEq("held binding resolves", Action::Types::Binding::Status::Ready, processor.bindingStatus(binding)));
 
     Input::Types::ElementId unrelatedAxis{};
     static_cast<void>(context.expectTrue("unrelated device is added", fixture.addSecondaryAxis("unrelated-device", "unrelated-axis", unrelatedAxis)));
     static_cast<void>(context.expectTrue("descriptor update is processed", fixture.update(processor)));
 
     const Action::Types::ActionState *state = processor.state(*action);
-    static_cast<void>(
-        context.expectEq("binding remains resolved after descriptor change", Action::Types::BindingStatus::Ready, processor.bindingStatus(binding)));
+    static_cast<void>(context.expectEq(
+        "binding remains resolved after descriptor change",
+        Action::Types::Binding::Status::Ready,
+        processor.bindingStatus(binding)));
     static_cast<void>(context.expectTrue("unrelated descriptor change preserves the held action", state != nullptr && state->active));
     static_cast<void>(context.expectEq("unrelated descriptor change does not deactivate the action", 0, counts.deactivated));
 
@@ -164,22 +169,23 @@ void testUnknownInputBaseline(TestSupport::Context &context)
 
     CallbackCounts keyCallbacks{};
     CallbackCounts axisCallbacks{};
-    const Action::Types::ControlSelector key = fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
-    const Action::Types::ControlSelector axis = fixture.selector("axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32);
+    const Action::Types::Binding::ControlSelector key =
+        fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
+    const Action::Types::Binding::ControlSelector axis = fixture.selector("axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32);
     Action::MapDefinition definition = baseDefinition({
         {.key = "key.press", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(keyCallbacks)},
         {.key = "axis.high", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(axisCallbacks)},
     });
-    definition.defaultBindings.push_back(chordBinding("key.press", "gameplay", std::span{&key, 1}));
-    definition.defaultBindings.push_back({
+    definition.bindings.push_back(chordBinding("key.press", "gameplay", std::span{&key, 1}));
+    definition.bindings.push_back({
         .actionKey = "axis.high",
         .contextKey = "gameplay",
         .source =
-            Action::Types::ThresholdBinding{
+            Action::Types::Binding::Threshold{
                 .control = axis,
                 .threshold =
                     {
-                        .condition = Action::Types::AxisCondition::Above,
+                        .condition = Action::Types::Binding::AxisCondition::Above,
                         .activationHigh = 0.7F,
                         .releaseHigh = 0.5F,
                     },
@@ -234,14 +240,15 @@ void testProfileApplyDuringContextChange(TestSupport::Context &context)
     }
 
     ProfileApplyAttempt attempt{};
-    const Action::Types::ControlSelector keyA = fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
+    const Action::Types::Binding::ControlSelector keyA =
+        fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
     Action::ActionDefinition action{
         .key = "player.fire",
         .kind = Action::Types::ActionKind::Button,
         .callbacks = {.userData = &attempt, .onDeactivated = applyProfileOnDeactivated},
     };
     Action::MapDefinition definition = baseDefinition({std::move(action)});
-    definition.defaultBindings.push_back(chordBinding("player.fire", "gameplay", std::span{&keyA, 1}));
+    definition.bindings.push_back(chordBinding("player.fire", "gameplay", std::span{&keyA, 1}));
     auto mapResult = Action::Map::create(std::move(definition));
     if(!context.expectTrue("map with context callback is created", mapResult.ok()))
     {
@@ -290,39 +297,43 @@ void testGestureTiming(TestSupport::Context &context)
     CallbackCounts tapCallbacks{};
     CallbackCounts repeatCallbacks{};
     CallbackCounts zeroDelayRepeatCallbacks{};
-    const Action::Types::ControlSelector keyA = fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
+    const Action::Types::Binding::ControlSelector keyA =
+        fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
 
     Action::MapDefinition definition = baseDefinition({
         {.key = "hold",
          .kind = Action::Types::ActionKind::Button,
          .callbacks = callbacks(holdCallbacks),
-         .allowedTriggers = {Action::Types::TriggerKind::Hold}},
+         .allowedTriggers = {Action::Types::Binding::TriggerKind::Hold}},
         {.key = "double-tap",
          .kind = Action::Types::ActionKind::Button,
          .callbacks = callbacks(tapCallbacks),
-         .allowedTriggers = {Action::Types::TriggerKind::Tap}},
+         .allowedTriggers = {Action::Types::Binding::TriggerKind::Tap}},
         {.key = "repeat",
          .kind = Action::Types::ActionKind::Button,
          .callbacks = callbacks(repeatCallbacks),
-         .allowedTriggers = {Action::Types::TriggerKind::Repeat}},
+         .allowedTriggers = {Action::Types::Binding::TriggerKind::Repeat}},
         {.key = "zero-delay-repeat",
          .kind = Action::Types::ActionKind::Button,
          .callbacks = callbacks(zeroDelayRepeatCallbacks),
-         .allowedTriggers = {Action::Types::TriggerKind::Repeat}},
+         .allowedTriggers = {Action::Types::Binding::TriggerKind::Repeat}},
     });
-    definition.defaultBindings.push_back(chordBinding("hold", "gameplay", std::span{&keyA, 1}, Action::Types::Hold{Action::Types::Seconds{0.09F}}));
-    definition.defaultBindings.push_back(
-        chordBinding("double-tap", "gameplay", std::span{&keyA, 1}, Action::Types::Tap{.count = 2, .maximumDuration = Action::Types::Seconds{0.2F}}));
-    definition.defaultBindings.push_back(chordBinding(
+    definition.bindings.push_back(chordBinding("hold", "gameplay", std::span{&keyA, 1}, Action::Types::Binding::Hold{Action::Types::Seconds{0.09F}}));
+    definition.bindings.push_back(chordBinding(
+        "double-tap",
+        "gameplay",
+        std::span{&keyA, 1},
+        Action::Types::Binding::Tap{.count = 2, .maximumDuration = Action::Types::Seconds{0.2F}}));
+    definition.bindings.push_back(chordBinding(
         "repeat",
         "gameplay",
         std::span{&keyA, 1},
-        Action::Types::Repeat{.initialDelay = Action::Types::Seconds{0.04F}, .interval = Action::Types::Seconds{0.02F}}));
-    definition.defaultBindings.push_back(chordBinding(
+        Action::Types::Binding::Repeat{.initialDelay = Action::Types::Seconds{0.04F}, .interval = Action::Types::Seconds{0.02F}}));
+    definition.bindings.push_back(chordBinding(
         "zero-delay-repeat",
         "gameplay",
         std::span{&keyA, 1},
-        Action::Types::Repeat{.initialDelay = Action::Types::Seconds{0.0F}, .interval = Action::Types::Seconds{0.09F}}));
+        Action::Types::Binding::Repeat{.initialDelay = Action::Types::Seconds{0.0F}, .interval = Action::Types::Seconds{0.09F}}));
 
     auto mapResult = Action::Map::create(std::move(definition));
     if(!context.expectTrue("timed gesture map is valid", mapResult.ok()))
@@ -373,7 +384,7 @@ void testGestureTiming(TestSupport::Context &context)
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
     static_cast<void>(context.expectTrue("second tap release completes the gesture", fixture.update(processor, 0.01F)));
     static_cast<void>(context.expectEq("two taps emit one Tap trigger", 1, tapCallbacks.triggered));
-    static_cast<void>(context.expectEq("Tap trigger is identified", Action::Types::TriggerKind::Tap, tapCallbacks.lastTrigger));
+    static_cast<void>(context.expectEq("Tap trigger is identified", Action::Types::Binding::TriggerKind::Tap, tapCallbacks.lastTrigger));
 
     const Action::Types::ActionState *holdState = processor.state(*holdAction);
     const Action::Types::ActionState *repeatState = processor.state(*repeatAction);
@@ -394,19 +405,19 @@ void testThresholdHysteresis(TestSupport::Context &context)
     }
 
     CallbackCounts callbacksForAxis{};
-    const Action::Types::ControlSelector axis = fixture.selector("axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32);
+    const Action::Types::Binding::ControlSelector axis = fixture.selector("axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32);
     Action::MapDefinition definition = baseDefinition({
         {.key = "throttle.active", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(callbacksForAxis)},
     });
-    definition.defaultBindings.push_back({
+    definition.bindings.push_back({
         .actionKey = "throttle.active",
         .contextKey = "gameplay",
         .source =
-            Action::Types::ThresholdBinding{
+            Action::Types::Binding::Threshold{
                 .control = axis,
                 .threshold =
                     {
-                        .condition = Action::Types::AxisCondition::Above,
+                        .condition = Action::Types::Binding::AxisCondition::Above,
                         .activationHigh = 0.7F,
                         .releaseHigh = 0.5F,
                     },
