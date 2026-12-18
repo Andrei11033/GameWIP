@@ -33,7 +33,6 @@ namespace GameWIP::Game::Runtime::Internal
         GameWIP::Desktop::ProgressDialog dialog_{};
         std::optional<Action::Types::Binding::Id> binding_{};
         std::string actionKey_{};
-        std::string controlName_{};
 
         // Throttled refresh cadence
         std::chrono::steady_clock::time_point nextUpdate_{};
