@@ -183,13 +183,13 @@ R01 is complete when:
 - [x] Manual validation exists for behavior that requires a real window.
 - [ ] Every new engine library has public API documentation, a quick start,
   examples, validation guidance, troubleshooting guidance, and backend notes.
-  Desktop meets this gate. Input has a landing page and quick start but still
-  needs the remaining focused guides; Action and WindowManager remain reference
-  code.
-- [x] Package and installed-consumer validation cover the maintained Desktop
-  and Input libraries.
-- [ ] Add package and installed-consumer validation if Action or WindowManager
-  is promoted from reference code to a maintained installable library.
+  Desktop meets this gate. Input still needs focused guides. Action is a
+  maintained library with a public API manual; focused quick-start and
+  troubleshooting guides remain open. WindowManager remains reference code.
+- [x] Package and installed-consumer validation cover the maintained Desktop,
+  Input, and Action libraries.
+- [ ] Add package and installed-consumer validation if WindowManager is promoted
+  to a maintained installable library.
 - [TBD] WindowManager multi-window policy and Input controller support.
 
 Binding persistence in R01 is configuration persistence, not creation or world

@@ -95,9 +95,10 @@ docs/         Product direction and developer documentation.
 build/        Setup-managed dependency caches and generated build output.
 ```
 
-`engine/desktop` and `engine/input` are the supported, maintained engine
-libraries. `engine/action` and `engine/window_manager` remain reference sources
-excluded from normal builds and are not supported consumer APIs. See the
+`engine/desktop`, `engine/input`, and `engine/action` are supported, maintained
+engine libraries with documented public APIs. `engine/window_manager` remains
+reference source excluded from normal builds and is not a supported consumer
+API. See the
 [engine boundary in the developer manual](docs/doxygen/project_structure.md#engine-libraries-and-reference-code).
 
 ## License

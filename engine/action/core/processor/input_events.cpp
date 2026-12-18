@@ -324,6 +324,8 @@ namespace GameWIP::Action::Internal
         {
             BindingRuntime &binding = state.bindings[bindingIndex];
             const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
+            const auto *chord = std::get_if<Types::Binding::Chord>(&info.definition.source);
+            const bool orderedChord = chord != nullptr && chord->orderPolicy == Types::Binding::ChordOrderPolicy::ListedOrder;
             const auto action = Helpers::actionIndex(*state.map, info.definition.actionKey);
             if(!action.has_value())
             {
@@ -355,8 +357,13 @@ namespace GameWIP::Action::Internal
                     continue;
                 }
 
+                const bool selectorWasActive = orderedChord && chordSelectorHeld(binding, control.ref.device, control.selectorIndex);
                 bool controlChanged = false;
                 updateControlFromEvent(control, event, contextEffective && intervalContinuous, controlChanged);
+                if(orderedChord)
+                {
+                    updateChordSelectorSequence(info, binding, control.ref.device, control.selectorIndex, selectorWasActive, event.sequence);
+                }
                 changed |= controlChanged;
                 if(controlChanged)
                 {
@@ -365,6 +372,14 @@ namespace GameWIP::Action::Internal
                         device->lastSequence = event.sequence;
                         device->triggerControl = control.ref;
                     }
+                }
+            }
+
+            if(disconnect && orderedChord)
+            {
+                if(ChordOrderDeviceRuntime *orderState = chordOrderDeviceRuntime(binding, disconnectedDevice); orderState != nullptr)
+                {
+                    std::fill(orderState->selectorSequences.begin(), orderState->selectorSequences.end(), 0);
                 }
             }
 

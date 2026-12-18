@@ -123,12 +123,14 @@ namespace GameWIP::Action::Internal
 
         if(!info.enabled)
         {
+            runtime.chordOrderDevices.clear();
             runtime.status = Types::Binding::Status::Disabled;
             runtime.resolved = true;
             return;
         }
         if(std::holds_alternative<Types::Binding::Text>(info.definition.source))
         {
+            runtime.chordOrderDevices.clear();
             runtime.status = Types::Binding::Status::Ready;
             runtime.resolved = true;
             return;
@@ -326,6 +328,7 @@ namespace GameWIP::Action::Internal
                         runtime.status = Types::Binding::Status::Ambiguous;
                         runtime.controls.clear();
                         runtime.devices.clear();
+                        runtime.chordOrderDevices.clear();
                         runtime.resolved = true;
                         return;
                     }
@@ -376,6 +379,44 @@ namespace GameWIP::Action::Internal
             {
                 runtime.controls.clear();
                 runtime.devices.clear();
+                runtime.chordOrderDevices.clear();
+            }
+            else if(
+                const auto *chord = std::get_if<Types::Binding::Chord>(&info.definition.source);
+                chord != nullptr && chord->orderPolicy == Types::Binding::ChordOrderPolicy::ListedOrder)
+            {
+                std::erase_if(
+                    runtime.chordOrderDevices,
+                    [&runtime](const ChordOrderDeviceRuntime &orderState)
+                    {
+                        return deviceRuntime(runtime, orderState.device) == nullptr;
+                    });
+                for(const BindingDeviceRuntime &deviceState : runtime.devices)
+                {
+                    ChordOrderDeviceRuntime *orderState = chordOrderDeviceRuntime(runtime, deviceState.device);
+                    if(orderState == nullptr)
+                    {
+                        runtime.chordOrderDevices.push_back({.device = deviceState.device});
+                        orderState = &runtime.chordOrderDevices.back();
+                    }
+                    if(orderState->selectorSequences.size() != selectorCount)
+                    {
+                        orderState->selectorSequences.assign(selectorCount, 0);
+                    }
+
+                    // Drop order history for selectors with no held match after re-resolution.
+                    for(std::size_t selectorIndex = 0; selectorIndex < selectorCount; ++selectorIndex)
+                    {
+                        if(!chordSelectorHeld(runtime, deviceState.device, selectorIndex))
+                        {
+                            orderState->selectorSequences[selectorIndex] = 0;
+                        }
+                    }
+                }
+            }
+            else
+            {
+                runtime.chordOrderDevices.clear();
             }
             runtime.resolved = true;
             return;
@@ -386,6 +427,7 @@ namespace GameWIP::Action::Internal
             runtime.controls.clear();
             runtime.devices.clear();
         }
+        runtime.chordOrderDevices.clear();
         runtime.resolved = true;
     }
 
@@ -427,5 +469,29 @@ namespace GameWIP::Action::Internal
                 return candidate.device == device;
             });
         return found == binding.devices.end() ? nullptr : &*found;
+    }
+
+    [[nodiscard]] ChordOrderDeviceRuntime *chordOrderDeviceRuntime(BindingRuntime &binding, Input::Types::DeviceId device) noexcept
+    {
+        const auto found = std::find_if(
+            binding.chordOrderDevices.begin(),
+            binding.chordOrderDevices.end(),
+            [device](const ChordOrderDeviceRuntime &candidate)
+            {
+                return candidate.device == device;
+            });
+        return found == binding.chordOrderDevices.end() ? nullptr : &*found;
+    }
+
+    [[nodiscard]] const ChordOrderDeviceRuntime *chordOrderDeviceRuntime(const BindingRuntime &binding, Input::Types::DeviceId device) noexcept
+    {
+        const auto found = std::find_if(
+            binding.chordOrderDevices.begin(),
+            binding.chordOrderDevices.end(),
+            [device](const ChordOrderDeviceRuntime &candidate)
+            {
+                return candidate.device == device;
+            });
+        return found == binding.chordOrderDevices.end() ? nullptr : &*found;
     }
 } // namespace GameWIP::Action::Internal

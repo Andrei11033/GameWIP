@@ -58,6 +58,35 @@ namespace GameWIP::Action::Internal
         if(const auto *chord = std::get_if<Types::Binding::Chord>(&definition.source); chord != nullptr)
         {
             const std::size_t count = chord->controls.size();
+            if(chord->orderPolicy == Types::Binding::ChordOrderPolicy::ListedOrder)
+            {
+                const ChordOrderDeviceRuntime *orderState = chordOrderDeviceRuntime(runtime, device);
+                if(orderState == nullptr || orderState->selectorSequences.size() != count)
+                {
+                    return false;
+                }
+
+                std::uint64_t previousSequence = 0;
+                for(std::size_t selectorIndex = 0; selectorIndex < count; ++selectorIndex)
+                {
+                    const bool groupActive = std::any_of(
+                        runtime.controls.begin(),
+                        runtime.controls.end(),
+                        [device, selectorIndex](const ResolvedControl &control)
+                        {
+                            return control.ref.device == device && control.selectorIndex == selectorIndex && control.active && control.armed;
+                        });
+                    const std::uint64_t sequence = orderState->selectorSequences[selectorIndex];
+                    if(!groupActive || sequence == 0 || sequence <= previousSequence)
+                    {
+                        return false;
+                    }
+                    previousSequence = sequence;
+                }
+
+                return count != 0;
+            }
+
             for(std::size_t selectorIndex = 0; selectorIndex < count; ++selectorIndex)
             {
                 const bool groupActive = std::any_of(
@@ -110,6 +139,37 @@ namespace GameWIP::Action::Internal
             }
         }
         return false;
+    }
+
+    void updateChordSelectorSequence(
+        const Types::Binding::Info &info,
+        BindingRuntime &binding,
+        Input::Types::DeviceId device,
+        std::size_t selectorIndex,
+        bool wasActive,
+        std::uint64_t sequence) noexcept
+    {
+        const auto *chord = std::get_if<Types::Binding::Chord>(&info.definition.source);
+        if(chord == nullptr || chord->orderPolicy != Types::Binding::ChordOrderPolicy::ListedOrder || selectorIndex >= chord->controls.size())
+        {
+            return;
+        }
+
+        ChordOrderDeviceRuntime *orderState = chordOrderDeviceRuntime(binding, device);
+        if(orderState == nullptr || orderState->selectorSequences.size() != chord->controls.size())
+        {
+            return;
+        }
+
+        const bool active = chordSelectorHeld(binding, device, selectorIndex);
+        if(!active)
+        {
+            orderState->selectorSequences[selectorIndex] = 0;
+        }
+        else if(!wasActive && orderState->selectorSequences[selectorIndex] == 0)
+        {
+            orderState->selectorSequences[selectorIndex] = sequence;
+        }
     }
 
     void emitTriggered(

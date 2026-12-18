@@ -71,7 +71,9 @@ from `Profile::bindings()` and restore them with `Map::makeProfile()`.
 A binding names one action and has one source. The action's context list
 determines where all its bindings are active:
 
-- `Action::Types::Binding::Chord` combines one or more Boolean controls in any press order.
+- `Action::Types::Binding::Chord` combines one or more Boolean controls and
+  accepts any press order by default. `ChordOrderPolicy::ListedOrder` requires
+  controls to activate in the order stored in `controls`.
 - `Action::Types::Binding::Threshold` turns an absolute numeric component into a gesture using
   separate activation and release bounds. Bounds are compared after the binding's
   value settings; with the defaults, they use the component's reported numeric
@@ -139,6 +141,14 @@ of an active longer chord in the same context is shadowed. It remains shadowed
 until all of its controls are released. `Independent` disables chord
 shadowing. Overlapping selectors that would let one physical control satisfy
 multiple chord members are reported as ambiguous.
+
+Chords accept any control press order by default. Set a chord's
+`orderPolicy` to `ChordOrderPolicy::ListedOrder` to require its selectors to
+become active in the order stored in `controls`, while every earlier control
+remains held. Captured chords retain their press order, so a profile can use
+that order directly when creating an ordered binding. Releasing a selector
+clears its place in the sequence; it can be pressed again after earlier
+selectors to complete the chord.
 
 ## Device and control resolution
 
@@ -232,6 +242,22 @@ not need to ask the user to select absolute versus relative input again.
 the map's exclusive binding-capture context. Use `createCaptureOnly()` to
 review the control before binding, or `createAndBind()` to apply a binding
 recipe automatically.
+
+`BindingCapture::isChordComplete(expected)` checks whether the controls observed
+so far match every expected selector. Each expected selector must match a
+different captured control. It can provide early UI feedback while capture
+waits for all controls to be released; it returns false after cancellation,
+interruption, or timeout.
+
+`controlsToString()` formats standard controls with common English labels,
+includes available HID identity fields and selector filters, and uses generic
+identities for controls without a common name. It is a display aid, not a
+replacement for the selectors or a localization system.
+
+`Profile::findBindingsForAction(actionKey)` returns the binding IDs associated
+with an action. A valid profile with no matching bindings returns a successful
+empty list; an invalid profile returns `NotOpen`. The IDs are profile-local and
+should not be saved as persistent identifiers.
 
 ## Related pages
 

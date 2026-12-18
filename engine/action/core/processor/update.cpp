@@ -6,6 +6,7 @@
 #include "action/internal/processor_helpers.h"
 #include "status/result.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <new>
@@ -106,6 +107,10 @@ namespace GameWIP::Action
                     device.repeatSeconds = 0.0F;
                     device.tapGapSeconds = 0.0F;
                     device.tapCount = 0;
+                }
+                for(Internal::ChordOrderDeviceRuntime &orderState : binding.chordOrderDevices)
+                {
+                    std::fill(orderState.selectorSequences.begin(), orderState.selectorSequences.end(), 0);
                 }
             }
         }

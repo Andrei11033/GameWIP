@@ -34,6 +34,56 @@ void testProfiles(TestSupport::Context &context)
     Action::Profile profile = std::move(profileResult).value();
     static_cast<void>(context.expectEq("default binding is copied into profile", std::size_t{1}, profile.bindings().size()));
 
+    const auto fireBindings = profile.findBindingsForAction("player.fire");
+    static_cast<void>(context.expectTrue(
+        "profile lookup returns bindings for an action",
+        fireBindings.ok() && fireBindings.value().size() == 1 && fireBindings.value()[0] == profile.bindings()[0].id));
+    const auto missingBindings = profile.findBindingsForAction("player.missing");
+    static_cast<void>(
+        context.expectTrue("profile lookup returns an empty list for an unbound action", missingBindings.ok() && missingBindings.value().empty()));
+    const Action::Profile invalidProfile{};
+    static_cast<void>(context.expectEq(
+        "profile lookup reports an invalid profile",
+        Code::NotOpen,
+        invalidProfile.findBindingsForAction("player.fire").status().code()));
+
+    const std::array displayControls{
+        Action::Types::Binding::ControlSelector{Action::Standard::Key::Escape},
+        Action::Types::Binding::ControlSelector{Action::Standard::Mouse::Left},
+        Action::Types::Binding::ControlSelector{Input::Standard::Generic::axis(1)},
+    };
+    static_cast<void>(context.expectEq(
+        "control labels cover standard and device-local generic controls",
+        std::string{"Escape + Mouse Left + Axis 1"},
+        Action::controlsToString(displayControls)));
+    const std::array vendorFilteredControl{
+        Action::Types::Binding::ControlSelector::matching({.vendorId = 0x054C}, {.standard = Action::Standard::Gamepad::Capture}),
+    };
+    static_cast<void>(context.expectEq(
+        "control labels show the selected vendor without inventing a product ID",
+        std::string{"Gamepad Capture @ VID 054C"},
+        Action::controlsToString(vendorFilteredControl)));
+    const std::array detailedControl{
+        Action::Types::Binding::ControlSelector::matching(
+            {
+                .origin = Input::Types::DeviceOrigin::Physical,
+                .categories = Input::Types::DeviceCategory::Sensor,
+                .singleDevice = true,
+            },
+            {
+                .hid = Input::Types::HidControlId{.usagePage = 0x01, .usage = 0x02, .collection = 3, .reportId = 4, .component = 1},
+                .controlKind = Input::Types::ControlKind::Axis,
+                .valueKind = Input::Types::ValueKind::Vector3F32,
+                .reporting = Input::Types::ReportingMode::Relative,
+                .singleControl = true,
+            }),
+    };
+    static_cast<void>(context.expectEq(
+        "control labels retain HID identity and selector filters",
+        std::string{
+            "HID 0x0001:0x0002 collection 3 report 4 component 1 (Axis, Vector3F32, Relative, unique control) @ Physical, Sensor, unique device"},
+        Action::controlsToString(detailedControl)));
+
     auto builder = profile.bind("player.fire");
     auto movedBuilder = std::move(builder);
     const auto movedFromCommit = builder.commit();

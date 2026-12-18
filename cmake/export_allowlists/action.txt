@@ -9,6 +9,7 @@ GameWIP::Action::BindingBuilder::~BindingBuilder
 GameWIP::Action::BindingCapture::BindingCapture
 GameWIP::Action::BindingCapture::cancel
 GameWIP::Action::BindingCapture::create
+GameWIP::Action::BindingCapture::isChordComplete
 GameWIP::Action::BindingCapture::operator=
 GameWIP::Action::BindingCapture::result
 GameWIP::Action::BindingCapture::state
@@ -49,8 +50,10 @@ GameWIP::Action::Profile::addBinding
 GameWIP::Action::Profile::bind
 GameWIP::Action::Profile::bindings
 GameWIP::Action::Profile::clearBindings
+GameWIP::Action::Profile::findBindingsForAction
 GameWIP::Action::Profile::operator=
 GameWIP::Action::Profile::removeBinding
 GameWIP::Action::Profile::replaceBinding
 GameWIP::Action::Profile::setBindingEnabled
 GameWIP::Action::Profile::~Profile
+GameWIP::Action::controlsToString

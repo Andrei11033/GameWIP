@@ -84,6 +84,8 @@ namespace GameWIP::Action
         }
     } // namespace
 
+    BindingSession::BindingSession() noexcept = default;
+
     BindingSession::BindingSession(std::unique_ptr<Internal::BindingSessionState> state) noexcept
         : state_(std::move(state))
     {

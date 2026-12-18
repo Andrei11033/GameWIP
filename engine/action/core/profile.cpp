@@ -26,6 +26,8 @@ namespace GameWIP::Action
         }
     } // namespace
 
+    Profile::Profile() noexcept = default;
+
     Profile::Profile(std::unique_ptr<Internal::ProfileState> state) noexcept
         : state_(std::move(state))
     {
@@ -56,6 +58,33 @@ namespace GameWIP::Action
     std::span<const Types::Binding::Info> Profile::bindings() const noexcept
     {
         return state_ == nullptr ? std::span<const Types::Binding::Info>{} : std::span<const Types::Binding::Info>{state_->bindings};
+    }
+
+    Result<std::vector<Types::Binding::Id>> Profile::findBindingsForAction(std::string_view actionKey) const
+    {
+        std::vector<Types::Binding::Id> result;
+
+        if(!state_ || state_->map == nullptr)
+        {
+            return Result<std::vector<Types::Binding::Id>>::failure(failure(Code::NotOpen));
+        }
+
+        try
+        {
+            for(const Types::Binding::Info &binding : state_->bindings)
+            {
+                if(binding.definition.actionKey == actionKey && binding.id.isValid())
+                {
+                    result.push_back(binding.id);
+                }
+            }
+
+            return Result<std::vector<Types::Binding::Id>>::success(std::move(result));
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Result<std::vector<Types::Binding::Id>>::failure(failure(Code::OutOfMemory));
+        }
     }
 
     Result<Types::Binding::Id> Profile::addBinding(Types::Binding::Definition binding)
@@ -190,9 +219,12 @@ namespace GameWIP::Action
 
     BindingBuilder::~BindingBuilder() = default;
 
-    BindingBuilder &BindingBuilder::chord(std::span<const Types::Binding::ControlSelector> controls, Types::Binding::Gesture gesture)
+    BindingBuilder &BindingBuilder::chord(
+        std::span<const Types::Binding::ControlSelector> controls,
+        Types::Binding::Gesture gesture,
+        Types::Binding::ChordOrderPolicy orderPolicy)
     {
-        source_ = ChordView{.controls = controls, .gesture = std::move(gesture)};
+        source_ = ChordView{.controls = controls, .gesture = std::move(gesture), .orderPolicy = orderPolicy};
         return *this;
     }
 
@@ -263,6 +295,7 @@ namespace GameWIP::Action
                 Types::Binding::Chord binding{};
                 binding.controls.assign(chord->controls.begin(), chord->controls.end());
                 binding.gesture = chord->gesture;
+                binding.orderPolicy = chord->orderPolicy;
                 definition.source = std::move(binding);
             }
             else if(const auto *threshold = std::get_if<Types::Binding::Threshold>(&source_); threshold != nullptr)

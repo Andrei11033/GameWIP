@@ -11,9 +11,11 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #if defined(__has_include)
 #if __has_include("action/action_export.h")
@@ -58,9 +60,13 @@ namespace GameWIP::Action
         BindingBuilder &operator=(const BindingBuilder &) = delete;
         ~BindingBuilder();
 
-        /// @brief Binds an unordered chord to a gesture.
+        /// @brief Binds a chord to a gesture.
         /// @details The control span must remain valid until commit() copies it into the profile.
-        BindingBuilder &chord(std::span<const Types::Binding::ControlSelector> controls, Types::Binding::Gesture gesture = Types::Binding::Press{});
+        ///          AnyOrder is the default; ListedOrder follows the selector order in controls.
+        BindingBuilder &chord(
+            std::span<const Types::Binding::ControlSelector> controls,
+            Types::Binding::Gesture gesture = Types::Binding::Press{},
+            Types::Binding::ChordOrderPolicy orderPolicy = Types::Binding::ChordOrderPolicy::AnyOrder);
 
         /// @brief Binds an absolute numeric control threshold to a gesture.
         BindingBuilder &threshold(
@@ -88,6 +94,7 @@ namespace GameWIP::Action
         {
             std::span<const Types::Binding::ControlSelector> controls{};
             Types::Binding::Gesture gesture = Types::Binding::Press{};
+            Types::Binding::ChordOrderPolicy orderPolicy = Types::Binding::ChordOrderPolicy::AnyOrder;
         };
 
         using SourceDefinition = std::variant<std::monostate, ChordView, Types::Binding::Threshold, Types::Binding::Value, Types::Binding::Text>;
@@ -108,7 +115,7 @@ namespace GameWIP::Action
     class ACTION_EXPORT Profile final
     {
     public:
-        Profile() noexcept = default;
+        Profile() noexcept;
 
         /// @brief Copies the editable binding data and IDs.
         Profile(const Profile &other);
@@ -125,6 +132,10 @@ namespace GameWIP::Action
 
         /// @brief Borrows the profile's ordered bindings.
         [[nodiscard]] std::span<const Types::Binding::Info> bindings() const noexcept;
+
+        /// @brief Finds the profile-local binding IDs for an action key.
+        /// @return A successful empty list when the action has no bindings; NotOpen for an invalid profile.
+        [[nodiscard]] GameWIP::Status::Types::Result<std::vector<Types::Binding::Id>> findBindingsForAction(std::string_view actionKey) const;
 
         /// @brief Adds a validated binding and returns its profile-local ID.
         [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::Id> addBinding(Types::Binding::Definition binding);
@@ -295,11 +306,11 @@ namespace GameWIP::Action
     // Binding capture
     // ------------------------------------------------------------
 
-    /// @brief Captures one discrete control, an unordered chord, or a numeric component without editing a profile.
+    /// @brief Captures discrete controls in press order or a numeric component without editing a profile.
     class ACTION_EXPORT BindingCapture final
     {
     public:
-        BindingCapture() noexcept = default;
+        BindingCapture() noexcept;
         BindingCapture(const BindingCapture &) = delete;
         BindingCapture &operator=(const BindingCapture &) = delete;
 
@@ -330,6 +341,11 @@ namespace GameWIP::Action
         /// @brief Returns the current capture phase.
         [[nodiscard]] Types::Binding::CaptureState state() const noexcept;
 
+        /// @brief Checks whether the captured chord satisfies every expected selector.
+        /// @details Each expected selector must match a distinct captured control. The method does not complete the capture and returns false
+        ///          after cancellation, interruption, a control limit, or timeout.
+        [[nodiscard]] bool isChordComplete(std::span<const Types::Binding::ControlSelector> expected) const noexcept;
+
     private:
         explicit BindingCapture(std::unique_ptr<Internal::BindingCaptureState> state) noexcept;
 
@@ -345,7 +361,7 @@ namespace GameWIP::Action
     class ACTION_EXPORT BindingSession final
     {
     public:
-        BindingSession() noexcept = default;
+        BindingSession() noexcept;
         BindingSession(const BindingSession &) = delete;
         BindingSession &operator=(const BindingSession &) = delete;
 
@@ -401,4 +417,9 @@ namespace GameWIP::Action
 
         std::unique_ptr<Internal::BindingSessionState> state_{};
     };
+
+    /// @brief Formats selectors as a compact, English control label for menus and diagnostics.
+    /// @details Labels include available identity and selector filters. Standard controls use common names; generic and HID controls use stable
+    ///          identifiers. Applications can localize the result as needed.
+    [[nodiscard]] ACTION_EXPORT std::string controlsToString(std::span<const Types::Binding::ControlSelector> controls);
 } // namespace GameWIP::Action

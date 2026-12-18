@@ -356,7 +356,8 @@ namespace GameWIP::Action::Internal::Helpers
                 using Source = std::decay_t<decltype(source)>;
                 if constexpr(std::is_same_v<Source, Types::Binding::Chord>)
                 {
-                    if(source.controls.empty() || source.controls.size() > kMaximumChordControls || !validGesture(source.gesture) ||
+                    if(source.controls.empty() || source.controls.size() > kMaximumChordControls ||
+                       source.orderPolicy > Types::Binding::ChordOrderPolicy::ListedOrder || !validGesture(source.gesture) ||
                        !std::isfinite(source.scale) || !validValueSettings(source.settings))
                     {
                         return failure(Code::InvalidArgument);

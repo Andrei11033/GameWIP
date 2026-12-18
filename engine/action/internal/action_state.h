@@ -68,6 +68,12 @@ namespace GameWIP::Action::Internal
         std::uint64_t lastSequence = 0;
     };
 
+    struct ChordOrderDeviceRuntime
+    {
+        Input::Types::DeviceId device{};
+        std::vector<std::uint64_t> selectorSequences{};
+    };
+
     struct BindingRuntime
     {
         // Resolved binding state
@@ -78,6 +84,7 @@ namespace GameWIP::Action::Internal
         // Matching controls and per-device gesture state
         std::vector<ResolvedControl> controls{};
         std::vector<BindingDeviceRuntime> devices{};
+        std::vector<ChordOrderDeviceRuntime> chordOrderDevices{};
     };
 
     struct ContextRuntime

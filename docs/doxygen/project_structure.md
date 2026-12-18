@@ -107,9 +107,9 @@ keeps its portable result contracts free of unrelated higher-level dependencies.
 
 ## Engine libraries and reference code
 
-Desktop, Input, and Action are maintained engine libraries. WindowManager remains
-source-tree reference code excluded from normal builds. Reference components are
-outside the installed API, maintained correctness modules, and generated manual.
+Desktop, Input, and Action are maintained engine libraries with documented
+public APIs. WindowManager remains source-tree reference code excluded from
+normal builds and is not a supported consumer API.
 
 Validation code may use libraries and approved internal hooks. Installed
 consumers must not see internal headers, test-hook headers, source-tree-only

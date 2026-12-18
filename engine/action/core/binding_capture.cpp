@@ -9,7 +9,9 @@
 #include "status/result.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <new>
 #include <utility>
@@ -27,6 +29,8 @@ namespace GameWIP::Action
         using CaptureMode = Internal::BindingCaptureMode;
         using CapturedAxis = Internal::CapturedAxisRuntime;
         using CapturedControl = Internal::CapturedControlRuntime;
+        constexpr std::size_t kMaximumChordControls = 32;
+        constexpr std::size_t kUnassignedSelector = kMaximumChordControls;
 
         [[nodiscard]] Status failure(Code code) noexcept
         {
@@ -672,11 +676,66 @@ namespace GameWIP::Action
             state.state = Types::Binding::CaptureState::Captured;
             state.hasResult = true;
         }
+
+        [[nodiscard]] bool selectorMatchesCaptured(
+            const Types::Binding::ControlSelector &expected,
+            const Types::Binding::ControlSelector &captured) noexcept
+        {
+            const Types::Binding::DeviceSelector &expectedDevice = expected.device;
+            const Types::Binding::DeviceSelector &capturedDevice = captured.device;
+            if((expectedDevice.persistentKey.has_value() && expectedDevice.persistentKey != capturedDevice.persistentKey) ||
+               (expectedDevice.origin.has_value() && expectedDevice.origin != capturedDevice.origin) ||
+               (expectedDevice.vendorId.has_value() && expectedDevice.vendorId != capturedDevice.vendorId) ||
+               (expectedDevice.productId.has_value() && expectedDevice.productId != capturedDevice.productId) ||
+               ((capturedDevice.categories & expectedDevice.categories) != expectedDevice.categories))
+            {
+                return false;
+            }
+
+            const Types::Binding::ElementSelector &expectedElement = expected.element;
+            const Types::Binding::ElementSelector &capturedElement = captured.element;
+            return (!expectedElement.persistentKey.has_value() || expectedElement.persistentKey == capturedElement.persistentKey) &&
+                   (!expectedElement.standard.has_value() || expectedElement.standard == capturedElement.standard) &&
+                   (!expectedElement.hid.has_value() || expectedElement.hid == capturedElement.hid) &&
+                   (!expectedElement.controlKind.has_value() || expectedElement.controlKind == capturedElement.controlKind) &&
+                   (!expectedElement.valueKind.has_value() || expectedElement.valueKind == capturedElement.valueKind) &&
+                   (!expectedElement.reporting.has_value() || expectedElement.reporting == capturedElement.reporting);
+        }
+
+        [[nodiscard]] bool assignDistinctControl(
+            std::size_t expectedIndex,
+            std::span<const Types::Binding::ControlSelector> expected,
+            std::span<const Types::Binding::ControlSelector> captured,
+            std::array<std::size_t, kMaximumChordControls> &selectorByControl,
+            std::uint32_t &visitedControls) noexcept
+        {
+            for(std::size_t capturedIndex = 0; capturedIndex < captured.size(); ++capturedIndex)
+            {
+                const std::uint32_t controlBit = std::uint32_t{1} << capturedIndex;
+                if((visitedControls & controlBit) != 0 || !selectorMatchesCaptured(expected[expectedIndex], captured[capturedIndex]))
+                {
+                    continue;
+                }
+
+                visitedControls |= controlBit;
+                const std::size_t assignedSelector = selectorByControl[capturedIndex];
+                if(assignedSelector == kUnassignedSelector ||
+                   assignDistinctControl(assignedSelector, expected, captured, selectorByControl, visitedControls))
+                {
+                    selectorByControl[capturedIndex] = expectedIndex;
+                    return true;
+                }
+            }
+
+            return false;
+        }
     } // namespace
 
     // ------------------------------------------------------------
     // Capture lifecycle and frame processing
     // ------------------------------------------------------------
+
+    BindingCapture::BindingCapture() noexcept = default;
 
     BindingCapture::BindingCapture(std::unique_ptr<Internal::BindingCaptureState> state) noexcept
         : state_(std::move(state))
@@ -879,5 +938,40 @@ namespace GameWIP::Action
     Types::Binding::CaptureState BindingCapture::state() const noexcept
     {
         return state_ == nullptr ? Types::Binding::CaptureState::Cancelled : state_->state;
+    }
+
+    bool BindingCapture::isChordComplete(std::span<const Types::Binding::ControlSelector> expected) const noexcept
+    {
+        if(state_ == nullptr || expected.empty() ||
+           (state_->state != Types::Binding::CaptureState::Collecting && state_->state != Types::Binding::CaptureState::Captured))
+        {
+            return false;
+        }
+
+        const auto *captured = std::get_if<Types::Binding::CapturedChord>(&state_->result.source);
+        if(captured == nullptr || captured->controls.size() < expected.size() || captured->controls.size() > kMaximumChordControls ||
+           expected.size() > kMaximumChordControls)
+        {
+            return false;
+        }
+
+        std::array<std::size_t, kMaximumChordControls> selectorByControl{};
+        selectorByControl.fill(kUnassignedSelector);
+
+        for(std::size_t expectedIndex = 0; expectedIndex < expected.size(); ++expectedIndex)
+        {
+            if(!expected[expectedIndex].isValid())
+            {
+                return false;
+            }
+
+            std::uint32_t visitedControls = 0;
+            if(!assignDistinctControl(expectedIndex, expected, captured->controls, selectorByControl, visitedControls))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 } // namespace GameWIP::Action

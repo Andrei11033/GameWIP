@@ -121,6 +121,13 @@ namespace GameWIP::Action::Types
             MostSpecific
         };
 
+        /// @brief Whether chord controls must activate in their listed order.
+        enum class ChordOrderPolicy : std::uint8_t
+        {
+            AnyOrder,
+            ListedOrder
+        };
+
         /// @brief Trigger category reported by a binding.
         enum class TriggerKind : std::uint8_t
         {
@@ -352,8 +359,9 @@ namespace GameWIP::Action::Types
         struct Chord
         {
             // Controls and gesture
-            std::vector<ControlSelector> controls{}; ///< Unordered controls required for the chord.
-            Gesture gesture = Press{};               ///< Gesture evaluated while the chord is active.
+            std::vector<ControlSelector> controls{};                   ///< Required controls; their order is used by ListedOrder.
+            Gesture gesture = Press{};                                 ///< Gesture evaluated while the chord is active.
+            ChordOrderPolicy orderPolicy = ChordOrderPolicy::AnyOrder; ///< Whether controls must activate in their listed order.
 
             // Action contribution
             ActionComponent target = ActionComponent::Scalar; ///< Action component receiving the contribution.
@@ -506,10 +514,10 @@ namespace GameWIP::Action::Types
             TimedOut
         };
 
-        /// @brief Captured discrete controls; order records their press order.
+        /// @brief Captured discrete controls in press order.
         struct CapturedChord
         {
-            std::vector<ControlSelector> controls{}; ///< One control or an unordered chord, in press order.
+            std::vector<ControlSelector> controls{}; ///< One or more controls; the order affects behavior only when opted into.
         };
 
         /// @brief Captured numeric element component selected by axis movement.

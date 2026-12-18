@@ -141,4 +141,79 @@ void testChordResolution(TestSupport::Context &context)
         "one physical control cannot satisfy two chord members",
         Action::Types::Binding::Status::Ambiguous,
         ambiguousProcessor.bindingStatus({1})));
+
+    CallbackCounts anyOrderCallbacks{};
+    CallbackCounts listedOrderCallbacks{};
+    Action::MapDefinition orderDefinition = baseDefinition(
+        {{.key = "any-order", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(anyOrderCallbacks)},
+         {.key = "listed-order", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(listedOrderCallbacks)}});
+    Action::Types::Binding::Definition listedBinding = chordBinding("listed-order", chordControls);
+    std::get<Action::Types::Binding::Chord>(listedBinding.source).orderPolicy = Action::Types::Binding::ChordOrderPolicy::ListedOrder;
+    orderDefinition.bindings.push_back(chordBinding("any-order", chordControls));
+    orderDefinition.bindings.push_back(std::move(listedBinding));
+    auto orderMapResult = Action::Map::create(std::move(orderDefinition));
+    if(!context.expectTrue("chord order map is valid", orderMapResult.ok()))
+    {
+        return;
+    }
+    Action::Map orderMap = std::move(orderMapResult).value();
+    const auto anyOrderAction = orderMap.findAction("any-order");
+    const auto listedOrderAction = orderMap.findAction("listed-order");
+    auto orderProfile = orderMap.makeDefaultProfile();
+    if(!context.expectTrue("chord order map resolves", anyOrderAction.has_value() && listedOrderAction.has_value() && orderProfile.ok()))
+    {
+        return;
+    }
+    auto orderProcessorResult = Action::Processor::create(orderMap, std::move(orderProfile).value());
+    if(!context.expectTrue("chord order processor is created", orderProcessorResult.ok()))
+    {
+        return;
+    }
+    Action::Processor orderProcessor = std::move(orderProcessorResult).value();
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, false));
+    static_cast<void>(context.expectTrue("chord order baseline is processed", fixture.update(orderProcessor)));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, true));
+    static_cast<void>(context.expectTrue("first out-of-order chord member is processed", fixture.update(orderProcessor)));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
+    static_cast<void>(context.expectTrue("second out-of-order chord member is processed", fixture.update(orderProcessor)));
+    static_cast<void>(expectActionActive(context, orderProcessor, *anyOrderAction, true, "any-order chord accepts either press order"));
+    static_cast<void>(expectActionActive(context, orderProcessor, *listedOrderAction, false, "listed-order chord rejects the wrong order"));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, false));
+    static_cast<void>(context.expectTrue("out-of-order member release is processed", fixture.update(orderProcessor)));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, true));
+    static_cast<void>(context.expectTrue("re-pressed member follows the listed order", fixture.update(orderProcessor)));
+    static_cast<void>(
+        expectActionActive(context, orderProcessor, *listedOrderAction, true, "listed-order chord activates after controls enter in order"));
+    static_cast<void>(context.expectEq("listed-order chord triggers once", 1, listedOrderCallbacks.triggered));
+
+    auto builderProfileResult = orderMap.makeDefaultProfile();
+    if(context.expectTrue("ordered chord builder profile is created", builderProfileResult.ok()))
+    {
+        Action::Profile builderProfile = std::move(builderProfileResult).value();
+        const auto defaultOrderBinding = builderProfile.bind("any-order").chord(chordControls).commit();
+        static_cast<void>(context.expectTrue(
+            "fluent chord builder defaults to any press order",
+            defaultOrderBinding.ok() && std::get<Action::Types::Binding::Chord>(builderProfile.bindings().back().definition.source).orderPolicy ==
+                                            Action::Types::Binding::ChordOrderPolicy::AnyOrder));
+
+        const auto builderBinding = builderProfile.bind("listed-order")
+                                        .chord(chordControls, Action::Types::Binding::Press{}, Action::Types::Binding::ChordOrderPolicy::ListedOrder)
+                                        .commit();
+        static_cast<void>(context.expectTrue("fluent builder accepts listed chord order", builderBinding.ok()));
+        static_cast<void>(context.expectTrue(
+            "fluent builder retains listed chord order",
+            builderBinding.ok() && std::get<Action::Types::Binding::Chord>(builderProfile.bindings().back().definition.source).orderPolicy ==
+                                       Action::Types::Binding::ChordOrderPolicy::ListedOrder));
+    }
+
+    Action::MapDefinition invalidOrderDefinition = baseDefinition({{.key = "invalid-order", .kind = Action::Types::ActionKind::Button}});
+    Action::Types::Binding::Definition invalidOrderBinding = chordBinding("invalid-order", std::span{&keyA, 1});
+    std::get<Action::Types::Binding::Chord>(invalidOrderBinding.source).orderPolicy = static_cast<Action::Types::Binding::ChordOrderPolicy>(0xFF);
+    invalidOrderDefinition.bindings.push_back(std::move(invalidOrderBinding));
+    const auto invalidOrderMap = Action::Map::create(std::move(invalidOrderDefinition));
+    static_cast<void>(context.expectEq("invalid chord order policy is rejected", Code::InvalidArgument, invalidOrderMap.status().code()));
 }

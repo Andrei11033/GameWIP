@@ -134,12 +134,38 @@ void testBindingCapture(TestSupport::Context &context)
         "first press starts capture and waits for release",
         buttonState.ok() && buttonState.value() == Action::Types::Binding::CaptureState::Collecting && buttonCapture.result() == nullptr));
 
+    const std::array expectedA{
+        Action::Types::Binding::ControlSelector::matching(
+            {.persistentKey = std::string{"action-test-device"}},
+            {
+                .hid = Input::Types::HidControlId{.usagePage = 0x07, .usage = 0x04},
+                .controlKind = Input::Types::ControlKind::Button,
+                .valueKind = Input::Types::ValueKind::Boolean,
+            }),
+    };
+    const std::array expectedChord{
+        expectedA[0],
+        fixture.selector("key-b", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean),
+    };
+    static_cast<void>(context.expectTrue("capture reports a matching partial chord", buttonCapture.isChordComplete(expectedA)));
+    static_cast<void>(context.expectFalse("capture reports a missing chord member", buttonCapture.isChordComplete(expectedChord)));
+
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, true));
     static_cast<void>(fixture.capture());
     buttonState = buttonCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(context.expectTrue(
         "a second held control joins the chord",
         buttonState.ok() && buttonState.value() == Action::Types::Binding::CaptureState::Collecting && buttonCapture.result() == nullptr));
+    static_cast<void>(context.expectTrue("capture reports all expected chord controls before release", buttonCapture.isChordComplete(expectedChord)));
+    const std::array overlappingSelectors{
+        Action::Types::Binding::ControlSelector::matching({}, {.controlKind = Input::Types::ControlKind::Button}),
+        expectedA[0],
+    };
+    static_cast<void>(
+        context.expectTrue("overlapping selectors can match distinct captured controls", buttonCapture.isChordComplete(overlappingSelectors)));
+    const std::array duplicateExpected{expectedA[0], expectedA[0]};
+    static_cast<void>(
+        context.expectFalse("one captured control cannot satisfy duplicate chord selectors", buttonCapture.isChordComplete(duplicateExpected)));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
     static_cast<void>(fixture.capture());
@@ -157,6 +183,7 @@ void testBindingCapture(TestSupport::Context &context)
         "all releases complete the chord capture",
         buttonState.ok() && buttonState.value() == Action::Types::Binding::CaptureState::Captured && chord != nullptr &&
             chord->controls.size() == 2));
+    static_cast<void>(context.expectTrue("completed chord still matches its expected selectors", buttonCapture.isChordComplete(expectedChord)));
     static_cast<void>(context.expectTrue(
         "captured chord keeps press order",
         chord != nullptr && chord->controls[0].element.hid.has_value() && chord->controls[0].element.hid->usagePage == 0x07 &&
@@ -164,6 +191,23 @@ void testBindingCapture(TestSupport::Context &context)
     static_cast<void>(context.expectTrue(
         "weak device identity is reported instead of guessed",
         buttonResult != nullptr && buttonResult->status == Action::Types::Binding::Status::WeakIdentity));
+
+    auto cancelledCaptureResult = Action::BindingCapture::create(fixture.frame, buttonOptions);
+    if(!context.expectTrue("cancellable capture starts", cancelledCaptureResult.ok()))
+    {
+        return;
+    }
+    Action::BindingCapture cancelledCapture = std::move(cancelledCaptureResult).value();
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
+    static_cast<void>(fixture.capture());
+    buttonState = cancelledCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "live chord matches before cancellation",
+        buttonState.ok() && buttonState.value() == Action::Types::Binding::CaptureState::Collecting && cancelledCapture.isChordComplete(expectedA)));
+    cancelledCapture.cancel();
+    static_cast<void>(context.expectFalse("cancelled chord is no longer reported complete", cancelledCapture.isChordComplete(expectedA)));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
+    static_cast<void>(fixture.capture());
 
     auto recoveryCaptureResult = Action::BindingCapture::create(fixture.frame, buttonOptions);
     if(!context.expectTrue("capture recovery starts", recoveryCaptureResult.ok()))
@@ -712,21 +756,56 @@ void testBindingSession(TestSupport::Context &context)
     static_cast<void>(fixture.capture());
     auto captureState = session.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(context.expectTrue(
-        "binding session waits for the captured press to release",
+        "binding session waits for the first captured control to release",
+        captureState.ok() && captureState.value() == Action::Types::Binding::CaptureState::Collecting));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, true));
+    static_cast<void>(fixture.capture());
+    captureState = session.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "binding session captures a second chord control",
         captureState.ok() && captureState.value() == Action::Types::Binding::CaptureState::Collecting));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
     static_cast<void>(fixture.capture());
     captureState = session.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(context.expectTrue(
-        "binding session retains the completed capture for review",
+        "binding session waits until every captured control is released",
+        captureState.ok() && captureState.value() == Action::Types::Binding::CaptureState::Collecting));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, false));
+    static_cast<void>(fixture.capture());
+    captureState = session.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "binding session retains its completed chord for review",
         captureState.ok() && captureState.value() == Action::Types::Binding::CaptureState::Captured && session.captured() != nullptr));
 
-    const auto edit =
-        session.bindCaptured(Action::Types::Binding::Chord{.gesture = Action::Types::Binding::Press{}}, Action::Types::Binding::EditMode::Replace);
+    const auto *capturedChord =
+        session.captured() == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedChord>(&session.captured()->source);
+    static_cast<void>(context.expectTrue(
+        "captured chord keeps the controls in press order",
+        capturedChord != nullptr && capturedChord->controls.size() == 2 && capturedChord->controls[0].element.hid.has_value() &&
+            capturedChord->controls[0].element.hid->usagePage == 0x07 && capturedChord->controls[0].element.hid->usage == 0x04 &&
+            capturedChord->controls[1].element.persistentKey == "key-b"));
+
+    const auto edit = session.bindCaptured(
+        Action::Types::Binding::Chord{
+            .gesture = Action::Types::Binding::Press{},
+            .orderPolicy = Action::Types::Binding::ChordOrderPolicy::ListedOrder,
+        },
+        Action::Types::Binding::EditMode::Replace);
     const bool reboundFrameProcessed = edit.ok() && fixture.update(processor);
     static_cast<void>(
         context.expectTrue("binding session replaces the action binding", reboundFrameProcessed && processor.profile().bindings().size() == 1));
+    const auto *storedChord = processor.profile().bindings().empty()
+                                  ? nullptr
+                                  : std::get_if<Action::Types::Binding::Chord>(&processor.profile().bindings().front().definition.source);
+    static_cast<void>(context.expectTrue(
+        "captured press order is retained by an opted-in ordered binding",
+        storedChord != nullptr && storedChord->orderPolicy == Action::Types::Binding::ChordOrderPolicy::ListedOrder &&
+            storedChord->controls.size() == 2 && storedChord->controls[0].element.hid.has_value() &&
+            storedChord->controls[0].element.hid->usagePage == 0x07 && storedChord->controls[0].element.hid->usage == 0x04 &&
+            storedChord->controls[1].element.persistentKey == "key-b"));
     static_cast<void>(context.expectEq(
         "captured binding reports its weak synthetic device identity",
         Action::Types::Binding::Status::WeakIdentity,
