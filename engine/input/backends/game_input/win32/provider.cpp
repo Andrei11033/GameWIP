@@ -43,6 +43,7 @@ namespace GameWIP::Input::Platform::Win32
             static_cast<std::uint32_t>(GameInputApi::GameInputKindFlightStick) | static_cast<std::uint32_t>(GameInputApi::GameInputKindGamepad) |
             static_cast<std::uint32_t>(GameInputApi::GameInputKindRacingWheel) | static_cast<std::uint32_t>(GameInputApi::GameInputKindUiNavigation);
         constexpr GameInputApi::GameInputKind kGameInputDeviceKinds = static_cast<GameInputApi::GameInputKind>(kGameInputDeviceKindMask);
+        constexpr GameInputApi::GameInputDeviceStatus kGameInputDeviceStatusFilter = GameInputApi::GameInputDeviceConnected;
 
         struct GameInputMouseButtonControl
         {
@@ -883,6 +884,13 @@ namespace GameWIP::Input::Platform::Win32
                 return;
             }
 
+            // Only connection transitions are consumed; ignore unrelated status changes before queueing.
+            constexpr std::uint32_t kConnectionStatus = static_cast<std::uint32_t>(GameInputApi::GameInputDeviceConnected);
+            if(((static_cast<std::uint32_t>(currentStatus) ^ static_cast<std::uint32_t>(previousStatus)) & kConnectionStatus) == 0)
+            {
+                return;
+            }
+
             AcquireSRWLockExclusive(&provider->gameInputEventLock);
             if(provider->gameInputEventCount == provider->gameInputEvents.size())
             {
@@ -914,7 +922,7 @@ namespace GameWIP::Input::Platform::Win32
             const HRESULT result = gameInput.RegisterDeviceCallback(
                 nullptr,
                 kGameInputDeviceKinds,
-                GameInputApi::GameInputDeviceAnyStatus,
+                kGameInputDeviceStatusFilter,
                 GameInputApi::GameInputBlockingEnumeration,
                 &provider,
                 gameInputDeviceCallback,
