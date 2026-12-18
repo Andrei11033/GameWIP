@@ -8,6 +8,99 @@ void testBindingCapture(TestSupport::Context &context)
         return;
     }
 
+    // Explicit capture modes ignore input outside the selected source class.
+    Action::Types::Binding::CaptureOptions chordModeOptions{
+        .mode = Action::Types::Binding::CaptureMode::Chord,
+        .timeout = Action::Types::Seconds{2.0F},
+    };
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.0F));
+    static_cast<void>(fixture.capture());
+    auto chordModeResult = Action::BindingCapture::create(fixture.frame, chordModeOptions);
+    if(!context.expectTrue("chord-only capture starts", chordModeResult.ok()))
+    {
+        return;
+    }
+    Action::BindingCapture chordModeCapture = std::move(chordModeResult).value();
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 50.0F));
+    static_cast<void>(fixture.capture());
+    auto chordModeState = chordModeCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "chord-only capture ignores numeric movement",
+        chordModeState.ok() && chordModeState.value() == Action::Types::Binding::CaptureState::Waiting));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.0F));
+    static_cast<void>(fixture.capture());
+    static_cast<void>(chordModeCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F}));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
+    static_cast<void>(fixture.capture());
+    chordModeState = chordModeCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
+    static_cast<void>(fixture.capture());
+    chordModeState = chordModeCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "chord-only capture still accepts discrete controls",
+        chordModeState.ok() && chordModeState.value() == Action::Types::Binding::CaptureState::Captured));
+
+    Action::Types::Binding::CaptureOptions numericModeOptions{
+        .mode = Action::Types::Binding::CaptureMode::Numeric,
+        .timeout = Action::Types::Seconds{2.0F},
+        .axisSettleTime = Action::Types::Seconds{0.05F},
+    };
+    auto numericModeResult = Action::BindingCapture::create(fixture.frame, numericModeOptions);
+    if(!context.expectTrue("numeric-only capture starts", numericModeResult.ok()))
+    {
+        return;
+    }
+    Action::BindingCapture numericModeCapture = std::move(numericModeResult).value();
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, true));
+    static_cast<void>(fixture.capture());
+    auto numericModeState = numericModeCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "numeric-only capture ignores button presses",
+        numericModeState.ok() && numericModeState.value() == Action::Types::Binding::CaptureState::Waiting));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, false));
+    static_cast<void>(fixture.capture());
+    static_cast<void>(numericModeCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F}));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 50.0F));
+    static_cast<void>(fixture.capture());
+    numericModeState = numericModeCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.0F));
+    static_cast<void>(fixture.capture());
+    numericModeState = numericModeCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.05F});
+    static_cast<void>(context.expectTrue(
+        "numeric-only capture accepts axis movement",
+        numericModeState.ok() && numericModeState.value() == Action::Types::Binding::CaptureState::Captured));
+
+    Action::Types::Binding::CaptureOptions absoluteAxisOptions{
+        .mode = Action::Types::Binding::CaptureMode::Numeric,
+        .reporting = Input::Types::ReportingMode::Absolute,
+        .timeout = Action::Types::Seconds{2.0F},
+        .axisSettleTime = Action::Types::Seconds{0.05F},
+    };
+    auto absoluteAxisResult = Action::BindingCapture::create(fixture.frame, absoluteAxisOptions);
+    if(!context.expectTrue("absolute-axis-only capture starts", absoluteAxisResult.ok()))
+    {
+        return;
+    }
+    Action::BindingCapture absoluteAxisCapture = std::move(absoluteAxisResult).value();
+    static_cast<void>(fixture.source.addRelativeDelta(fixture.relativeAxis, 0.25F));
+    static_cast<void>(fixture.capture());
+    auto absoluteAxisState = absoluteAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "absolute-axis-only capture ignores relative movement",
+        absoluteAxisState.ok() && absoluteAxisState.value() == Action::Types::Binding::CaptureState::Waiting));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 50.0F));
+    static_cast<void>(fixture.capture());
+    absoluteAxisState = absoluteAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.0F));
+    static_cast<void>(fixture.capture());
+    absoluteAxisState = absoluteAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.05F});
+    const Action::Types::Binding::Captured *absoluteAxis = absoluteAxisCapture.result();
+    const auto *absoluteAxisValue = absoluteAxis == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedValue>(&absoluteAxis->source);
+    static_cast<void>(context.expectTrue(
+        "absolute-axis-only capture accepts an absolute control",
+        absoluteAxisState.ok() && absoluteAxisState.value() == Action::Types::Binding::CaptureState::Captured && absoluteAxisValue != nullptr &&
+            absoluteAxisValue->reporting == Input::Types::ReportingMode::Absolute));
+
     // Capture one key or a chord without asking the user to choose first.
     Action::Types::Binding::CaptureOptions buttonOptions{
         .controlKind = Input::Types::ControlKind::Button,

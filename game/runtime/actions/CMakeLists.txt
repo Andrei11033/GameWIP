@@ -1,1 +1,12 @@
-target_sources(GameWIP PRIVATE runtime_actions.cpp runtime_actions.h)
+target_sources(
+    GameWIP
+    PRIVATE
+        action_reports.cpp
+        action_reports.h
+        binding_capture_prompt.cpp
+        binding_capture_prompt.h
+        numeric_binding_monitor.cpp
+        numeric_binding_monitor.h
+        runtime_actions.cpp
+        runtime_actions.h
+)

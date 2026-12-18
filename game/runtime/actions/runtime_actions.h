@@ -16,16 +16,35 @@
 
 namespace GameWIP::Game::Runtime
 {
+    /// @brief Runtime action whose binding is being edited.
     enum class RebindTarget : std::uint8_t
     {
         Exit,
         Test
     };
 
+    /// @brief Whether a captured binding replaces or extends the profile.
     enum class BindingEditMode : std::uint8_t
     {
         Replace,
         Add
+    };
+
+    /// @brief Input source selected before an interactive binding capture.
+    enum class BindingSourceMode : std::uint8_t
+    {
+        Automatic,
+        Chord,
+        AxisThreshold,
+        ContinuousValue
+    };
+
+    /// @brief Source and trigger choices retained for one runtime binding capture.
+    struct BindingCaptureSettings
+    {
+        BindingSourceMode source = BindingSourceMode::Automatic;                                     ///< Source class recorded by capture.
+        GameWIP::Action::Types::Binding::Gesture gesture = GameWIP::Action::Types::Binding::Press{}; ///< Gesture assigned to the captured source.
+        GameWIP::Action::Types::Binding::AxisThreshold threshold{}; ///< Threshold settings for numeric-trigger bindings.
     };
 
     /// @brief Profile edit produced by a successful capture.
@@ -64,16 +83,14 @@ namespace GameWIP::Game::Runtime
         [[nodiscard]] GameWIP::Status::Types::Result<void> beginCapture(
             const GameWIP::Input::Types::Frame &baseline,
             RebindTarget target,
-            BindingEditMode mode);
+            BindingEditMode editMode,
+            BindingCaptureSettings settings = {});
 
         /// @brief Consumes the request raised by the runtime rebind action.
         [[nodiscard]] bool takeRebindRequest() noexcept;
 
         /// @brief Consumes the request raised by the profile-report action.
         [[nodiscard]] bool takeBindingReportRequest() noexcept;
-
-        /// @brief Consumes the test action's aggregate activation notification.
-        [[nodiscard]] bool takeTestActivation() noexcept;
 
         /// @brief Consumes the test action's value-change notification.
         [[nodiscard]] bool takeTestValueChange() noexcept;
@@ -106,11 +123,11 @@ namespace GameWIP::Game::Runtime
         }
 
     private:
-        static void onExitActivated(void *userData, const GameWIP::Action::Types::StateEvent &) noexcept;
+        static void onExitTriggered(void *userData, const GameWIP::Action::Types::Binding::TriggerEvent &) noexcept;
         static void onCaptureCancelActivated(void *userData, const GameWIP::Action::Types::StateEvent &) noexcept;
         static void onRebindActivated(void *userData, const GameWIP::Action::Types::StateEvent &) noexcept;
         static void onBindingReportActivated(void *userData, const GameWIP::Action::Types::StateEvent &) noexcept;
-        static void onTestActivated(void *userData, const GameWIP::Action::Types::StateEvent &) noexcept;
+        static void onTestTriggered(void *userData, const GameWIP::Action::Types::Binding::TriggerEvent &) noexcept;
         static void onTestValueChanged(void *userData, const GameWIP::Action::Types::ValueChangeEvent &) noexcept;
 
         [[nodiscard]] GameWIP::Status::Types::Result<void> updateProcessor(
@@ -126,7 +143,6 @@ namespace GameWIP::Game::Runtime
         bool exitRequested_ = false;
         bool rebindRequested_ = false;
         bool bindingReportRequested_ = false;
-        bool testActivation_ = false;
         bool testValueChange_ = false;
         bool cancelCaptureRequested_ = false;
         bool suppressCallbacks_ = false;
@@ -139,6 +155,7 @@ namespace GameWIP::Game::Runtime
         GameWIP::Action::Types::ContextId captureContext_{};
         RebindTarget captureTarget_ = RebindTarget::Exit;
         BindingEditMode editMode_ = BindingEditMode::Replace;
+        BindingCaptureSettings captureSettings_{};
         std::optional<GameWIP::Action::Types::Binding::CaptureState> captureNotice_{};
         std::optional<GameWIP::Action::Types::Binding::Status> captureBindingStatus_{};
         std::optional<AppliedBinding> appliedBinding_{};

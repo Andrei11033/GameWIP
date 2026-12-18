@@ -147,11 +147,19 @@ ambiguous identity. A semantic Standard selector without device criteria
 matches that control on every connected logical device. A Generic Standard ID
 is device-local and must include a persistent device selector.
 
-`BindingCapture` detects the input type from the events it receives. A button
-capture records each press in order and completes after every captured control
-has been released. One press produces a single-control chord; overlapping
-presses produce a chord without a separate single-versus-chord setting. An
-Input's aggregate control events combine backend reports for each logical
+`BindingCapture` defaults to `CaptureMode::Automatic`, which detects the input
+type from received events. Set `CaptureOptions::mode` to `Chord` to ignore
+numeric reports, or `Numeric` to ignore discrete controls. This lets a caller
+ask the user which binding type they want before capture begins without
+filtering controls by guessed device classes. `CaptureOptions::controlKind`
+and `CaptureOptions::reporting` remain optional, explicit metadata filters.
+A threshold trigger uses an absolute numeric component; set `reporting` to
+`Absolute` to ignore relative controls during capture.
+
+A chord capture records each press in order and completes after every captured
+control has been released. One press produces a single-control chord; overlapping
+presses produce a chord without a separate single-versus-chord setting. Input
+aggregates backend reports for each logical
 device. Semantic Standard IDs capture as device-independent selectors by
 default, so one binding can match that control on any device. Set
 `CaptureOptions::device` to filter capture and retain a device scope in the

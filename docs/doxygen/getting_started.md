@@ -60,13 +60,16 @@ without arguments to open the development window.
 
 The executable reports connected-display modes and HDR/color capabilities,
 then opens a borderless-fullscreen window at the desktop resolution. Press
-`Escape` or `Alt+F4` to close it. In the runtime sample, press `F2` to choose
-Exit or an unbound test action. Exit starts bound to Escape and captures keys
-and buttons; the test action also captures numeric axes. Press Escape during
-capture to cancel; Escape is reserved until capture ends. The prompt's checkbox
-adds an alternative binding; leaving it clear replaces that action's bindings.
-Press `Enter` to log the current in-memory binding profile at Debug. Rebinding
-lasts for this run; the runtime sample does not save profiles to disk. See
+`Escape` or `Alt+F4` to close it. In the runtime sample, press `F2` to configure
+a binding for Exit or the unbound test action. Choose Add or Replace, then
+select a discrete control or chord, absolute numeric threshold, or continuous numeric value for the test action.
+Chord and threshold bindings can use Press, Release, Hold, Tap, or Repeat;
+follow the prompts for timing and threshold presets. Start capture after the
+choices, then press controls or move a numeric control. Threshold bindings
+require absolute reporting. Press Escape during capture to cancel; Escape is reserved until
+capture ends. Press `Enter` to log the in-memory binding profile at Debug.
+Test-action trigger and value-change reports appear at Trace. Rebinding lasts
+for this run; the runtime sample does not save profiles to disk. See
 @ref project_game_executable for the complete runtime sequence and failure
 behavior.
 

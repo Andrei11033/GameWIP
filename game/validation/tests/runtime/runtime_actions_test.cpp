@@ -35,6 +35,7 @@ namespace
         Input::Types::ElementId f2{};
         Input::Types::ElementId enter{};
         Input::Types::ElementId axis{};
+        Input::Types::ElementId relativeAxis{};
 
         ~InputFixture()
         {
@@ -96,6 +97,13 @@ namespace
                                        .maximum = Input::Types::Scalar{1.0F},
                                        .neutral = Input::Types::Scalar{0.0F}}}},
                         },
+                        {
+                            .name = "Relative numeric control",
+                            .persistentKey = "relative-numeric-control",
+                            .categories = Input::Types::ControlCategory::Wheel,
+                            .kind = Input::Types::ValueKind::Float32,
+                            .reporting = Input::Types::ReportingMode::Relative,
+                        },
                     },
             };
 
@@ -116,7 +124,8 @@ namespace
             const auto f2Element = source.findElement(device.value(), "key-f2");
             const auto enterElement = source.findElement(device.value(), "key-enter");
             const auto axisElement = source.findElement(device.value(), "axis");
-            if(!f2Element.ok() || !enterElement.ok() || !axisElement.ok())
+            const auto relativeAxisElement = source.findElement(device.value(), "relative-numeric-control");
+            if(!f2Element.ok() || !enterElement.ok() || !axisElement.ok() || !relativeAxisElement.ok())
             {
                 return false;
             }
@@ -124,6 +133,7 @@ namespace
             f2 = f2Element.value();
             enter = enterElement.value();
             axis = axisElement.value();
+            relativeAxis = relativeAxisElement.value();
             return true;
         }
 
@@ -494,7 +504,8 @@ namespace
         {
             return;
         }
-        static_cast<void>(context.expectTrue("captured Enter activates the test action", actions.takeTestActivation()));
+        const Action::Types::ActionState *testState = actions.testActionState();
+        static_cast<void>(context.expectTrue("captured Enter activates the test action", testState != nullptr && testState->active));
         static_cast<void>(context.expectTrue("normal Enter shortcut resumes after capture", actions.takeBindingReportRequest()));
         static_cast<void>(context.expectFalse("resumed binding report request is consumed", actions.takeBindingReportRequest()));
     }
@@ -599,6 +610,129 @@ namespace
         static_cast<void>(context.expectTrue("bound axis clears the test action value", actionValue != nullptr && std::abs(*actionValue) < 0.001F));
     }
 
+    void testCaptureSettingsConfigureTrigger(TestSupport::Context &context)
+    {
+        Runtime::RuntimeActions actions;
+        if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
+        {
+            return;
+        }
+
+        InputFixture input;
+        if(!context.expectTrue("synthetic Input fixture starts", input.start()) ||
+           !context.expectTrue("capture baseline publishes", input.source.setAbsoluteValue(input.enter, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        Runtime::BindingCaptureSettings settings{
+            .source = Runtime::BindingSourceMode::Chord,
+            .gesture = Action::Types::Binding::Release{},
+        };
+        if(!context.expectTrue(
+               "capture starts with a selected release trigger",
+               actions.beginCapture(input.frame, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add, settings).ok()))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("configured trigger press publishes", input.source.setAbsoluteValue(input.enter, true).ok()) ||
+           !updateFrame(context, input, actions) ||
+           !context.expectTrue("configured trigger release publishes", input.source.setAbsoluteValue(input.enter, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        const auto binding = std::find_if(
+            actions.bindings().begin(),
+            actions.bindings().end(),
+            [](const Action::Types::Binding::Info &candidate)
+            {
+                return candidate.definition.actionKey == "app.test";
+            });
+        const auto *chord = binding == actions.bindings().end() ? nullptr : std::get_if<Action::Types::Binding::Chord>(&binding->definition.source);
+        const auto *release = chord == nullptr ? nullptr : std::get_if<Action::Types::Binding::Release>(&chord->gesture);
+        static_cast<void>(context.expectTrue(
+            "captured binding retains its selected trigger",
+            actions.takeCaptureNotice() == Action::Types::Binding::CaptureState::Captured && release != nullptr));
+    }
+
+    void testThresholdCaptureUsesAbsoluteReporting(TestSupport::Context &context)
+    {
+        Runtime::RuntimeActions actions;
+        if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
+        {
+            return;
+        }
+
+        InputFixture input;
+        if(!context.expectTrue("synthetic Input fixture starts", input.start()) ||
+           !context.expectTrue("axis neutral baseline publishes", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.0F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        Runtime::BindingCaptureSettings settings{
+            .source = Runtime::BindingSourceMode::AxisThreshold,
+        };
+        if(!context.expectTrue(
+               "numeric-threshold capture starts",
+               actions.beginCapture(input.frame, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add, settings).ok()))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("relative numeric movement publishes", input.source.addRelativeDelta(input.relativeAxis, 0.75F).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectFalse("numeric-threshold capture ignores relative controls", actions.takeCaptureProgressNotice()));
+
+        if(!context.expectTrue("absolute numeric movement publishes", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.8F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue("absolute numeric movement starts capture", actions.takeCaptureProgressNotice()));
+
+        if(!context.expectTrue(
+               "absolute numeric control returns to neutral",
+               input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.0F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        std::optional<Action::Types::Binding::CaptureState> notice{};
+        for(std::size_t tick = 0; tick < 12 && !notice.has_value(); ++tick)
+        {
+            if(!updateFrame(context, input, actions))
+            {
+                return;
+            }
+            notice = actions.takeCaptureNotice();
+        }
+        if(!context.expectTrue("numeric-threshold capture completes after settling", notice == Action::Types::Binding::CaptureState::Captured))
+        {
+            return;
+        }
+
+        const auto binding = std::find_if(
+            actions.bindings().begin(),
+            actions.bindings().end(),
+            [](const Action::Types::Binding::Info &candidate)
+            {
+                return candidate.definition.actionKey == "app.test";
+            });
+        const auto *threshold =
+            binding == actions.bindings().end() ? nullptr : std::get_if<Action::Types::Binding::Threshold>(&binding->definition.source);
+        static_cast<void>(context.expectTrue("captured numeric trigger becomes a threshold binding", threshold != nullptr));
+    }
+
     void testRuntimeCaptureUsesThirtySecondTimeout(TestSupport::Context &context)
     {
         Runtime::RuntimeActions actions;
@@ -652,6 +786,8 @@ namespace
         runner.runSuite("Runtime action shortcuts", testRuntimeShortcutActions);
         runner.runSuite("Runtime profile editing", testUnboundActionSupportsAddAndReplace);
         runner.runSuite("Runtime axis binding", testUnboundActionCapturesAxis);
+        runner.runSuite("Runtime capture trigger settings", testCaptureSettingsConfigureTrigger);
+        runner.runSuite("Runtime numeric threshold capture", testThresholdCaptureUsesAbsoluteReporting);
         runner.runSuite("Runtime capture timeout", testRuntimeCaptureUsesThirtySecondTimeout);
         return RunnerHelpers::finalizeRunner(runner);
     }

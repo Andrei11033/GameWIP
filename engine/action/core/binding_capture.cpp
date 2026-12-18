@@ -33,6 +33,10 @@ namespace GameWIP::Action
             return Status(code);
         }
 
+        // ------------------------------------------------------------
+        // Value observation and normalization
+        // ------------------------------------------------------------
+
         struct ValueObservation
         {
             const Input::Types::Value *value = nullptr;
@@ -178,6 +182,10 @@ namespace GameWIP::Action
             return movement;
         }
 
+        // ------------------------------------------------------------
+        // Capture filters and selector construction
+        // ------------------------------------------------------------
+
         [[nodiscard]] bool isSwitch(const Input::Types::ElementInfo &element) noexcept
         {
             return element.controlKind == Input::Types::ControlKind::Switch || element.controlKind == Input::Types::ControlKind::HatSwitch;
@@ -197,7 +205,8 @@ namespace GameWIP::Action
             const Input::Types::ElementInfo &element)
         {
             return device.connected && Input::Query::matches(device, Helpers::inputSelector(options.device)) &&
-                   (!options.controlKind.has_value() || element.controlKind == *options.controlKind);
+                   (!options.controlKind.has_value() || element.controlKind == *options.controlKind) &&
+                   (!options.reporting.has_value() || element.reporting == *options.reporting);
         }
 
         [[nodiscard]] bool semanticStandard(const Input::Types::ElementInfo &element) noexcept
@@ -339,6 +348,10 @@ namespace GameWIP::Action
             return selector.element.singleControl && elementMatches > 1 ? Types::Binding::Status::Ambiguous : Types::Binding::Status::Ready;
         }
 
+        // ------------------------------------------------------------
+        // Discrete control transitions
+        // ------------------------------------------------------------
+
         [[nodiscard]] const Input::Types::ControlEvent *controlTransition(const Input::Types::Event &event) noexcept
         {
             if(event.kind != Input::Types::EventKind::ControlChanged)
@@ -405,6 +418,10 @@ namespace GameWIP::Action
             active = !isNeutralSwitchValue(element, *observation->value);
             return true;
         }
+
+        // ------------------------------------------------------------
+        // Captured control and axis state
+        // ------------------------------------------------------------
 
         [[nodiscard]] CapturedControl *findCapturedControl(Internal::BindingCaptureState &state, Types::Binding::ControlRef ref) noexcept
         {
@@ -494,6 +511,10 @@ namespace GameWIP::Action
             state.state = Types::Binding::CaptureState::Collecting;
             return true;
         }
+
+        // ------------------------------------------------------------
+        // Numeric control movement
+        // ------------------------------------------------------------
 
         [[nodiscard]] bool processAxisEvent(
             Internal::BindingCaptureState &state,
@@ -623,6 +644,10 @@ namespace GameWIP::Action
             return observedMovement;
         }
 
+        // ------------------------------------------------------------
+        // Capture completion
+        // ------------------------------------------------------------
+
         void completeChord(Internal::BindingCaptureState &state) noexcept
         {
             state.state = Types::Binding::CaptureState::Captured;
@@ -654,6 +679,10 @@ namespace GameWIP::Action
         }
     } // namespace
 
+    // ------------------------------------------------------------
+    // Capture lifecycle and frame processing
+    // ------------------------------------------------------------
+
     BindingCapture::BindingCapture(std::unique_ptr<Internal::BindingCaptureState> state) noexcept
         : state_(std::move(state))
     {
@@ -674,6 +703,10 @@ namespace GameWIP::Action
         {
             auto state = std::make_unique<Internal::BindingCaptureState>();
             state->options = std::move(options);
+            if(state->options.mode == Types::Binding::CaptureMode::Chord)
+            {
+                state->mode = Internal::BindingCaptureMode::Chord;
+            }
             state->controls.reserve(state->options.maximumChordControls);
             state->axes.reserve(8);
             std::get<Types::Binding::CapturedChord>(state->result.source).controls.reserve(state->options.maximumChordControls);
@@ -753,7 +786,13 @@ namespace GameWIP::Action
                     continue;
                 }
 
-                if(state_->mode == CaptureMode::Undetermined || state_->mode == CaptureMode::Chord)
+                const bool captureChord = state_->options.mode != Types::Binding::CaptureMode::Numeric &&
+                                          (state_->mode == CaptureMode::Undetermined || state_->mode == CaptureMode::Chord);
+                const bool captureNumeric = state_->options.mode != Types::Binding::CaptureMode::Chord &&
+                                            (state_->mode == CaptureMode::Undetermined || state_->mode == CaptureMode::AbsoluteValue ||
+                                             state_->mode == CaptureMode::RelativeValue);
+
+                if(captureChord)
                 {
                     static_cast<void>(processDiscreteEvent(*state_, event, *device, *element, devices));
                 }
@@ -773,8 +812,7 @@ namespace GameWIP::Action
                     completeChord(*state_);
                     break;
                 }
-                if(state_->mode == CaptureMode::Undetermined || state_->mode == CaptureMode::AbsoluteValue ||
-                   state_->mode == CaptureMode::RelativeValue)
+                if(captureNumeric)
                 {
                     static_cast<void>(processAxisEvent(*state_, event, *device, *element, devices, relativeMovement));
                 }

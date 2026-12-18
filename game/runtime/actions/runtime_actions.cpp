@@ -3,6 +3,10 @@
 
 #include "runtime/actions/runtime_actions.h"
 
+#include "runtime/logging.h"
+
+#include "logger/logging.h"
+
 #include <new>
 #include <string>
 #include <string_view>
@@ -13,6 +17,8 @@ namespace GameWIP::Game::Runtime
     namespace Action = GameWIP::Action;
     namespace Input = GameWIP::Input;
     namespace Status = GameWIP::Status;
+    namespace Logger = GameWIP::Logger;
+    using LogArea = GameWIP::Game::Logging::Area;
 
     namespace
     {
@@ -38,6 +44,29 @@ namespace GameWIP::Game::Runtime
                    state == CaptureState::TimedOut;
         }
 
+        [[nodiscard]] std::string_view triggerName(Action::Types::Binding::TriggerKind trigger) noexcept
+        {
+            using TriggerKind = Action::Types::Binding::TriggerKind;
+            switch(trigger)
+            {
+            case TriggerKind::Press:
+                return "press";
+            case TriggerKind::Release:
+                return "release";
+            case TriggerKind::Hold:
+                return "hold";
+            case TriggerKind::Tap:
+                return "tap";
+            case TriggerKind::Repeat:
+                return "repeat";
+            case TriggerKind::ValueChanged:
+                return "value changed";
+            case TriggerKind::Text:
+                return "text";
+            }
+            return "unknown";
+        }
+
         class CallbackSuppressionGuard final
         {
         public:
@@ -59,7 +88,11 @@ namespace GameWIP::Game::Runtime
         };
     } // namespace
 
-    void RuntimeActions::onExitActivated(void *userData, const Action::Types::StateEvent &) noexcept
+    // ------------------------------------------------------------
+    // Action callbacks
+    // ------------------------------------------------------------
+
+    void RuntimeActions::onExitTriggered(void *userData, const Action::Types::Binding::TriggerEvent &) noexcept
     {
         auto *actions = static_cast<RuntimeActions *>(userData);
         if(actions != nullptr && !actions->suppressCallbacks_)
@@ -95,12 +128,17 @@ namespace GameWIP::Game::Runtime
         }
     }
 
-    void RuntimeActions::onTestActivated(void *userData, const Action::Types::StateEvent &) noexcept
+    void RuntimeActions::onTestTriggered(void *userData, const Action::Types::Binding::TriggerEvent &event) noexcept
     {
         auto *actions = static_cast<RuntimeActions *>(userData);
         if(actions != nullptr && !actions->suppressCallbacks_)
         {
-            actions->testActivation_ = true;
+            Logger::trace(
+                LogArea::Runtime,
+                "Test action trigger: {} (binding #{}, active={})",
+                triggerName(event.trigger),
+                event.binding.value,
+                event.active);
         }
     }
 
@@ -113,6 +151,10 @@ namespace GameWIP::Game::Runtime
         }
     }
 
+    // ------------------------------------------------------------
+    // Map and processor initialization
+    // ------------------------------------------------------------
+
     GameWIP::Status::Types::Result<void> RuntimeActions::initialize()
     {
         using ActionKind = Action::Types::ActionKind;
@@ -123,7 +165,6 @@ namespace GameWIP::Game::Runtime
         exitRequested_ = false;
         rebindRequested_ = false;
         bindingReportRequested_ = false;
-        testActivation_ = false;
         testValueChange_ = false;
         cancelCaptureRequested_ = false;
         suppressCallbacks_ = false;
@@ -162,7 +203,7 @@ namespace GameWIP::Game::Runtime
                         .callbacks =
                             {
                                 .userData = this,
-                                .onActivated = &RuntimeActions::onExitActivated,
+                                .onTriggered = &RuntimeActions::onExitTriggered,
                             },
                     },
                     {
@@ -172,7 +213,7 @@ namespace GameWIP::Game::Runtime
                         .callbacks =
                             {
                                 .userData = this,
-                                .onActivated = &RuntimeActions::onTestActivated,
+                                .onTriggered = &RuntimeActions::onTestTriggered,
                                 .onValueChanged = &RuntimeActions::onTestValueChanged,
                             },
                     },
@@ -280,12 +321,16 @@ namespace GameWIP::Game::Runtime
         return Result::success();
     }
 
+    // ------------------------------------------------------------
+    // Frame evaluation and capture lifecycle
+    // ------------------------------------------------------------
+
     GameWIP::Status::Types::Result<void> RuntimeActions::update(
         const Input::Types::Frame &frame,
         std::span<const Input::Types::DeviceInfo> devices,
         Action::Types::Seconds elapsed)
     {
-        // The active context determines which callbacks remain available during capture.
+        // Evaluate the frame under the current context before advancing capture.
         auto actionUpdate = updateProcessor(frame, devices, elapsed, true);
         if(!actionUpdate.ok())
         {
@@ -304,6 +349,7 @@ namespace GameWIP::Game::Runtime
             return GameWIP::Status::Types::Result<void>::success();
         }
 
+        // Treat cancellation and invalid capture state as terminal outcomes.
         if(capture_ == nullptr)
         {
             const auto contextStatus = finishCapture(Action::Types::Binding::CaptureState::Interrupted);
@@ -314,6 +360,7 @@ namespace GameWIP::Game::Runtime
             return GameWIP::Status::Types::Result<void>::failure(failure(Code::NotOpen));
         }
 
+        // Update the capture and publish the resulting profile when complete.
         if(cancelCaptureRequested_)
         {
             capture_->cancel();
@@ -358,6 +405,10 @@ namespace GameWIP::Game::Runtime
 
         return GameWIP::Status::Types::Result<void>::success();
     }
+
+    // ------------------------------------------------------------
+    // Capture context and processor control
+    // ------------------------------------------------------------
 
     GameWIP::Status::Types::Result<void> RuntimeActions::synchronizeInput(
         const Input::Types::Frame &frame,
@@ -424,16 +475,36 @@ namespace GameWIP::Game::Runtime
         return processor_.update(frame, devices, elapsed);
     }
 
-    GameWIP::Status::Types::Result<void> RuntimeActions::beginCapture(const Input::Types::Frame &baseline, RebindTarget target, BindingEditMode mode)
+    GameWIP::Status::Types::Result<void> RuntimeActions::beginCapture(
+        const Input::Types::Frame &baseline,
+        RebindTarget target,
+        BindingEditMode editMode,
+        BindingCaptureSettings settings)
     {
+        using CaptureMode = Action::Types::Binding::CaptureMode;
+        using SourceMode = BindingSourceMode;
         if(captureActive_ || (target != RebindTarget::Exit && target != RebindTarget::Test) ||
-           (mode != BindingEditMode::Replace && mode != BindingEditMode::Add))
+           (editMode != BindingEditMode::Replace && editMode != BindingEditMode::Add) || settings.source > SourceMode::ContinuousValue ||
+           (target == RebindTarget::Exit && settings.source != SourceMode::Automatic && settings.source != SourceMode::Chord))
         {
             return GameWIP::Status::Types::Result<void>::failure(failure(Code::InvalidArgument));
         }
 
+        // Configure filters from the selected source and target.
         Action::Types::Binding::CaptureOptions options{};
         options.timeout = kBindingCaptureTimeout;
+        if(settings.source == SourceMode::Chord)
+        {
+            options.mode = CaptureMode::Chord;
+        }
+        else if(settings.source == SourceMode::AxisThreshold || settings.source == SourceMode::ContinuousValue)
+        {
+            options.mode = CaptureMode::Numeric;
+        }
+        if(settings.source == SourceMode::AxisThreshold)
+        {
+            options.reporting = Input::Types::ReportingMode::Absolute;
+        }
         if(target == RebindTarget::Exit)
         {
             options.controlKind = Input::Types::ControlKind::Button;
@@ -447,6 +518,7 @@ namespace GameWIP::Game::Runtime
 
         try
         {
+            // Enter the capture context before retaining the new capture state.
             capture_ = std::make_unique<Action::BindingCapture>(std::move(capture).value());
             const auto contextStatus = setCaptureContextActive(true);
             if(!contextStatus.ok())
@@ -456,7 +528,8 @@ namespace GameWIP::Game::Runtime
             }
 
             captureTarget_ = target;
-            editMode_ = mode;
+            editMode_ = editMode;
+            captureSettings_ = std::move(settings);
             captureActive_ = true;
             cancelCaptureRequested_ = false;
             captureNotice_.reset();
@@ -471,6 +544,10 @@ namespace GameWIP::Game::Runtime
         }
     }
 
+    // ------------------------------------------------------------
+    // Runtime requests and profile queries
+    // ------------------------------------------------------------
+
     bool RuntimeActions::takeRebindRequest() noexcept
     {
         return std::exchange(rebindRequested_, false);
@@ -479,11 +556,6 @@ namespace GameWIP::Game::Runtime
     bool RuntimeActions::takeBindingReportRequest() noexcept
     {
         return std::exchange(bindingReportRequested_, false);
-    }
-
-    bool RuntimeActions::takeTestActivation() noexcept
-    {
-        return std::exchange(testActivation_, false);
     }
 
     bool RuntimeActions::takeTestValueChange() noexcept
@@ -526,6 +598,10 @@ namespace GameWIP::Game::Runtime
         return processor_.bindingStatus(binding);
     }
 
+    // ------------------------------------------------------------
+    // Captured profile edits
+    // ------------------------------------------------------------
+
     GameWIP::Status::Types::Result<void> RuntimeActions::applyCapturedBinding()
     {
         const Action::Types::Binding::Captured *captured = capture_ == nullptr ? nullptr : capture_->result();
@@ -541,27 +617,51 @@ namespace GameWIP::Game::Runtime
                 .contextKey = "primary",
             };
 
-            // Convert the captured source into the editable Action representation.
+            // Convert the captured input into the configured binding source.
             if(const auto *chord = std::get_if<Action::Types::Binding::CapturedChord>(&captured->source); chord != nullptr)
             {
+                if(captureSettings_.source == BindingSourceMode::AxisThreshold || captureSettings_.source == BindingSourceMode::ContinuousValue)
+                {
+                    return GameWIP::Status::Types::Result<void>::failure(failure(Code::InvalidData));
+                }
+
                 definition.source = Action::Types::Binding::Chord{
                     .controls = chord->controls,
-                    .gesture = Action::Types::Binding::Press{},
+                    .gesture = captureSettings_.gesture,
                     .target = Action::Types::ActionComponent::Scalar,
                 };
             }
             else if(const auto *value = std::get_if<Action::Types::Binding::CapturedValue>(&captured->source); value != nullptr)
             {
-                if(captureTarget_ != RebindTarget::Test)
+                if(captureTarget_ != RebindTarget::Test || captureSettings_.source == BindingSourceMode::Chord)
                 {
                     return GameWIP::Status::Types::Result<void>::failure(failure(Code::Unsupported));
                 }
 
-                definition.source = Action::Types::Binding::Value{
-                    .control = value->control,
-                    .sourceComponent = value->component,
-                    .target = Action::Types::ActionComponent::Scalar,
-                };
+                if(captureSettings_.source == BindingSourceMode::AxisThreshold)
+                {
+                    if(value->reporting != Input::Types::ReportingMode::Absolute)
+                    {
+                        return GameWIP::Status::Types::Result<void>::failure(failure(Code::Unsupported));
+                    }
+
+                    Action::Types::Binding::AxisThreshold threshold = captureSettings_.threshold;
+                    threshold.component = value->component;
+                    definition.source = Action::Types::Binding::Threshold{
+                        .control = value->control,
+                        .threshold = threshold,
+                        .gesture = captureSettings_.gesture,
+                        .target = Action::Types::ActionComponent::Scalar,
+                    };
+                }
+                else
+                {
+                    definition.source = Action::Types::Binding::Value{
+                        .control = value->control,
+                        .sourceComponent = value->component,
+                        .target = Action::Types::ActionComponent::Scalar,
+                    };
+                }
             }
             else
             {

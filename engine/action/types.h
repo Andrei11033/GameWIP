@@ -437,12 +437,24 @@ namespace GameWIP::Action::Types
             bool active = false;                      ///< Whether the binding remains active after the event.
         };
 
+        /// @brief Input class accepted by one binding capture.
+        enum class CaptureMode : std::uint8_t
+        {
+            Automatic,
+            Chord,
+            Numeric
+        };
+
         /// @brief Filters and timing limits for interactive binding capture.
         struct CaptureOptions
         {
+            // Input class selection
+            CaptureMode mode = CaptureMode::Automatic; ///< Infer the source from input, or capture only a chord or numeric control.
+
             // Device scope and capture filters
             DeviceSelector device{}; ///< Filters capture and scopes its selectors when set; empty targets any device for semantic standards.
             std::optional<Input::Types::ControlKind> controlKind{}; ///< Required control kind when set.
+            std::optional<Input::Types::ReportingMode> reporting{}; ///< Required absolute or relative reporting mode when set.
 
             // Capture timing and limits
             Seconds timeout{5.0F};                 ///< Maximum duration before an unfinished capture times out.
@@ -454,11 +466,13 @@ namespace GameWIP::Action::Types
             /// @brief Checks whether filters and timing limits are valid.
             [[nodiscard]] bool isValid() const noexcept
             {
-                return device.isValid() && (!controlKind.has_value() || Input::Types::validControlKind(*controlKind)) &&
-                       std::isfinite(timeout.count()) && timeout.count() > 0.0F && std::isfinite(axisSettleTime.count()) &&
-                       axisSettleTime.count() > 0.0F && axisSettleTime <= timeout && maximumChordControls > 0 && maximumChordControls <= 32 &&
-                       std::isfinite(axisActivationThreshold) && axisActivationThreshold > 0.0F && axisActivationThreshold <= 1.0F &&
-                       std::isfinite(axisReleaseThreshold) && axisReleaseThreshold >= 0.0F && axisReleaseThreshold < axisActivationThreshold;
+                return mode <= CaptureMode::Numeric && device.isValid() &&
+                       (!controlKind.has_value() || Input::Types::validControlKind(*controlKind)) && std::isfinite(timeout.count()) &&
+                       (!reporting.has_value() || *reporting <= Input::Types::ReportingMode::Relative) && timeout.count() > 0.0F &&
+                       std::isfinite(axisSettleTime.count()) && axisSettleTime.count() > 0.0F && axisSettleTime <= timeout &&
+                       maximumChordControls > 0 && maximumChordControls <= 32 && std::isfinite(axisActivationThreshold) &&
+                       axisActivationThreshold > 0.0F && axisActivationThreshold <= 1.0F && std::isfinite(axisReleaseThreshold) &&
+                       axisReleaseThreshold >= 0.0F && axisReleaseThreshold < axisActivationThreshold;
             }
         };
 

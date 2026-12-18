@@ -221,13 +221,19 @@ startup wiring into runtime composition.
    Dropped events and final Input health issues produce warnings.
 4. The Runtime area reports when the session is ready and logs the loop rate,
    display, and enabled diagnostic switches at Debug. In the runtime sample,
-   `Escape` triggers Exit by default. `F2` opens the binding prompt, which can
-   add or replace bindings for Exit or an unbound scalar test action. Press a
-   control after the prompt closes; press Escape to cancel capture. Escape is
-   reserved while capturing. Capture has a 30-second limit. `Enter` logs
-   a Debug snapshot of the current profile. Successful captures log the
-   captured source and target action at Info. Debug logs once when capture first
-   recognizes input. `Alt+F4` remains the window-close
+   `Escape` triggers Exit by default. `F2` opens the binding setup, which can
+   add or replace bindings for Exit or an unbound scalar test action. The test
+   action can capture a discrete chord, an absolute numeric threshold, or a
+   continuous numeric value. Discrete and threshold sources support Press, Release,
+   Hold, Tap, and Repeat with timing presets. Numeric thresholds also offer
+   condition and sensitivity presets. Press controls after the setup prompts
+   close; chords complete when all controls are released, while numeric capture
+   completes after the control settles. Escape cancels capture and remains
+   reserved while capturing. Capture has a 30-second limit. `Enter` logs a
+   Debug snapshot of the current profile. Successful captures log the source,
+   trigger, and target action at Info. Test-action trigger and value-change
+   reports appear at Trace. Debug logs once when capture first recognizes input.
+   `Alt+F4` remains the window-close
    path. The Window area logs close requests at Info with their source and
    event sequence, then logs when the window closes successfully. Debug also
    adds the window's actual mode, monitor, visibility, focus, client size, and
