@@ -118,7 +118,6 @@ namespace GameWIP::Input
             impl_->pendingControlObservations.clear();
             impl_->pendingControlEvents.clear();
             impl_->pendingValueEvents.clear();
-            impl_->pendingControlInvalidationEvents = 0;
             impl_->logicalControlGroups.clear();
             impl_->logicalControlGroupsRevision = 0;
             impl_->logicalControlGroupsDirty = true;
@@ -335,7 +334,6 @@ namespace GameWIP::Input
         impl_->pendingControlObservations.clear();
         impl_->pendingControlEvents.clear();
         impl_->pendingValueEvents.clear();
-        impl_->pendingControlInvalidationEvents = 0;
         impl_->logicalControlGroups.clear();
         impl_->logicalControlGroupsRevision = 0;
         impl_->logicalControlGroupsDirty = true;

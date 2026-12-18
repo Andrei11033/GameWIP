@@ -5,6 +5,7 @@
 
 #include "logger/config.h"
 #include "input/types.h"
+#include "runtime/settings/defaults.h"
 
 #include <array>
 #include <chrono>
@@ -12,34 +13,18 @@
 #include <optional>
 #include <string_view>
 
-#ifndef GAMEWIP_RUNTIME_DEFAULT_LOG_LEVEL_INFO
-/// @brief Selects Info instead of Debug as the runtime's default severity.
-#define GAMEWIP_RUNTIME_DEFAULT_LOG_LEVEL_INFO 0
-#endif
-
 /// @brief Internal configuration for executable runtime logging, Input, and Window diagnostics.
 namespace GameWIP::Game::Runtime
 {
     namespace Logger = GameWIP::Logger;
     namespace InputTypes = GameWIP::Input::Types;
 
-    /// @brief Build-selected fallback severity when no runtime override is supplied.
-    inline constexpr Logger::Types::Level kDefaultLogLevel =
-#if GAMEWIP_RUNTIME_DEFAULT_LOG_LEVEL_INFO
-        Logger::Types::Level::Info;
-#else
-        Logger::Types::Level::Debug;
-#endif
-
-    /// @brief Default cadence for combined Window and Input pumping.
-    inline constexpr std::chrono::nanoseconds kRuntimeLoopInterval{1'000'000'000 / 60};
-
     /// @brief Settings read once before Logger initialization.
     struct Options
     {
         // Logging selection
-        Logger::Types::Level minLevel = kDefaultLogLevel; ///< Minimum severity selected by the build.
-        std::string_view logLevelSource = "default";      ///< Source selected for the minimum severity.
+        Logger::Types::Level minLevel = Settings::kDefaultLogLevel; ///< Minimum severity selected by the build.
+        std::string_view logLevelSource = "default";                ///< Source selected for the minimum severity.
 
         // Diagnostic switches
         bool inputDevices = false; ///< Whether to report bounded device descriptors at Trace.
@@ -53,8 +38,8 @@ namespace GameWIP::Game::Runtime
         std::size_t inputBackendCount = 0;                      ///< Number of selected backends.
 
         // Runtime target and cadence
-        std::chrono::nanoseconds eventLoopInterval{kRuntimeLoopInterval}; ///< Input and Window pump cadence.
-        std::optional<std::size_t> displayIndex;                          ///< Optional zero-based index into enumerated displays.
+        std::chrono::nanoseconds eventLoopInterval{Settings::kEventLoopInterval}; ///< Input and Window pump cadence.
+        std::optional<std::size_t> displayIndex;                                  ///< Optional zero-based index into enumerated displays.
 
         // Invalid settings
         std::string_view invalidLogLevel{};                            ///< Invalid value retained for a startup warning.

@@ -32,6 +32,19 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
             const Types::DeviceInfo *device = Helpers::findDevice(input, controlEvent.device);
             const std::string name = Helpers::controlName(device, controlEvent.identity);
             const std::string_view category = Helpers::controlCategory(device, controlEvent.identity);
+            if(event.kind == Types::EventKind::ControlInvalidated)
+            {
+                Logger::Record record = Logger::record()
+                                            .field("event_sequence", event.sequence)
+                                            .field("cause", Format::eventCause(event.cause))
+                                            .field("control_validity", "unavailable")
+                                            .field("previous_active", controlEvent.previousActive);
+                Helpers::addDeviceFields(record, device, controlEvent.device);
+                Helpers::addIdentityFields(record, controlEvent.identity);
+                Logger::debug(LogArea::Input, record, "{} unavailable [device #{}]", Logger::code(name), Logger::number(controlEvent.device.slot));
+                return;
+            }
+
             const std::string_view action = controlEvent.active ? "pressed" : "released";
 
             Logger::Record record = Logger::record().field("event_sequence", event.sequence).field("cause", Format::eventCause(event.cause));

@@ -44,6 +44,22 @@ namespace GameWIP::Action
         {
             auto state = std::make_shared<Internal::MapState>();
             state->definition = std::move(definition);
+            state->actionContexts.reserve(state->definition.actions.size());
+            for(const ActionDefinition &action : state->definition.actions)
+            {
+                std::vector<Types::ContextId> contexts{};
+                contexts.reserve(action.contexts.size());
+                for(const std::string &key : action.contexts)
+                {
+                    const auto context = Internal::Helpers::contextIndex(*state, key);
+                    if(!context.has_value())
+                    {
+                        return Result<Map>::failure(failure(Code::InvalidData));
+                    }
+                    contexts.push_back(Types::ContextId{static_cast<std::uint32_t>(*context + 1)});
+                }
+                state->actionContexts.push_back(std::move(contexts));
+            }
             return Result<Map>::success(Map{std::move(state)});
         }
         catch(const std::bad_alloc &)

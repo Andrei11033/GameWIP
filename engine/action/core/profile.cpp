@@ -149,12 +149,12 @@ namespace GameWIP::Action
         }
     }
 
-    BindingBuilder Profile::bind(std::string_view actionKey, std::string_view contextKey)
+    BindingBuilder Profile::bind(std::string_view actionKey)
     {
-        return BindingBuilder(*this, actionKey, contextKey);
+        return BindingBuilder(*this, actionKey);
     }
 
-    BindingBuilder::BindingBuilder(Profile &profile, std::string_view actionKey, std::string_view contextKey)
+    BindingBuilder::BindingBuilder(Profile &profile, std::string_view actionKey)
         : profile_(&profile)
     {
         if(profile.state_ == nullptr || profile.state_->map == nullptr)
@@ -166,16 +166,11 @@ namespace GameWIP::Action
         {
             action_ = Types::ActionId{static_cast<std::uint32_t>(*action + 1)};
         }
-        if(const auto context = Internal::Helpers::contextIndex(*profile.state_->map, contextKey); context.has_value())
-        {
-            context_ = Types::ContextId{static_cast<std::uint32_t>(*context + 1)};
-        }
     }
 
     BindingBuilder::BindingBuilder(BindingBuilder &&other) noexcept
         : profile_(std::exchange(other.profile_, nullptr))
         , action_(std::exchange(other.action_, Types::ActionId{}))
-        , context_(std::exchange(other.context_, Types::ContextId{}))
         , source_(std::move(other.source_))
         , committed_(std::exchange(other.committed_, true))
     {
@@ -187,7 +182,6 @@ namespace GameWIP::Action
         {
             profile_ = std::exchange(other.profile_, nullptr);
             action_ = std::exchange(other.action_, Types::ActionId{});
-            context_ = std::exchange(other.context_, Types::ContextId{});
             source_ = std::move(other.source_);
             committed_ = std::exchange(other.committed_, true);
         }
@@ -249,20 +243,19 @@ namespace GameWIP::Action
             {
                 return Result<Types::Binding::Id>::failure(failure(Code::NotOpen));
             }
-            if(!action_.isValid() || !context_.isValid())
+            if(!action_.isValid())
             {
                 return Result<Types::Binding::Id>::failure(failure(Code::NotFound));
             }
 
             const MapDefinition &map = profile_->state_->map->definition;
-            if(action_.value > map.actions.size() || context_.value > map.contexts.size())
+            if(action_.value > map.actions.size())
             {
                 return Result<Types::Binding::Id>::failure(failure(Code::NotFound));
             }
 
             Types::Binding::Definition definition{
                 .actionKey = map.actions[static_cast<std::size_t>(action_.value - 1)].key,
-                .contextKey = map.contexts[static_cast<std::size_t>(context_.value - 1)].key,
             };
 
             if(const auto *chord = std::get_if<ChordView>(&source_); chord != nullptr)

@@ -90,8 +90,6 @@ namespace GameWIP::Input
         event.sequence = nextSequence++;
         controlObservation.sequence = event.sequence;
         controlObservation.timestamp = event.timestamp;
-        const bool retainInvalidation = hasControlObservation && event.kind == Types::EventKind::ElementInvalidated;
-
         try
         {
             pendingEvents.push_back(std::move(event));
@@ -100,10 +98,6 @@ namespace GameWIP::Input
                 try
                 {
                     pendingControlObservations.push_back(controlObservation);
-                    if(retainInvalidation)
-                    {
-                        ++pendingControlInvalidationEvents;
-                    }
                 }
                 catch(const std::bad_alloc &)
                 {

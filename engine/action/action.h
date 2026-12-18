@@ -35,6 +35,7 @@ namespace GameWIP::Action
         struct ProfileState;
         struct ProcessorState;
         struct BindingCaptureState;
+        struct BindingSessionState;
     } // namespace Internal
 
     class Profile;
@@ -91,11 +92,10 @@ namespace GameWIP::Action
 
         using SourceDefinition = std::variant<std::monostate, ChordView, Types::Binding::Threshold, Types::Binding::Value, Types::Binding::Text>;
 
-        BindingBuilder(Profile &profile, std::string_view actionKey, std::string_view contextKey);
+        BindingBuilder(Profile &profile, std::string_view actionKey);
 
         Profile *profile_ = nullptr;
         Types::ActionId action_{};
-        Types::ContextId context_{};
         SourceDefinition source_{};
         bool committed_ = false;
     };
@@ -141,9 +141,10 @@ namespace GameWIP::Action
         /// @brief Removes all profile bindings.
         void clearBindings() noexcept;
 
-        /// @brief Starts a fluent binding definition.
-        /// @details The profile must outlive the returned builder. Action and context keys are resolved when the builder is created.
-        [[nodiscard]] BindingBuilder bind(std::string_view actionKey, std::string_view contextKey);
+        /// @brief Starts a fluent binding definition for an action.
+        /// @details The binding inherits the contexts declared by its action.
+        /// @details The profile must outlive the returned builder. The action key is resolved when the builder is created.
+        [[nodiscard]] BindingBuilder bind(std::string_view actionKey);
 
         /// @brief Returns whether this profile owns valid state.
         [[nodiscard]] bool isValid() const noexcept
@@ -257,6 +258,16 @@ namespace GameWIP::Action
         /// @brief Changes a context's active state without synthesizing presses for held controls.
         [[nodiscard]] GameWIP::Status::Types::Result<void> setContextActive(Types::ContextId context, bool active);
 
+        /// @brief Activates or deactivates the context marked for binding capture in the Map.
+        /// @details The Map may mark at most one inactive-by-default Exclusive context for this purpose.
+        [[nodiscard]] GameWIP::Status::Types::Result<void> setBindingCaptureActive(bool active);
+
+        /// @brief Adds a known binding and applies the requested action edit policy.
+        /// @details Replace removes prior bindings for the action. Add keeps them.
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::EditResult> bind(
+            Types::Binding::Definition definition,
+            Types::Binding::EditMode mode = Types::Binding::EditMode::Replace);
+
         /// @brief Returns the latest state for an action.
         [[nodiscard]] const Types::ActionState *state(Types::ActionId action) const noexcept;
 
@@ -323,5 +334,71 @@ namespace GameWIP::Action
         explicit BindingCapture(std::unique_ptr<Internal::BindingCaptureState> state) noexcept;
 
         std::unique_ptr<Internal::BindingCaptureState> state_{};
+    };
+
+    // ------------------------------------------------------------
+    // Capture and bind workflow
+    // ------------------------------------------------------------
+
+    /// @brief Captures a control for one binding and optionally applies it to a Processor.
+    /// @details The Processor must outlive the session. Capture keeps the Map's marked binding-capture context active until binding or cancellation.
+    class ACTION_EXPORT BindingSession final
+    {
+    public:
+        BindingSession() noexcept = default;
+        BindingSession(const BindingSession &) = delete;
+        BindingSession &operator=(const BindingSession &) = delete;
+
+        /// @brief Transfers the capture and profile-edit state from another session.
+        BindingSession(BindingSession &&) noexcept;
+        /// @brief Cancels the current session and takes another session's state.
+        BindingSession &operator=(BindingSession &&) noexcept;
+        /// @brief Releases the capture context if the session is still active.
+        ~BindingSession();
+
+        /// @brief Starts a filtered capture whose result can be bound or inspected later.
+        [[nodiscard]] static GameWIP::Status::Types::Result<BindingSession> createCaptureOnly(
+            Processor &processor,
+            const Input::Types::Frame &baseline,
+            std::string_view actionKey,
+            Types::Binding::CaptureOptions options = {});
+
+        /// @brief Starts a filtered capture and applies the supplied binding recipe when it completes.
+        /// @details The recipe's action key and source behavior are retained; its control selectors and captured component are filled from the
+        /// result.
+        [[nodiscard]] static GameWIP::Status::Types::Result<BindingSession> createAndBind(
+            Processor &processor,
+            const Input::Types::Frame &baseline,
+            Types::Binding::Definition recipe,
+            Types::Binding::CaptureOptions options = {},
+            Types::Binding::EditMode mode = Types::Binding::EditMode::Replace);
+
+        /// @brief Advances capture using one default Input frame.
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::CaptureState> update(
+            const Input::Types::Frame &frame,
+            std::span<const Input::Types::DeviceInfo> devices,
+            Types::Seconds elapsed);
+
+        /// @brief Binds a completed capture using the supplied source behavior and edit policy.
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::EditResult> bindCaptured(
+            Types::Binding::Source source,
+            Types::Binding::EditMode mode = Types::Binding::EditMode::Replace);
+
+        /// @brief Cancels capture and releases the marked context.
+        [[nodiscard]] GameWIP::Status::Types::Result<void> cancel() noexcept;
+
+        /// @brief Returns the captured input once the capture completes.
+        [[nodiscard]] const Types::Binding::Captured *captured() const noexcept;
+
+        /// @brief Returns the capture's current phase.
+        [[nodiscard]] Types::Binding::CaptureState state() const noexcept;
+
+        /// @brief Takes the profile edit produced by automatic or explicit binding.
+        [[nodiscard]] std::optional<Types::Binding::EditResult> takeEdit() noexcept;
+
+    private:
+        explicit BindingSession(std::unique_ptr<Internal::BindingSessionState> state) noexcept;
+
+        std::unique_ptr<Internal::BindingSessionState> state_{};
     };
 } // namespace GameWIP::Action

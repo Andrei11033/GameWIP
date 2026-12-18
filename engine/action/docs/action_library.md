@@ -16,10 +16,14 @@ decide what an action does in the game.
 5. Save or load the profile in the game's configuration layer by reading and
    writing `Profile::bindings()`.
 
-The processor reads `Frame::events()` and the full descriptors supplied to
-`update()`. It does not require Input's optional source-detail or held-state
-capture. Call `wantsTextInput()` to learn whether an active Text binding needs
-text events; the caller enables or disables text capture through Input.
+The processor uses `Frame::events()` and the descriptors supplied to
+`update()`. Event-driven processing does not require optional Input snapshots.
+Enable `Input::Types::Configuration::captureControlStates` when the processor
+must initialize or recover absolute values after a profile change, descriptor
+change, or incomplete frame. The runtime enables this option. Controls without
+a logical identity need `captureSourceDetails` for the same recovery path.
+Call `wantsTextInput()` to learn whether an active Text binding needs text
+events; the caller enables or disables text capture through Input.
 
 ```cpp
 #include "action/action.h"
@@ -32,11 +36,11 @@ Action::MapDefinition definition{
          .mode = Action::Types::ContextMode::Exclusive},
     },
     .actions = {
-        {.key = "player.jump", .label = "Jump", .kind = Action::Types::ActionKind::Button},
-        {.key = "player.move", .label = "Move", .kind = Action::Types::ActionKind::Vector2},
+        {.key = "player.jump", .label = "Jump", .kind = Action::Types::ActionKind::Button, .contexts = {"gameplay"}},
+        {.key = "player.move", .label = "Move", .kind = Action::Types::ActionKind::Vector2, .contexts = {"gameplay"}},
     },
     .bindings = {
-        {.actionKey = "player.jump", .contextKey = "gameplay",
+        {.actionKey = "player.jump",
          .source = Action::Types::Binding::Chord{{Action::Standard::Key::Space}, Action::Types::Binding::Press{}}},
     },
 };
@@ -57,20 +61,25 @@ criteria must all match; display names are not identity.
 ## Definitions and profiles
 
 The map defines stable action and context keys, display labels, value kinds,
-callbacks, allowed contexts, allowed binding trigger kinds, and the map-wide
-chord rule. `MapDefinition::bindings` seeds each new profile with the
-programmer-authored bindings. Map definitions are immutable after creation.
+callbacks, each action's contexts, allowed trigger kinds, and the map-wide chord
+rule. `MapDefinition::bindings` seeds each new profile with programmer-authored
+bindings. Map definitions are immutable after creation.
 
 A profile contains the editable bindings used by the processor. Add player
 bindings with `Profile::bind()` or `Profile::addBinding()`. Save definitions
 from `Profile::bindings()` and restore them with `Map::makeProfile()`.
-A binding names one action and one context and has one source:
+A binding names one action and has one source. The action's context list
+determines where all its bindings are active:
 
 - `Action::Types::Binding::Chord` combines one or more Boolean controls in any press order.
 - `Action::Types::Binding::Threshold` turns an absolute numeric component into a gesture using
-  separate activation and release bounds.
+  separate activation and release bounds. Bounds are compared after the binding's
+  value settings; with the defaults, they use the component's reported numeric
+  units. They are not restricted to `[-1, 1]`, so sensor and other raw-valued
+  controls can use their full range.
 - `Action::Types::Binding::Value` maps a numeric component into a Scalar or Vector2 action, or
-  forwards the complete Input value to a Value action.
+  forwards the complete Input value to a Value action. A Value action preserves Boolean,
+  scalar, Vector2, Vector3, quaternion, and spatial alternatives.
 - `Action::Types::Binding::Text` forwards committed text and composition events to a Text action.
 
 An action can have multiple bindings, including bindings from different devices
@@ -151,9 +160,11 @@ is device-local and must include a persistent device selector.
 type from received events. Set `CaptureOptions::mode` to `Chord` to ignore
 numeric reports, or `Numeric` to ignore discrete controls. This lets a caller
 ask the user which binding type they want before capture begins without
-filtering controls by guessed device classes. `CaptureOptions::controlKind`
-and `CaptureOptions::reporting` remain optional, explicit metadata filters.
-A threshold trigger uses an absolute numeric component; set `reporting` to
+filtering controls by guessed device classes. `CaptureOptions::controlKind`,
+`CaptureOptions::reporting`, and `CaptureOptions::componentCount` are optional
+metadata filters. Component count uses descriptor metadata when present and
+falls back to `ValueKind`, so it works when providers omit component labels. A
+threshold trigger uses an absolute numeric component; set `reporting` to
 `Absolute` to ignore relative controls during capture.
 
 A chord capture records each press in order and completes after every captured
@@ -169,14 +180,15 @@ unresolved because its ordinal is local to that device.
 
 Capture completes when all captured instances are released. An existing frame
 supplied when capture starts establishes the event boundary, so events already
-observed by the game are not replayed. An absolute numeric capture selects the
-component with the greatest normalized excursion and completes after movement
-stays within the settle threshold for the settle interval; it does not need to
-return to neutral. Changes below the threshold do not reset settling for controls
-with known numeric ranges; the default threshold is 1% of the descriptor scale.
-Uncalibrated controls require an unchanged value. The default settle interval is
-0.2 seconds. Relative capture selects the component with the greatest accumulated
-absolute movement and completes after a quiet interval.
+observed by the game are not replayed. An absolute numeric capture compares
+normalized excursion from the control's neutral value. A calibrated component
+reaching a reported limit completes capture immediately; otherwise capture
+selects the component with the greatest observed movement during the selection
+window. Relative capture compares accumulated absolute per-frame movement during
+the same window. Neither mode waits for the value to settle or return to neutral.
+The default selection window is 0.2 seconds. When range metadata is unavailable,
+absolute candidates are compared by their observed change from the capture
+baseline.
 Descriptor ranges are used to compare absolute controls with different native
 scales. Captures time out without a result if they remain incomplete, and an
 Input discontinuity discards the partial candidate and places capture in a
@@ -186,10 +198,10 @@ status when device or control descriptors cannot safely identify a control
 across reconnects. A first observed active Boolean report can begin capture
 even when Input has not yet established a prior released-state baseline.
 
-Capture and binding are separate operations. `BindingCapture` returns a
-`CapturedChord` or `CapturedValue`; it never changes a profile. Keep the capture
+Capture and binding can be separate operations. `BindingCapture` returns a
+`CapturedChord` or `CapturedValue` without changing a profile. Keep the capture
 object alive while the application displays the result or asks how to use it.
-Only commit a profile edit after the user or game accepts the choice:
+The fluent profile builder can then create the accepted binding:
 
 ```cpp
 const Action::Types::Binding::Captured *captured = capture.result();
@@ -200,13 +212,13 @@ if(captured == nullptr)
 
 if(const auto *chord = std::get_if<Action::Types::Binding::CapturedChord>(&captured->source))
 {
-    auto binding = profile.bind("player.jump", "gameplay")
+    auto binding = profile.bind("player.jump")
                        .chord(chord->controls, Action::Types::Binding::Press{})
                        .commit();
 }
 else if(const auto *value = std::get_if<Action::Types::Binding::CapturedValue>(&captured->source))
 {
-    auto binding = profile.bind("player.look", "gameplay")
+    auto binding = profile.bind("player.look")
                        .value(value->control, value->component, Action::Types::ActionComponent::X)
                        .commit();
 }
@@ -216,6 +228,10 @@ The caller can instead keep the captured control for display, offer threshold
 or value settings, or discard it without touching the profile. A numeric
 component's reporting mode is included in `CapturedValue`, so the caller does
 not need to ask the user to select absolute versus relative input again.
+`BindingSession` is the convenience workflow when capture should also activate
+the map's exclusive binding-capture context. Use `createCaptureOnly()` to
+review the control before binding, or `createAndBind()` to apply a binding
+recipe automatically.
 
 ## Related pages
 

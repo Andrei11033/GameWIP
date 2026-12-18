@@ -29,6 +29,10 @@ void testValuesAndText(TestSupport::Context &context)
         fixture.selector("relative-axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32, Input::Types::ReportingMode::Relative);
     const Action::Types::Binding::ControlSelector vector =
         fixture.selector("vector-value", Input::Types::ControlKind::Unknown, Input::Types::ValueKind::Vector3F32);
+    const Action::Types::Binding::ControlSelector quaternion =
+        fixture.selector("quaternion-value", Input::Types::ControlKind::Unknown, Input::Types::ValueKind::QuaternionF32);
+    const Action::Types::Binding::ControlSelector spatial =
+        fixture.selector("spatial-value", Input::Types::ControlKind::Unknown, Input::Types::ValueKind::Spatial);
 
     Action::ActionDefinition move{
         .key = "player.move",
@@ -56,32 +60,42 @@ void testValuesAndText(TestSupport::Context &context)
     Action::MapDefinition definition = baseDefinition({std::move(move), std::move(look), std::move(rawValue), std::move(text)});
     definition.bindings.push_back({
         .actionKey = "player.move",
-        .contextKey = "gameplay",
         .source = valueBinding(axis),
     });
     definition.bindings.push_back({
         .actionKey = "player.move",
-        .contextKey = "gameplay",
         .source = valueBinding(axisSecond),
     });
     definition.bindings.push_back({
         .actionKey = "player.move",
-        .contextKey = "gameplay",
         .source = valueBinding(axisSecondary),
     });
     definition.bindings.push_back({
         .actionKey = "camera.delta",
-        .contextKey = "gameplay",
         .source = valueBinding(relative),
     });
     definition.bindings.push_back({
         .actionKey = "sensor.value",
-        .contextKey = "gameplay",
+        .source =
+            Action::Types::Binding::Chord{
+                .controls = {fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean)},
+                .gesture = Action::Types::Binding::Press{},
+            },
+    });
+    definition.bindings.push_back({
+        .actionKey = "sensor.value",
         .source = valueBinding(vector),
     });
     definition.bindings.push_back({
+        .actionKey = "sensor.value",
+        .source = valueBinding(quaternion),
+    });
+    definition.bindings.push_back({
+        .actionKey = "sensor.value",
+        .source = valueBinding(spatial),
+    });
+    definition.bindings.push_back({
         .actionKey = "text.input",
-        .contextKey = "gameplay",
         .source = Action::Types::Binding::Text{.surface = Input::Types::SurfaceId{7}},
     });
 
@@ -136,6 +150,47 @@ void testValuesAndText(TestSupport::Context &context)
     static_cast<void>(context.expectTrue(
         "generic Value action preserves an unhandled vector value",
         genericValue != nullptr && *genericValue == Input::Types::Vector3F32{1.0F, 2.0F, 3.0F}));
+
+    const Input::Types::QuaternionF32 quaternionSample{0.1F, 0.2F, 0.3F, 0.9F};
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.quaternionValue, quaternionSample));
+    static_cast<void>(context.expectTrue("quaternion input processes", fixture.update(processor)));
+    genericState = processor.state(*genericAction);
+    const auto *genericQuaternion = genericState == nullptr ? nullptr : std::get_if<Input::Types::QuaternionF32>(&genericState->value);
+    static_cast<void>(context.expectTrue(
+        "generic Value action preserves the full quaternion observation",
+        genericQuaternion != nullptr && *genericQuaternion == quaternionSample));
+
+    Input::Types::Spatial spatialSample{
+        .position = {4.0, 5.0, 6.0},
+        .orientation = {0.0, 0.0, 0.0, 1.0},
+        .referenceSpace = Input::Types::SpaceId{1},
+        .positionValid = true,
+        .orientationValid = true,
+        .positionTracked = true,
+        .orientationTracked = true,
+    };
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.spatialValue, spatialSample));
+    static_cast<void>(context.expectTrue("spatial sensor value processes", fixture.update(processor)));
+    genericState = processor.state(*genericAction);
+    const auto *genericSpatial = genericState == nullptr ? nullptr : std::get_if<Input::Types::Spatial>(&genericState->value);
+    static_cast<void>(context.expectTrue(
+        "generic Value action preserves the full Spatial observation",
+        genericSpatial != nullptr && *genericSpatial == spatialSample));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
+    static_cast<void>(context.expectTrue("Boolean control reports through a raw Value action", fixture.update(processor)));
+    genericState = processor.state(*genericAction);
+    const auto *rawButtonPressed = genericState == nullptr ? nullptr : std::get_if<bool>(&genericState->value);
+    static_cast<void>(
+        context.expectTrue("raw Boolean state follows the press", rawButtonPressed != nullptr && *rawButtonPressed && genericState->active));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
+    static_cast<void>(context.expectTrue("Boolean release reports through a raw Value action", fixture.update(processor)));
+    genericState = processor.state(*genericAction);
+    const auto *rawButtonReleased = genericState == nullptr ? nullptr : std::get_if<bool>(&genericState->value);
+    static_cast<void>(
+        context.expectTrue("raw Boolean state follows the release", rawButtonReleased != nullptr && !*rawButtonReleased && !genericState->active));
+
     static_cast<void>(context.expectTrue("text action receives committed UTF-8", textCallbacks.textReceived == 1 && textCallbacks.text == "hello"));
 
     static_cast<void>(context.expectTrue("next frame processes without new relative reports", fixture.update(processor)));
@@ -153,7 +208,6 @@ void testValuesAndText(TestSupport::Context &context)
     Action::MapDefinition ambiguousValueDefinition = baseDefinition({{.key = "ambiguous.value", .kind = Action::Types::ActionKind::Value}});
     ambiguousValueDefinition.bindings.push_back({
         .actionKey = "ambiguous.value",
-        .contextKey = "gameplay",
         .source = valueBinding(ambiguousAxis),
     });
     auto ambiguousValueMapResult = Action::Map::create(std::move(ambiguousValueDefinition));
@@ -193,6 +247,219 @@ void testValuesAndText(TestSupport::Context &context)
         genericState != nullptr && std::holds_alternative<std::monostate>(genericState->value)));
 }
 
+/// @brief Restores captured absolute state after profile edits and device reconnects.
+void testAbsoluteStateResynchronization(TestSupport::Context &context)
+{
+    InputFixture fixture;
+    if(!context.expectTrue("synthetic Input fixture starts", fixture.start()))
+    {
+        return;
+    }
+
+    const Input::Types::Vector3F32 vectorSample{1.0F, -2.0F, 3.0F};
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.75F));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.vectorValue, vectorSample));
+    if(!context.expectTrue("current controls are captured", fixture.capture()))
+    {
+        return;
+    }
+
+    const Input::Types::ControlIdentity axisIdentity{.hid = Input::Types::HidControlId{.usagePage = 0x01, .usage = 0x30}};
+    const Input::Types::ControlState *axisSnapshot = fixture.frame.findControlState(fixture.primaryDevice, axisIdentity);
+    const float *expectedScalar = axisSnapshot == nullptr ? nullptr : std::get_if<float>(&axisSnapshot->value);
+    if(!context.expectTrue("absolute axis snapshot is available", expectedScalar != nullptr))
+    {
+        return;
+    }
+    const float initialScalar = *expectedScalar;
+
+    CallbackCounts buttonCallbacks{};
+    Action::MapDefinition definition = baseDefinition({
+        {.key = "state.button", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(buttonCallbacks)},
+        {.key = "state.scalar", .kind = Action::Types::ActionKind::Scalar, .settings = {.clampValue = false}},
+        {.key = "state.raw-button", .kind = Action::Types::ActionKind::Value},
+        {.key = "state.raw-vector", .kind = Action::Types::ActionKind::Value},
+    });
+    auto mapResult = Action::Map::create(std::move(definition));
+    if(!context.expectTrue("state resynchronization map is valid", mapResult.ok()))
+    {
+        return;
+    }
+
+    Action::Map map = std::move(mapResult).value();
+    const auto buttonAction = map.findAction("state.button");
+    const auto scalarAction = map.findAction("state.scalar");
+    const auto rawButtonAction = map.findAction("state.raw-button");
+    const auto rawVectorAction = map.findAction("state.raw-vector");
+    auto profileResult = map.makeDefaultProfile();
+    if(!context.expectTrue(
+           "state resynchronization actions and profile resolve",
+           buttonAction.has_value() && scalarAction.has_value() && rawButtonAction.has_value() && rawVectorAction.has_value() && profileResult.ok()))
+    {
+        return;
+    }
+
+    auto processorResult = Action::Processor::create(map, std::move(profileResult).value());
+    if(!context.expectTrue("state resynchronization processor is created", processorResult.ok()))
+    {
+        return;
+    }
+    Action::Processor processor = std::move(processorResult).value();
+    static_cast<void>(context.expectTrue(
+        "empty profile processes the baseline frame",
+        processor.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F}).ok()));
+
+    const Action::Types::Binding::ControlSelector buttonSelector =
+        fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
+    const Action::Types::Binding::ControlSelector axisSelector =
+        fixture.selector("axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32);
+    const Action::Types::Binding::ControlSelector vectorSelector =
+        fixture.selector("vector-value", Input::Types::ControlKind::Unknown, Input::Types::ValueKind::Vector3F32);
+
+    const auto buttonBinding = [&buttonSelector]
+    {
+        return Action::Types::Binding::Definition{
+            .actionKey = "state.button",
+            .source = Action::Types::Binding::Chord{.controls = {buttonSelector}, .gesture = Action::Types::Binding::Press{}},
+        };
+    };
+    const auto scalarBinding = [&axisSelector]
+    {
+        return Action::Types::Binding::Definition{
+            .actionKey = "state.scalar",
+            .source = valueBinding(axisSelector),
+        };
+    };
+    const auto rawButtonBinding = [&buttonSelector]
+    {
+        return Action::Types::Binding::Definition{
+            .actionKey = "state.raw-button",
+            .source = valueBinding(buttonSelector),
+        };
+    };
+    const auto rawVectorBinding = [&vectorSelector]
+    {
+        return Action::Types::Binding::Definition{
+            .actionKey = "state.raw-vector",
+            .source = valueBinding(vectorSelector),
+        };
+    };
+
+    using EditMode = Action::Types::Binding::EditMode;
+    static_cast<void>(context.expectTrue("button bind is accepted", processor.bind(buttonBinding(), EditMode::Replace).ok()));
+    static_cast<void>(context.expectTrue("scalar bind is accepted", processor.bind(scalarBinding(), EditMode::Replace).ok()));
+    static_cast<void>(context.expectTrue("raw Boolean bind is accepted", processor.bind(rawButtonBinding(), EditMode::Replace).ok()));
+    static_cast<void>(context.expectTrue("raw vector bind is accepted", processor.bind(rawVectorBinding(), EditMode::Replace).ok()));
+
+    if(!context.expectTrue("new bindings read current Input state", fixture.update(processor)))
+    {
+        return;
+    }
+
+    const Action::Types::ActionState *buttonState = processor.state(*buttonAction);
+    const Action::Types::ActionState *scalarState = processor.state(*scalarAction);
+    const Action::Types::ActionState *rawButtonState = processor.state(*rawButtonAction);
+    const Action::Types::ActionState *rawVectorState = processor.state(*rawVectorAction);
+    const bool *buttonValue = buttonState == nullptr ? nullptr : std::get_if<bool>(&buttonState->value);
+    const float *scalarValue = scalarState == nullptr ? nullptr : std::get_if<float>(&scalarState->value);
+    const bool *rawBooleanValue = rawButtonState == nullptr ? nullptr : std::get_if<bool>(&rawButtonState->value);
+    const Input::Types::Vector3F32 *rawVectorValue =
+        rawVectorState == nullptr ? nullptr : std::get_if<Input::Types::Vector3F32>(&rawVectorState->value);
+    static_cast<void>(context.expectTrue(
+        "held Boolean state is restored without a press trigger",
+        buttonValue != nullptr && *buttonValue && buttonCallbacks.triggered == 0));
+    static_cast<void>(context.expectTrue("absolute Scalar state is restored immediately", scalarValue != nullptr && *scalarValue == initialScalar));
+    static_cast<void>(context.expectTrue("raw Boolean state is restored immediately", rawBooleanValue != nullptr && *rawBooleanValue));
+    static_cast<void>(context.expectTrue("raw Vector3 state is restored immediately", rawVectorValue != nullptr && *rawVectorValue == vectorSample));
+
+    static_cast<void>(fixture.source.invalidate(fixture.keyA));
+    static_cast<void>(fixture.source.invalidate(fixture.axis));
+    static_cast<void>(fixture.source.invalidate(fixture.vectorValue));
+    if(!context.expectTrue("invalidated controls are processed", fixture.update(processor)))
+    {
+        return;
+    }
+    const Input::Types::ControlState *invalidatedButtonInputState =
+        fixture.frame.findControlState(fixture.primaryDevice, {.hid = Input::Types::HidControlId{.usagePage = 0x07, .usage = 0x04}});
+    static_cast<void>(context.expectTrue(
+        "invalidated Input Boolean snapshot is unavailable",
+        invalidatedButtonInputState != nullptr && invalidatedButtonInputState->validity != Input::Types::ValueValidity::Valid));
+    buttonState = processor.state(*buttonAction);
+    scalarState = processor.state(*scalarAction);
+    rawButtonState = processor.state(*rawButtonAction);
+    rawVectorState = processor.state(*rawVectorAction);
+    static_cast<void>(context.expectTrue("invalidated Boolean state clears", buttonState != nullptr && !buttonState->active));
+    scalarValue = scalarState == nullptr ? nullptr : std::get_if<float>(&scalarState->value);
+    static_cast<void>(context.expectTrue("invalidated Scalar state returns to neutral", scalarValue != nullptr && *scalarValue == 0.0F));
+    static_cast<void>(context.expectTrue(
+        "invalidated raw Boolean becomes unavailable",
+        rawButtonState != nullptr && std::holds_alternative<std::monostate>(rawButtonState->value)));
+    static_cast<void>(context.expectTrue(
+        "invalidated raw vector becomes unavailable",
+        rawVectorState != nullptr && std::holds_alternative<std::monostate>(rawVectorState->value)));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.75F));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.vectorValue, vectorSample));
+    if(!context.expectTrue("same absolute values recover", fixture.update(processor)))
+    {
+        return;
+    }
+    scalarState = processor.state(*scalarAction);
+    scalarValue = scalarState == nullptr ? nullptr : std::get_if<float>(&scalarState->value);
+    static_cast<void>(
+        context.expectTrue("absolute Scalar state recovers without further movement", scalarValue != nullptr && *scalarValue == initialScalar));
+
+    buttonCallbacks.triggered = 0;
+    static_cast<void>(context.expectTrue("held Boolean binding can be replaced", processor.bind(buttonBinding(), EditMode::Replace).ok()));
+    static_cast<void>(context.expectTrue("absolute Scalar binding can be replaced", processor.bind(scalarBinding(), EditMode::Replace).ok()));
+    static_cast<void>(context.expectTrue("raw Boolean binding can be replaced", processor.bind(rawButtonBinding(), EditMode::Replace).ok()));
+    static_cast<void>(context.expectTrue("raw Vector3 binding can be replaced", processor.bind(rawVectorBinding(), EditMode::Replace).ok()));
+    if(!context.expectTrue("replaced bindings resynchronize from the current frame", fixture.update(processor)))
+    {
+        return;
+    }
+    buttonState = processor.state(*buttonAction);
+    scalarState = processor.state(*scalarAction);
+    buttonValue = buttonState == nullptr ? nullptr : std::get_if<bool>(&buttonState->value);
+    scalarValue = scalarState == nullptr ? nullptr : std::get_if<float>(&scalarState->value);
+    static_cast<void>(context.expectTrue(
+        "rebound Boolean state is current without a synthetic trigger",
+        buttonValue != nullptr && *buttonValue && buttonCallbacks.triggered == 0));
+    static_cast<void>(context.expectTrue("rebound Scalar state is current", scalarValue != nullptr && *scalarValue == initialScalar));
+
+    static_cast<void>(context.expectTrue("synthetic device disconnects", fixture.source.removeDevice(fixture.primaryDevice).ok()));
+    static_cast<void>(context.expectTrue("disconnect clears bound state", fixture.update(processor)));
+
+    const Input::Types::SyntheticDeviceDescription reconnectedDevice{
+        .name = "Action Test Device Reconnected",
+        .persistentKey = "action-test-device-reconnected",
+        .elements =
+            {{.name = "Axis",
+              .persistentKey = "axis",
+              .identity = {.hid = Input::Types::HidControlId{.usagePage = 0x01, .usage = 0x30}},
+              .categories = Input::Types::ControlCategory::Axis,
+              .kind = Input::Types::ValueKind::Float32}},
+    };
+    const auto reconnectedId = fixture.source.addDevice(reconnectedDevice);
+    if(!context.expectTrue("replacement device connects", reconnectedId.ok()))
+    {
+        return;
+    }
+    const auto reconnectedAxis = fixture.source.findElement(reconnectedId.value(), "axis");
+    if(!context.expectTrue("replacement axis resolves", reconnectedAxis.ok()))
+    {
+        return;
+    }
+    static_cast<void>(fixture.source.setAbsoluteValue(reconnectedAxis.value(), 0.75F));
+    static_cast<void>(context.expectTrue("device reconnect restores the current absolute state", fixture.update(processor)));
+    scalarState = processor.state(*scalarAction);
+    scalarValue = scalarState == nullptr ? nullptr : std::get_if<float>(&scalarState->value);
+    static_cast<void>(
+        context.expectTrue("reconnected Scalar value is available without axis movement", scalarValue != nullptr && *scalarValue == 0.75F));
+}
+
 /// @brief Keeps large numeric mappings finite and preserves radial direction.
 void testNumericMappingLimits(TestSupport::Context &context)
 {
@@ -222,7 +489,6 @@ void testNumericMappingLimits(TestSupport::Context &context)
     });
     definition.bindings.push_back({
         .actionKey = "numeric.large",
-        .contextKey = "gameplay",
         .source =
             Action::Types::Binding::Value{
                 .control = axis,
@@ -231,7 +497,6 @@ void testNumericMappingLimits(TestSupport::Context &context)
     });
     definition.bindings.push_back({
         .actionKey = "numeric.radial",
-        .contextKey = "gameplay",
         .source =
             Action::Types::Binding::Value{
                 .control = vector,

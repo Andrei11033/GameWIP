@@ -316,6 +316,7 @@ namespace GameWIP::Action::Types
         using Gesture = std::variant<Press, Release, Hold, Tap, Repeat>;
 
         /// @brief Numeric component range and hysteresis for a threshold binding.
+        /// @details Bounds compare against the value after ValueSettings; defaults preserve the input's reported units.
         struct AxisThreshold
         {
             // Source and activation range
@@ -406,9 +407,8 @@ namespace GameWIP::Action::Types
         /// @brief Serializable definition of one profile binding.
         struct Definition
         {
-            // Action and context receiving this binding
-            std::string actionKey{};  ///< Stable key of the target action.
-            std::string contextKey{}; ///< Stable key of the context that enables the binding.
+            // Action receiving this binding
+            std::string actionKey{}; ///< Stable key of the target action.
 
             // Input source and its trigger or mapping
             Source source{}; ///< Binding source, gesture, and contribution settings.
@@ -445,6 +445,21 @@ namespace GameWIP::Action::Types
             Numeric
         };
 
+        /// @brief Edit policy for one action's bindings in a Profile.
+        enum class EditMode : std::uint8_t
+        {
+            Replace,
+            Add
+        };
+
+        /// @brief Result of adding a binding to a Processor profile.
+        struct EditResult
+        {
+            Id id{};                             ///< Identity assigned to the new binding.
+            EditMode mode = EditMode::Replace;   ///< Whether prior bindings were replaced or retained.
+            std::size_t removedBindingCount = 0; ///< Existing bindings removed for this action.
+        };
+
         /// @brief Filters and timing limits for interactive binding capture.
         struct CaptureOptions
         {
@@ -453,26 +468,28 @@ namespace GameWIP::Action::Types
 
             // Device scope and capture filters
             DeviceSelector device{}; ///< Filters capture and scopes its selectors when set; empty targets any device for semantic standards.
-            std::optional<Input::Types::ControlKind> controlKind{}; ///< Required control kind when set.
+            std::optional<Input::Types::ControlKind> controlKind{};                                        ///< Required control kind when set.
+            Input::Types::ControlCategory excludedControlCategories = Input::Types::ControlCategory::None; ///< Control categories ignored by capture.
             std::optional<Input::Types::ReportingMode> reporting{}; ///< Required absolute or relative reporting mode when set.
+            std::optional<std::size_t> componentCount{}; ///< Required numeric component count; inferred from ValueKind when metadata is absent.
 
             // Capture timing and limits
             Seconds timeout{5.0F};                 ///< Maximum duration before an unfinished capture times out.
-            Seconds axisSettleTime{0.2F};          ///< Quiet time required after an absolute or relative axis stops moving.
+            Seconds axisSelectionWindow{0.2F};     ///< Time to compare numeric candidates after the first meaningful movement.
             std::size_t maximumChordControls = 8;  ///< Maximum controls retained in one chord.
             float axisActivationThreshold = 0.25F; ///< Normalized movement required to begin absolute-axis capture.
-            float axisSettleThreshold = 0.01F;     ///< Smallest normalized change that restarts settling for calibrated axes.
 
             /// @brief Checks whether filters and timing limits are valid.
             [[nodiscard]] bool isValid() const noexcept
             {
                 return mode <= CaptureMode::Numeric && device.isValid() &&
-                       (!controlKind.has_value() || Input::Types::validControlKind(*controlKind)) && std::isfinite(timeout.count()) &&
+                       (!controlKind.has_value() || Input::Types::validControlKind(*controlKind)) &&
+                       Input::Types::validControlCategories(excludedControlCategories) && std::isfinite(timeout.count()) &&
                        (!reporting.has_value() || *reporting <= Input::Types::ReportingMode::Relative) && timeout.count() > 0.0F &&
-                       std::isfinite(axisSettleTime.count()) && axisSettleTime.count() > 0.0F && axisSettleTime <= timeout &&
-                       maximumChordControls > 0 && maximumChordControls <= 32 && std::isfinite(axisActivationThreshold) &&
-                       axisActivationThreshold > 0.0F && axisActivationThreshold <= 1.0F && std::isfinite(axisSettleThreshold) &&
-                       axisSettleThreshold >= 0.0F && axisSettleThreshold < 1.0F;
+                       (!componentCount.has_value() || *componentCount > 0) && std::isfinite(axisSelectionWindow.count()) &&
+                       axisSelectionWindow.count() > 0.0F && axisSelectionWindow <= timeout && maximumChordControls > 0 &&
+                       maximumChordControls <= 32 && std::isfinite(axisActivationThreshold) && axisActivationThreshold > 0.0F &&
+                       axisActivationThreshold <= 1.0F;
             }
         };
 
@@ -597,13 +614,14 @@ namespace GameWIP::Action
     struct ContextDefinition
     {
         // Stable key and display label
-        std::string key{};   ///< Stable key used by bindings and saved profiles.
+        std::string key{};   ///< Stable key referenced by ActionDefinition::contexts.
         std::string label{}; ///< Optional user-facing name.
 
         // Priority and activation behavior
         int priority = 0;                                      ///< Higher priority contexts take precedence.
         Types::ContextMode mode = Types::ContextMode::Overlay; ///< Overlay or exclusive activation behavior.
         bool activeByDefault = false;                          ///< Whether a new Processor starts this context active.
+        bool bindingCapture = false;                           ///< Marks the exclusive context activated by BindingSession.
     };
 
     /// @brief Programmer-defined action behavior and user binding limits.
@@ -618,7 +636,7 @@ namespace GameWIP::Action
         Types::ActionKind kind = Types::ActionKind::Button;         ///< Output value shape.
         Types::ActionSettings settings{};                           ///< Aggregate value behavior.
         Types::ActionCallbacks callbacks{};                         ///< Synchronous action notifications.
-        std::vector<std::string> allowedContexts{};                 ///< Accepted context keys; empty accepts any context.
+        std::vector<std::string> contexts{};                        ///< Contexts where the action and all its bindings are active.
         std::vector<Types::Binding::TriggerKind> allowedTriggers{}; ///< Accepted trigger kinds; empty accepts any kind.
     };
 

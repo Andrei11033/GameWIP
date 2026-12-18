@@ -234,13 +234,20 @@ namespace GameWIP::Action::Internal::Helpers
         }
 
         // Validate the declared contexts.
+        bool bindingCaptureContextSeen = false;
         for(std::size_t index = 0; index < definition.contexts.size(); ++index)
         {
             const ContextDefinition &context = definition.contexts[index];
-            if(!validKey(context.key) || context.mode > Types::ContextMode::Exclusive)
+            if(!validKey(context.key) || context.mode > Types::ContextMode::Exclusive ||
+               (context.bindingCapture && (context.mode != Types::ContextMode::Exclusive || context.activeByDefault)))
             {
                 return failure(Code::InvalidArgument);
             }
+            if(context.bindingCapture && bindingCaptureContextSeen)
+            {
+                return failure(Code::AlreadyExists);
+            }
+            bindingCaptureContextSeen |= context.bindingCapture;
             for(std::size_t other = 0; other < index; ++other)
             {
                 if(definition.contexts[other].key == context.key)
@@ -266,9 +273,13 @@ namespace GameWIP::Action::Internal::Helpers
                 }
             }
 
-            for(std::size_t contextIndexValue = 0; contextIndexValue < action.allowedContexts.size(); ++contextIndexValue)
+            if(action.contexts.empty())
             {
-                const std::string &key = action.allowedContexts[contextIndexValue];
+                return failure(Code::InvalidArgument);
+            }
+            for(std::size_t contextIndexValue = 0; contextIndexValue < action.contexts.size(); ++contextIndexValue)
+            {
+                const std::string &key = action.contexts[contextIndexValue];
                 if(!validKey(key) || std::none_of(
                                          definition.contexts.begin(),
                                          definition.contexts.end(),
@@ -279,8 +290,8 @@ namespace GameWIP::Action::Internal::Helpers
                 {
                     return failure(Code::NotFound);
                 }
-                if(std::find(action.allowedContexts.begin(), action.allowedContexts.begin() + static_cast<std::ptrdiff_t>(contextIndexValue), key) !=
-                   action.allowedContexts.begin() + static_cast<std::ptrdiff_t>(contextIndexValue))
+                if(std::find(action.contexts.begin(), action.contexts.begin() + static_cast<std::ptrdiff_t>(contextIndexValue), key) !=
+                   action.contexts.begin() + static_cast<std::ptrdiff_t>(contextIndexValue))
                 {
                     return failure(Code::AlreadyExists);
                 }
@@ -320,8 +331,8 @@ namespace GameWIP::Action::Internal::Helpers
 
     GameWIP::Status::Types::Status validateBinding(const MapDefinition &definition, const Types::Binding::Definition &binding) noexcept
     {
-        // Resolve the target action and context.
-        if(!validKey(binding.actionKey) || !validKey(binding.contextKey))
+        // Resolve the target action.
+        if(!validKey(binding.actionKey))
         {
             return failure(Code::InvalidArgument);
         }
@@ -333,22 +344,9 @@ namespace GameWIP::Action::Internal::Helpers
             {
                 return candidate.key == binding.actionKey;
             });
-        const auto context = std::find_if(
-            definition.contexts.begin(),
-            definition.contexts.end(),
-            [&binding](const ContextDefinition &candidate)
-            {
-                return candidate.key == binding.contextKey;
-            });
-        if(action == definition.actions.end() || context == definition.contexts.end())
+        if(action == definition.actions.end())
         {
             return failure(Code::NotFound);
-        }
-
-        if(!action->allowedContexts.empty() &&
-           std::find(action->allowedContexts.begin(), action->allowedContexts.end(), binding.contextKey) == action->allowedContexts.end())
-        {
-            return failure(Code::Unsupported);
         }
 
         // Validate source settings and action compatibility.
@@ -375,7 +373,7 @@ namespace GameWIP::Action::Internal::Helpers
                             return failure(Code::AlreadyExists);
                         }
                     }
-                    if(action.kind == Types::ActionKind::Value || action.kind == Types::ActionKind::Text)
+                    if(action.kind == Types::ActionKind::Text)
                     {
                         return failure(Code::Unsupported);
                     }
@@ -396,7 +394,7 @@ namespace GameWIP::Action::Internal::Helpers
                     {
                         return failure(Code::InvalidArgument);
                     }
-                    if(action.kind == Types::ActionKind::Value || action.kind == Types::ActionKind::Text)
+                    if(action.kind == Types::ActionKind::Text)
                     {
                         return failure(Code::Unsupported);
                     }

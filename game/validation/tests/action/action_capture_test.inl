@@ -1,5 +1,5 @@
 /// @file action_capture_test.inl
-/// @brief Verifies release-completed chord capture and settled numeric capture.
+/// @brief Verifies release-completed chord capture and movement-ranked numeric capture.
 void testBindingCapture(TestSupport::Context &context)
 {
     InputFixture fixture;
@@ -43,7 +43,7 @@ void testBindingCapture(TestSupport::Context &context)
     Action::Types::Binding::CaptureOptions numericModeOptions{
         .mode = Action::Types::Binding::CaptureMode::Numeric,
         .timeout = Action::Types::Seconds{2.0F},
-        .axisSettleTime = Action::Types::Seconds{0.05F},
+        .axisSelectionWindow = Action::Types::Seconds{0.05F},
     };
     auto numericModeResult = Action::BindingCapture::create(fixture.frame, numericModeOptions);
     if(!context.expectTrue("numeric-only capture starts", numericModeResult.ok()))
@@ -76,7 +76,7 @@ void testBindingCapture(TestSupport::Context &context)
         .mode = Action::Types::Binding::CaptureMode::Numeric,
         .reporting = Input::Types::ReportingMode::Absolute,
         .timeout = Action::Types::Seconds{2.0F},
-        .axisSettleTime = Action::Types::Seconds{0.05F},
+        .axisSelectionWindow = Action::Types::Seconds{0.05F},
     };
     auto absoluteAxisResult = Action::BindingCapture::create(fixture.frame, absoluteAxisOptions);
     if(!context.expectTrue("absolute-axis-only capture starts", absoluteAxisResult.ok()))
@@ -159,7 +159,8 @@ void testBindingCapture(TestSupport::Context &context)
             chord->controls.size() == 2));
     static_cast<void>(context.expectTrue(
         "captured chord keeps press order",
-        chord != nullptr && chord->controls[0].element.persistentKey == "key-a" && chord->controls[1].element.persistentKey == "key-b"));
+        chord != nullptr && chord->controls[0].element.hid.has_value() && chord->controls[0].element.hid->usagePage == 0x07 &&
+            chord->controls[0].element.hid->usage == 0x04 && chord->controls[1].element.persistentKey == "key-b"));
     static_cast<void>(context.expectTrue(
         "weak device identity is reported instead of guessed",
         buttonResult != nullptr && buttonResult->status == Action::Types::Binding::Status::WeakIdentity));
@@ -253,7 +254,7 @@ void testBindingCapture(TestSupport::Context &context)
     // A held control that exceeds the capture timeout never becomes a binding.
     Action::Types::Binding::CaptureOptions timeoutOptions = buttonOptions;
     timeoutOptions.timeout = Action::Types::Seconds{0.1F};
-    timeoutOptions.axisSettleTime = Action::Types::Seconds{0.05F};
+    timeoutOptions.axisSelectionWindow = Action::Types::Seconds{0.05F};
     auto timeoutCaptureResult = Action::BindingCapture::create(fixture.frame, timeoutOptions);
     if(!context.expectTrue("timeout capture starts", timeoutCaptureResult.ok()))
     {
@@ -271,11 +272,11 @@ void testBindingCapture(TestSupport::Context &context)
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
     static_cast<void>(fixture.capture());
 
-    // Compare axis movement in descriptor-normalized units and finish at neutral.
+    // Compare axis movement in descriptor-normalized units during a fixed selection window.
     Action::Types::Binding::CaptureOptions axisOptions{
         .controlKind = Input::Types::ControlKind::Axis,
         .timeout = Action::Types::Seconds{2.0F},
-        .axisSettleTime = Action::Types::Seconds{0.05F},
+        .axisSelectionWindow = Action::Types::Seconds{0.05F},
         .axisActivationThreshold = 0.25F,
     };
     auto axisCaptureResult = Action::BindingCapture::create(fixture.frame, axisOptions);
@@ -298,7 +299,7 @@ void testBindingCapture(TestSupport::Context &context)
     static_cast<void>(fixture.capture());
     axisState = axisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(context.expectTrue(
-        "axis movement starts capture and waits to settle",
+        "axis movement starts capture and opens the selection window",
         axisState.ok() && axisState.value() == Action::Types::Binding::CaptureState::Collecting && axisCapture.result() == nullptr));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.0F));
@@ -314,16 +315,38 @@ void testBindingCapture(TestSupport::Context &context)
     const Action::Types::Binding::Captured *axisResult = axisCapture.result();
     const auto *axis = axisResult == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedValue>(&axisResult->source);
     static_cast<void>(context.expectTrue(
-        "axis capture completes after settling at neutral",
+        "axis capture completes after the selection window",
         axisState.ok() && axisState.value() == Action::Types::Binding::CaptureState::Captured && axis != nullptr));
     static_cast<void>(context.expectTrue(
         "greatest normalized component movement wins",
         axis != nullptr && axis->control.element.persistentKey == "axis-second" && axis->component == 0 &&
             axis->reporting == Input::Types::ReportingMode::Absolute));
 
-    // A non-centering absolute control completes after a quiet interval.
+    // A calibrated endpoint confirms the candidate before the comparison window expires.
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.0F));
+    static_cast<void>(fixture.capture());
+    Action::Types::Binding::CaptureOptions limitOptions = axisOptions;
+    limitOptions.axisSelectionWindow = Action::Types::Seconds{1.0F};
+    auto limitCaptureResult = Action::BindingCapture::create(fixture.frame, limitOptions);
+    if(!context.expectTrue("axis limit capture starts", limitCaptureResult.ok()))
+    {
+        return;
+    }
+    Action::BindingCapture limitCapture = std::move(limitCaptureResult).value();
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 100.0F));
+    static_cast<void>(fixture.capture());
+    const auto limitState = limitCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    const Action::Types::Binding::Captured *limitResult = limitCapture.result();
+    const auto *limitAxis = limitResult == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedValue>(&limitResult->source);
+    static_cast<void>(context.expectTrue(
+        "reaching a known axis limit completes capture immediately",
+        limitState.ok() && limitState.value() == Action::Types::Binding::CaptureState::Captured && limitAxis != nullptr &&
+            limitAxis->control.element.hid.has_value() && limitAxis->control.element.hid->usagePage == 0x01 &&
+            limitAxis->control.element.hid->usage == 0x30));
+
+    // Continued absolute movement does not extend the selection window.
     Action::Types::Binding::CaptureOptions heldAxisOptions = axisOptions;
-    heldAxisOptions.axisSettleTime = Action::Types::Seconds{0.2F};
+    heldAxisOptions.axisSelectionWindow = Action::Types::Seconds{0.2F};
     auto heldAxisCaptureResult = Action::BindingCapture::create(fixture.frame, heldAxisOptions);
     if(!context.expectTrue("non-centering axis capture starts", heldAxisCaptureResult.ok()))
     {
@@ -339,27 +362,32 @@ void testBindingCapture(TestSupport::Context &context)
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 50.5F));
     static_cast<void>(fixture.capture());
     heldAxisState = heldAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.02F});
-    for(std::size_t tick = 0; tick < 8; ++tick)
+    for(std::size_t tick = 0; tick < 7; ++tick)
     {
         static_cast<void>(fixture.capture());
         heldAxisState = heldAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.02F});
     }
     static_cast<void>(context.expectTrue(
-        "absolute axis capture waits for the full quiet interval",
+        "absolute movement remains eligible while candidates are compared",
         heldAxisState.ok() && heldAxisState.value() == Action::Types::Binding::CaptureState::Collecting));
-    for(std::size_t tick = 0; tick < 2; ++tick)
-    {
-        static_cast<void>(fixture.capture());
-        heldAxisState = heldAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.02F});
-    }
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 60.0F));
+    static_cast<void>(fixture.capture());
+    heldAxisState = heldAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.02F});
+    static_cast<void>(context.expectTrue(
+        "capture remains open before the selection window ends",
+        heldAxisState.ok() && heldAxisState.value() == Action::Types::Binding::CaptureState::Collecting));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 70.0F));
+    static_cast<void>(fixture.capture());
+    heldAxisState = heldAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.02F});
     const Action::Types::Binding::Captured *heldAxisResult = heldAxisCapture.result();
     const auto *heldAxis = heldAxisResult == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedValue>(&heldAxisResult->source);
     static_cast<void>(context.expectTrue(
-        "absolute axis capture completes after a quiet deflection",
+        "absolute capture completes while the value is still changing",
         heldAxisState.ok() && heldAxisState.value() == Action::Types::Binding::CaptureState::Captured && heldAxis != nullptr &&
-            heldAxis->control.element.persistentKey == "axis"));
+            heldAxis->control.element.hid.has_value() && heldAxis->control.element.hid->usagePage == 0x01 &&
+            heldAxis->control.element.hid->usage == 0x30));
 
-    // Relative controls finish after movement stops instead of waiting for a neutral value.
+    // Relative controls rank accumulated movement during the same fixed window.
     auto relativeCaptureResult = Action::BindingCapture::create(fixture.frame, axisOptions);
     if(!context.expectTrue("relative value capture starts", relativeCaptureResult.ok()))
     {
@@ -379,7 +407,7 @@ void testBindingCapture(TestSupport::Context &context)
     const Action::Types::Binding::Captured *relativeResult = relativeCapture.result();
     const auto *relative = relativeResult == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedValue>(&relativeResult->source);
     static_cast<void>(context.expectTrue(
-        "relative capture completes after a quiet interval",
+        "relative capture completes after its selection window",
         relativeState.ok() && relativeState.value() == Action::Types::Binding::CaptureState::Captured && relative != nullptr &&
             relative->control.element.persistentKey == "relative-axis" && relative->reporting == Input::Types::ReportingMode::Relative));
 
@@ -542,7 +570,6 @@ void testBindingCapture(TestSupport::Context &context)
         Action::MapDefinition standardDefinition = baseDefinition({{.key = "standard.key", .kind = Action::Types::ActionKind::Button}});
         standardDefinition.bindings.push_back({
             .actionKey = "standard.key",
-            .contextKey = "gameplay",
             .source = Action::Types::Binding::Chord{.controls = {Action::Standard::Key::A}, .gesture = Action::Types::Binding::Press{}},
         });
         auto standardMapResult = Action::Map::create(std::move(standardDefinition));
@@ -610,6 +637,112 @@ void testBindingCapture(TestSupport::Context &context)
         static_cast<void>(identitySource.detach());
         static_cast<void>(identitySystem.close());
     }
+}
+
+/// @brief Verifies capture-session context ownership and profile editing.
+void testBindingSession(TestSupport::Context &context)
+{
+    InputFixture fixture;
+    if(!context.expectTrue("synthetic Input fixture starts", fixture.start()))
+    {
+        return;
+    }
+
+    const Action::Types::Binding::ControlSelector originalControl =
+        fixture.selector("key-b", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
+    Action::MapDefinition definition{
+        .contexts =
+            {
+                {.key = "gameplay", .label = "Gameplay", .activeByDefault = true},
+                {.key = "capture", .label = "Capture", .priority = 100, .mode = Action::Types::ContextMode::Exclusive, .bindingCapture = true},
+            },
+        .actions =
+            {
+                {.key = "test.action", .kind = Action::Types::ActionKind::Button, .contexts = {"gameplay"}},
+                {.key = "capture.cancel", .kind = Action::Types::ActionKind::Button, .contexts = {"capture"}},
+            },
+        .bindings =
+            {
+                {
+                    .actionKey = "test.action",
+                    .source =
+                        Action::Types::Binding::Chord{
+                            .controls = {originalControl},
+                            .gesture = Action::Types::Binding::Press{},
+                        },
+                },
+            },
+    };
+
+    auto mapResult = Action::Map::create(std::move(definition));
+    if(!context.expectTrue("binding-session map is valid", mapResult.ok()))
+    {
+        return;
+    }
+    Action::Map map = std::move(mapResult).value();
+    auto profileResult = map.makeDefaultProfile();
+    if(!context.expectTrue("binding-session profile is created", profileResult.ok()))
+    {
+        return;
+    }
+    auto processorResult = Action::Processor::create(map, std::move(profileResult).value());
+    if(!context.expectTrue("binding-session processor is created", processorResult.ok()))
+    {
+        return;
+    }
+    Action::Processor processor = std::move(processorResult).value();
+    const Action::Types::Binding::Id originalBinding = processor.profile().bindings().front().id;
+
+    Action::Types::Binding::CaptureOptions options{
+        .controlKind = Input::Types::ControlKind::Button,
+        .timeout = Action::Types::Seconds{2.0F},
+    };
+    auto sessionResult = Action::BindingSession::createCaptureOnly(processor, fixture.frame, "test.action", options);
+    if(!context.expectTrue("capture-only binding session starts", sessionResult.ok()))
+    {
+        return;
+    }
+    Action::BindingSession session = std::move(sessionResult).value();
+    static_cast<void>(context.expectEq(
+        "capture session pauses gameplay bindings",
+        Action::Types::Binding::Status::ContextInactive,
+        processor.bindingStatus(originalBinding)));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
+    static_cast<void>(fixture.capture());
+    auto captureState = session.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "binding session waits for the captured press to release",
+        captureState.ok() && captureState.value() == Action::Types::Binding::CaptureState::Collecting));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
+    static_cast<void>(fixture.capture());
+    captureState = session.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "binding session retains the completed capture for review",
+        captureState.ok() && captureState.value() == Action::Types::Binding::CaptureState::Captured && session.captured() != nullptr));
+
+    const auto edit =
+        session.bindCaptured(Action::Types::Binding::Chord{.gesture = Action::Types::Binding::Press{}}, Action::Types::Binding::EditMode::Replace);
+    const bool reboundFrameProcessed = edit.ok() && fixture.update(processor);
+    static_cast<void>(
+        context.expectTrue("binding session replaces the action binding", reboundFrameProcessed && processor.profile().bindings().size() == 1));
+    static_cast<void>(context.expectEq(
+        "captured binding reports its weak synthetic device identity",
+        Action::Types::Binding::Status::WeakIdentity,
+        processor.bindingStatus(edit.ok() ? edit.value().id : Action::Types::Binding::Id{})));
+
+    auto cancelResult = Action::BindingSession::createCaptureOnly(processor, fixture.frame, "test.action", options);
+    if(!context.expectTrue("second binding session starts", cancelResult.ok()))
+    {
+        return;
+    }
+    Action::BindingSession cancelSession = std::move(cancelResult).value();
+    const auto cancelStatus = cancelSession.cancel();
+    static_cast<void>(context.expectTrue(
+        "cancelling releases the capture context without editing the profile",
+        cancelStatus.ok() && processor.profile().bindings().size() == 1 &&
+            processor.bindingStatus(edit.ok() ? edit.value().id : Action::Types::Binding::Id{}) == Action::Types::Binding::Status::WeakIdentity));
 }
 
 /// @brief Keeps device-local generic controls scoped during capture and evaluation.
@@ -714,7 +847,6 @@ void testGenericBindingScope(TestSupport::Context &context)
     Action::MapDefinition scopedDefinition = baseDefinition({{.key = "generic.button", .kind = Action::Types::ActionKind::Button}});
     scopedDefinition.bindings.push_back({
         .actionKey = "generic.button",
-        .contextKey = "gameplay",
         .source = Action::Types::Binding::Chord{.controls = {*selector}, .gesture = Action::Types::Binding::Press{}},
     });
     auto scopedMapResult = Action::Map::create(std::move(scopedDefinition));
@@ -762,7 +894,6 @@ void testGenericBindingScope(TestSupport::Context &context)
     Action::MapDefinition unscopedDefinition = baseDefinition({{.key = "generic.unscoped", .kind = Action::Types::ActionKind::Button}});
     unscopedDefinition.bindings.push_back({
         .actionKey = "generic.unscoped",
-        .contextKey = "gameplay",
         .source = Action::Types::Binding::Chord{.controls = {unscopedGeneric}, .gesture = Action::Types::Binding::Press{}},
     });
     auto unscopedMapResult = Action::Map::create(std::move(unscopedDefinition));

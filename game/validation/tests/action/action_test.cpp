@@ -46,7 +46,10 @@ namespace
         Input::Types::ElementId axis{};
         Input::Types::ElementId axisSecond{};
         Input::Types::ElementId relativeAxis{};
+        Input::Types::ElementId vector2Axis{};
         Input::Types::ElementId vectorValue{};
+        Input::Types::ElementId quaternionValue{};
+        Input::Types::ElementId spatialValue{};
 
         // Fixture lifetime and initial device
         ~InputFixture()
@@ -60,6 +63,7 @@ namespace
             Input::Types::Configuration configuration{};
             configuration.enabledBackends.emplace();
             configuration.captureDeviceStates = false;
+            configuration.captureControlStates = true;
             configuration.enableText = true;
             if(!system.open(configuration).ok() || !source.attach(system).ok())
             {
@@ -73,6 +77,7 @@ namespace
                     {
                         {.name = "Key A",
                          .persistentKey = "key-a",
+                         .identity = {.hid = Input::Types::HidControlId{.usagePage = 0x07, .usage = 0x04}},
                          .categories = Input::Types::ControlCategory::Key,
                          .kind = Input::Types::ValueKind::Boolean},
                         {.name = "Key B",
@@ -89,6 +94,7 @@ namespace
                          .kind = Input::Types::ValueKind::Boolean},
                         {.name = "Axis",
                          .persistentKey = "axis",
+                         .identity = {.hid = Input::Types::HidControlId{.usagePage = 0x01, .usage = 0x30}},
                          .categories = Input::Types::ControlCategory::Axis,
                          .kind = Input::Types::ValueKind::Float32,
                          .components =
@@ -114,10 +120,23 @@ namespace
                          .categories = Input::Types::ControlCategory::Wheel,
                          .kind = Input::Types::ValueKind::Float32,
                          .reporting = Input::Types::ReportingMode::Relative},
+                        {.name = "Vector2 Axis",
+                         .persistentKey = "vector2-axis",
+                         .categories = Input::Types::ControlCategory::Axis,
+                         .kind = Input::Types::ValueKind::Vector2F32},
                         {.name = "Vector",
                          .persistentKey = "vector-value",
+                         .identity = {.hid = Input::Types::HidControlId{.usagePage = 0x20, .usage = 0x73}},
                          .categories = Input::Types::ControlCategory::Sensor,
                          .kind = Input::Types::ValueKind::Vector3F32},
+                        {.name = "Quaternion",
+                         .persistentKey = "quaternion-value",
+                         .categories = Input::Types::ControlCategory::Sensor,
+                         .kind = Input::Types::ValueKind::QuaternionF32},
+                        {.name = "Spatial",
+                         .persistentKey = "spatial-value",
+                         .categories = Input::Types::ControlCategory::Sensor,
+                         .kind = Input::Types::ValueKind::Spatial},
                     },
             };
             const auto added = source.addDevice(description);
@@ -134,8 +153,12 @@ namespace
             const auto axisElement = source.findElement(primaryDevice, "axis");
             const auto axisSecondElement = source.findElement(primaryDevice, "axis-second");
             const auto relative = source.findElement(primaryDevice, "relative-axis");
+            const auto vector2 = source.findElement(primaryDevice, "vector2-axis");
             const auto vector = source.findElement(primaryDevice, "vector-value");
-            if(!a.ok() || !b.ok() || !c.ok() || !d.ok() || !axisElement.ok() || !axisSecondElement.ok() || !relative.ok() || !vector.ok())
+            const auto quaternion = source.findElement(primaryDevice, "quaternion-value");
+            const auto spatial = source.findElement(primaryDevice, "spatial-value");
+            if(!a.ok() || !b.ok() || !c.ok() || !d.ok() || !axisElement.ok() || !axisSecondElement.ok() || !relative.ok() || !vector2.ok() ||
+               !vector.ok() || !quaternion.ok() || !spatial.ok())
             {
                 return false;
             }
@@ -147,7 +170,10 @@ namespace
             axis = axisElement.value();
             axisSecond = axisSecondElement.value();
             relativeAxis = relative.value();
+            vector2Axis = vector2.value();
             vectorValue = vector.value();
+            quaternionValue = quaternion.value();
+            spatialValue = spatial.value();
             return capture();
         }
 
@@ -318,7 +344,6 @@ namespace
 
     [[nodiscard]] Action::Types::Binding::Definition chordBinding(
         std::string_view actionKey,
-        std::string_view contextKey,
         std::span<const Action::Types::Binding::ControlSelector> controls,
         Action::Types::Binding::Gesture gesture = Action::Types::Binding::Press{})
     {
@@ -327,7 +352,6 @@ namespace
         chord.gesture = std::move(gesture);
         return {
             .actionKey = std::string(actionKey),
-            .contextKey = std::string(contextKey),
             .source = std::move(chord),
         };
     }
@@ -348,6 +372,15 @@ namespace
 
     [[nodiscard]] Action::MapDefinition baseDefinition(std::vector<Action::ActionDefinition> actions)
     {
+        // Most focused tests exercise the default Gameplay context.
+        for(Action::ActionDefinition &action : actions)
+        {
+            if(action.contexts.empty())
+            {
+                action.contexts = {"gameplay"};
+            }
+        }
+
         return {
             .contexts =
                 {{.key = "gameplay", .label = "Gameplay", .activeByDefault = true},
@@ -366,8 +399,10 @@ namespace
     void testThresholdHysteresis(TestSupport::Context &context);
     void testChordResolution(TestSupport::Context &context);
     void testValuesAndText(TestSupport::Context &context);
+    void testAbsoluteStateResynchronization(TestSupport::Context &context);
     void testNumericMappingLimits(TestSupport::Context &context);
     void testBindingCapture(TestSupport::Context &context);
+    void testBindingSession(TestSupport::Context &context);
     void testGenericBindingScope(TestSupport::Context &context);
 
 #include "validation/tests/action/action_selectors_test.inl"
@@ -400,8 +435,10 @@ namespace GameWIP::Test
         runner.runSuite("Axis threshold hysteresis", testThresholdHysteresis);
         runner.runSuite("Chord resolution", testChordResolution);
         runner.runSuite("Values and text", testValuesAndText);
+        runner.runSuite("Absolute state resynchronization", testAbsoluteStateResynchronization);
         runner.runSuite("Numeric mapping limits", testNumericMappingLimits);
         runner.runSuite("Binding capture", testBindingCapture);
+        runner.runSuite("Binding session", testBindingSession);
         runner.runSuite("Generic binding device scope", testGenericBindingScope);
 
         const TestSupport::Types::Reporting::Summary result = runner.result();

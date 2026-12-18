@@ -283,9 +283,9 @@ namespace GameWIP::Action::Internal
             BindingRuntime &bindingRuntime = state.bindings[bindingIndex];
             const Types::Binding::Info &bindingInfo = state.profileState->bindings[bindingIndex];
             const auto *chord = std::get_if<Types::Binding::Chord>(&bindingInfo.definition.source);
-            const auto context = contextIndex(state, bindingInfo.definition.contextKey);
-            if(chord == nullptr || !bindingInfo.enabled || bindingRuntime.status != Types::Binding::Status::Ready || !context.has_value() ||
-               !state.contexts[*context].effective)
+            const auto action = Helpers::actionIndex(*state.map, bindingInfo.definition.actionKey);
+            if(chord == nullptr || !bindingInfo.enabled || bindingRuntime.status != Types::Binding::Status::Ready || !action.has_value() ||
+               !Helpers::actionContextEffective(state, *action))
             {
                 for(BindingDeviceRuntime &device : bindingRuntime.devices)
                 {
@@ -316,7 +316,8 @@ namespace GameWIP::Action::Internal
                     }
 
                     const Types::Binding::Info &otherInfo = state.profileState->bindings[otherIndex];
-                    if(!otherInfo.enabled || otherInfo.definition.contextKey != bindingInfo.definition.contextKey ||
+                    const auto otherAction = Helpers::actionIndex(*state.map, otherInfo.definition.actionKey);
+                    if(!otherInfo.enabled || !otherAction.has_value() || !Helpers::actionsShareEffectiveContext(state, *action, *otherAction) ||
                        state.bindings[otherIndex].status != Types::Binding::Status::Ready)
                     {
                         continue;
@@ -349,16 +350,16 @@ namespace GameWIP::Action::Internal
         {
             BindingRuntime &binding = state.bindings[bindingIndex];
             const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
-            const auto context = contextIndex(state, info.definition.contextKey);
-            const auto action = actionIndex(state, info.definition.actionKey);
-            if(!context.has_value() || !action.has_value())
+            const auto action = Helpers::actionIndex(*state.map, info.definition.actionKey);
+            if(!action.has_value())
             {
                 continue;
             }
+            const bool contextEffective = Helpers::actionContextEffective(state, *action);
 
             for(BindingDeviceRuntime &device : binding.devices)
             {
-                const bool enabled = info.enabled && binding.status == Types::Binding::Status::Ready && state.contexts[*context].effective;
+                const bool enabled = info.enabled && binding.status == Types::Binding::Status::Ready && contextEffective;
                 const bool nextRaw = enabled && !device.shadowed && bindingRawActive(info.definition, binding, device.device);
                 if(device.rawActive == nextRaw)
                 {
@@ -445,10 +446,9 @@ namespace GameWIP::Action::Internal
         {
             BindingRuntime &binding = state.bindings[bindingIndex];
             const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
-            const auto context = contextIndex(state, info.definition.contextKey);
-            const auto action = actionIndex(state, info.definition.actionKey);
-            if(!info.enabled || binding.status != Types::Binding::Status::Ready || !context.has_value() || !state.contexts[*context].effective ||
-               !action.has_value())
+            const auto action = Helpers::actionIndex(*state.map, info.definition.actionKey);
+            if(!info.enabled || binding.status != Types::Binding::Status::Ready || !action.has_value() ||
+               !Helpers::actionContextEffective(state, *action))
             {
                 continue;
             }
@@ -518,12 +518,13 @@ namespace GameWIP::Action::Internal
         }
     }
 
-    void resetContextBindings(ProcessorState &state, std::string_view contextKey)
+    void resetActionBindings(ProcessorState &state, std::size_t actionIndex)
     {
+        const ActionDefinition &action = state.map->definition.actions[actionIndex];
         for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
         {
             const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
-            if(info.definition.contextKey != contextKey)
+            if(info.definition.actionKey != action.key)
             {
                 continue;
             }
@@ -538,7 +539,6 @@ namespace GameWIP::Action::Internal
                 control.thresholdActive = false;
             }
 
-            const auto action = actionIndex(state, info.definition.actionKey);
             for(BindingDeviceRuntime &device : binding.devices)
             {
                 device.rawActive = false;
@@ -554,13 +554,10 @@ namespace GameWIP::Action::Internal
                 if(device.active)
                 {
                     device.active = false;
-                    if(action.has_value())
-                    {
-                        refreshAction(state, *action);
-                    }
                 }
             }
         }
+        refreshAction(state, actionIndex);
     }
 
     void updateEffectiveContexts(ProcessorState &state)
@@ -584,16 +581,28 @@ namespace GameWIP::Action::Internal
 
         for(std::size_t index = 0; index < definitions.size(); ++index)
         {
-            const bool wasEffective = state.contexts[index].effective;
             const bool active = state.contexts[index].active;
+            state.contexts[index].wasEffective = state.contexts[index].effective;
             state.contexts[index].effective =
                 active &&
                 (!exclusive.has_value() || index == *exclusive ||
                  (definitions[index].mode == Types::ContextMode::Overlay && definitions[index].priority >= definitions[*exclusive].priority));
+        }
 
-            if(wasEffective && !state.contexts[index].effective)
+        // Release actions only when their final effective context is lost.
+        for(std::size_t action = 0; action < state.map->actionContexts.size(); ++action)
+        {
+            bool wasEffective = false;
+            for(const Types::ContextId context : state.map->actionContexts[action])
             {
-                resetContextBindings(state, definitions[index].key);
+                if(context.isValid() && context.value <= state.contexts.size())
+                {
+                    wasEffective |= state.contexts[context.value - 1].wasEffective;
+                }
+            }
+            if(wasEffective && !Helpers::actionContextEffective(state, action))
+            {
+                resetActionBindings(state, action);
             }
         }
     }

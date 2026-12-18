@@ -63,6 +63,7 @@ namespace GameWIP::Action
         }
 
         // Resolve descriptors only when Input publishes a new descriptor revision.
+        const bool descriptorStateChanged = !state_->descriptorsResolved || frame.deviceRevision() != state_->deviceRevision;
         try
         {
             Internal::resolveBindings(*state_, devices, frame.deviceRevision());
@@ -116,6 +117,10 @@ namespace GameWIP::Action
         {
             Internal::processInputEvent(*state_, event, devices, !frame.discontinuity());
         }
+
+        // Restore current absolute samples after binding changes, reconnects, and incomplete frames.
+        Internal::synchronizeAbsoluteControlStates(*state_, frame, descriptorStateChanged || frame.discontinuity());
+        Internal::updateBindingTransitions(*state_, frame.sequence(), false);
 
         Internal::updateBindingTransitions(*state_, 0, !frame.discontinuity());
         Internal::refreshAllActions(*state_);

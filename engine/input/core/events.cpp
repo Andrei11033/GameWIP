@@ -182,7 +182,7 @@ namespace GameWIP::Input::Internal
             }
             logicalControlGroups.resize(uniqueCount);
 
-            // Count current active sources for each logical control.
+            // Count current known and active sources for each logical control.
             for(std::size_t groupStart = 0; groupStart < logicalControlGroups.size();)
             {
                 const Types::DeviceId deviceId = logicalControlGroups[groupStart].device;
@@ -221,6 +221,8 @@ namespace GameWIP::Input::Internal
                         {
                             continue;
                         }
+
+                        ++group->knownSources;
 
                         const bool *active = std::get_if<bool>(&states[stateIndex].value);
                         if(active != nullptr && *active)
@@ -341,6 +343,15 @@ namespace GameWIP::Input::Internal
                     {
                         --group->activeSources;
                     }
+
+                    if(!observation.previousKnown && observation.currentKnown)
+                    {
+                        ++group->knownSources;
+                    }
+                    else if(observation.previousKnown && !observation.currentKnown && group->knownSources != 0)
+                    {
+                        --group->knownSources;
+                    }
                 }
             }
 
@@ -374,6 +385,14 @@ namespace GameWIP::Input::Internal
                 {
                     ++group->activeSources;
                 }
+                if(observation->currentKnown && !observation->previousKnown && group->knownSources != 0)
+                {
+                    --group->knownSources;
+                }
+                else if(observation->previousKnown && !observation->currentKnown)
+                {
+                    ++group->knownSources;
+                }
             }
 
             // Replay observations and emit only aggregate state edges.
@@ -399,6 +418,7 @@ namespace GameWIP::Input::Internal
                 }
 
                 const bool wasActive = group->activeSources != 0;
+                const bool wasKnown = group->knownSources != 0;
                 if(observation.previousKnown && observation.previousActive && group->activeSources != 0)
                 {
                     --group->activeSources;
@@ -407,8 +427,36 @@ namespace GameWIP::Input::Internal
                 {
                     ++group->activeSources;
                 }
+                if(observation.previousKnown && !observation.currentKnown && group->knownSources != 0)
+                {
+                    --group->knownSources;
+                }
+                else if(!observation.previousKnown && observation.currentKnown)
+                {
+                    ++group->knownSources;
+                }
 
                 const bool isActive = group->activeSources != 0;
+                const bool isKnown = group->knownSources != 0;
+                if(wasKnown && !isKnown)
+                {
+                    pendingControlEvents.push_back({
+                        .sequence = observation.sequence,
+                        .timestamp = observation.timestamp,
+                        .kind = Types::EventKind::ControlInvalidated,
+                        .cause = observation.cause,
+                        .data =
+                            Types::ControlEvent{
+                                .device = logicalDevice,
+                                .identity = observation.identity,
+                                .previousActive = wasActive,
+                                .active = isActive,
+                                .previousKnown = wasKnown,
+                            },
+                    });
+                    continue;
+                }
+
                 if(wasActive == isActive)
                 {
                     continue;
@@ -425,6 +473,7 @@ namespace GameWIP::Input::Internal
                             .identity = observation.identity,
                             .previousActive = wasActive,
                             .active = isActive,
+                            .previousKnown = wasKnown,
                         },
                 });
             }

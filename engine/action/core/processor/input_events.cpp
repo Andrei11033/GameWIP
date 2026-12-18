@@ -33,6 +33,114 @@ namespace GameWIP::Action::Internal
         return false;
     }
 
+    // ------------------------------------------------------------
+    // Absolute state resynchronization
+    // ------------------------------------------------------------
+
+    void synchronizeAbsoluteControlStates(ProcessorState &state, const Input::Types::Frame &frame, bool force)
+    {
+        const std::span<const Input::Types::ControlState> aggregateStates = frame.controlStates();
+
+        for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
+        {
+            BindingRuntime &binding = state.bindings[bindingIndex];
+            const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
+            if(!info.enabled || binding.status != Types::Binding::Status::Ready)
+            {
+                continue;
+            }
+
+            bool thresholdNeedsResynchronization = false;
+            for(ResolvedControl &control : binding.controls)
+            {
+                if(control.reporting != Input::Types::ReportingMode::Absolute || (control.valueKnown && !force))
+                {
+                    continue;
+                }
+
+                // Prefer Input's logical state; source states are an opt-in fallback for unidentified controls.
+                const Input::Types::ControlState *aggregate = nullptr;
+                if(control.identity.isValid())
+                {
+                    const auto found = std::find_if(
+                        aggregateStates.begin(),
+                        aggregateStates.end(),
+                        [&control](const Input::Types::ControlState &candidate)
+                        {
+                            return candidate.device == control.ref.device && candidate.kind == control.valueKind &&
+                                   candidate.reporting == control.reporting && Helpers::sameIdentity(candidate.identity, control.identity);
+                        });
+                    if(found != aggregateStates.end())
+                    {
+                        aggregate = &*found;
+                    }
+                }
+
+                const Input::Types::Value *currentValue = nullptr;
+                Input::Types::ValueValidity validity = Input::Types::ValueValidity::Unknown;
+                if(aggregate != nullptr)
+                {
+                    currentValue = &aggregate->value;
+                    validity = aggregate->validity;
+                }
+                else if(!control.identity.isValid())
+                {
+                    const Input::Types::ElementState *sourceState = frame.state(control.ref.element);
+                    if(sourceState != nullptr && sourceState->reporting == Input::Types::ReportingMode::Absolute)
+                    {
+                        currentValue = &sourceState->value;
+                        validity = sourceState->validity;
+                    }
+                }
+
+                if(currentValue == nullptr)
+                {
+                    continue;
+                }
+
+                thresholdNeedsResynchronization |= std::holds_alternative<Types::Binding::Threshold>(info.definition.source);
+                if(validity != Input::Types::ValueValidity::Valid)
+                {
+                    control.active = false;
+                    control.thresholdActive = false;
+                    control.armed = true;
+                    control.valueKnown = false;
+                    control.value = std::monostate{};
+                    continue;
+                }
+
+                const bool hadKnownState = control.valueKnown;
+                control.reporting = Input::Types::ReportingMode::Absolute;
+                control.valueKnown = true;
+                control.value = *currentValue;
+
+                if(control.valueKind == Input::Types::ValueKind::Boolean)
+                {
+                    const bool *active = std::get_if<bool>(currentValue);
+                    if(active == nullptr)
+                    {
+                        control.active = false;
+                        control.valueKnown = false;
+                        control.value = std::monostate{};
+                        control.armed = true;
+                        continue;
+                    }
+
+                    control.active = *active;
+                    if(!hadKnownState)
+                    {
+                        control.armed = true;
+                    }
+                }
+            }
+
+            if(thresholdNeedsResynchronization)
+            {
+                updateThresholds(info, binding, false, Input::Types::EventCause::Resynchronized);
+            }
+        }
+    }
+
     void updateControlFromEvent(ResolvedControl &control, const Input::Types::Event &event, bool contextEffective, bool &controlChanged)
     {
         controlChanged = false;
@@ -53,17 +161,22 @@ namespace GameWIP::Action::Internal
         if(const auto *button = std::get_if<Input::Types::ControlEvent>(&event.data); button != nullptr)
         {
             const bool wasActive = control.active;
+            const bool wasKnown = control.valueKnown;
+            const Input::Types::Value previousValue = control.value;
             control.active = button->active;
+            control.reporting = Input::Types::ReportingMode::Absolute;
+            control.valueKnown = true;
+            control.value = button->active;
             if(!button->active)
             {
                 control.armed = true;
             }
             else if(!wasActive)
             {
-                control.armed = contextEffective && event.cause != Input::Types::EventCause::Resynchronized;
+                control.armed = contextEffective && button->previousKnown && event.cause != Input::Types::EventCause::Resynchronized;
             }
             control.lastSequence = event.sequence;
-            controlChanged = wasActive != control.active;
+            controlChanged = wasActive != control.active || !wasKnown || previousValue != control.value;
             return;
         }
 
@@ -154,9 +267,8 @@ namespace GameWIP::Action::Internal
                 continue;
             }
             const auto *textBinding = std::get_if<Types::Binding::Text>(&binding.definition.source);
-            const auto context = contextIndex(state, binding.definition.contextKey);
-            const auto action = actionIndex(state, binding.definition.actionKey);
-            if(textBinding == nullptr || !context.has_value() || !action.has_value() || !state.contexts[*context].effective ||
+            const auto action = Helpers::actionIndex(*state.map, binding.definition.actionKey);
+            if(textBinding == nullptr || !action.has_value() || !Helpers::actionContextEffective(state, *action) ||
                (textBinding->surface.has_value() && *textBinding->surface != text->surface))
             {
                 continue;
@@ -212,13 +324,12 @@ namespace GameWIP::Action::Internal
         {
             BindingRuntime &binding = state.bindings[bindingIndex];
             const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
-            const auto context = contextIndex(state, info.definition.contextKey);
-            const bool contextEffective = context.has_value() && state.contexts[*context].effective;
-            const auto action = actionIndex(state, info.definition.actionKey);
+            const auto action = Helpers::actionIndex(*state.map, info.definition.actionKey);
             if(!action.has_value())
             {
                 continue;
             }
+            const bool contextEffective = Helpers::actionContextEffective(state, *action);
 
             bool changed = false;
             for(ResolvedControl &control : binding.controls)
@@ -264,6 +375,32 @@ namespace GameWIP::Action::Internal
                     binding,
                     contextEffective && intervalContinuous,
                     intervalContinuous ? event.cause : Input::Types::EventCause::Resynchronized);
+
+                // Raw Value actions also expose aggregate Boolean control transitions.
+                if(const auto *button = std::get_if<Input::Types::ControlEvent>(&event.data);
+                   button != nullptr && event.kind == Input::Types::EventKind::ControlChanged &&
+                   state.map->definition.actions[*action].kind == Types::ActionKind::Value)
+                {
+                    const auto control = std::find_if(
+                        binding.controls.begin(),
+                        binding.controls.end(),
+                        [&event](const ResolvedControl &candidate)
+                        {
+                            return matchesEvent(candidate, event);
+                        });
+                    if(control != binding.controls.end())
+                    {
+                        const ValueCause cause{
+                            .binding = info.id,
+                            .control = control->ref,
+                            .reporting = Input::Types::ReportingMode::Absolute,
+                            .inputValue = button->active,
+                            .previousInputValue = button->previousActive,
+                            .inputPreviousKnown = true,
+                        };
+                        refreshAction(state, *action, &cause);
+                    }
+                }
             }
         }
 
@@ -323,7 +460,7 @@ namespace GameWIP::Action::Internal
             {
                 continue;
             }
-            const auto action = actionIndex(state, binding.definition.actionKey);
+            const auto action = Helpers::actionIndex(*state.map, binding.definition.actionKey);
             if(!action.has_value())
             {
                 continue;

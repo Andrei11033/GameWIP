@@ -146,21 +146,12 @@ namespace GameWIP::Action::Internal
     // Action value aggregation
     // ------------------------------------------------------------
 
-    [[nodiscard]] std::optional<std::size_t> actionIndex(const ProcessorState &state, std::string_view key) noexcept
-    {
-        return Helpers::actionIndex(*state.map, key);
-    }
-
-    [[nodiscard]] std::optional<std::size_t> contextIndex(const ProcessorState &state, std::string_view key) noexcept
-    {
-        return Helpers::contextIndex(*state.map, key);
-    }
-
     void refreshAction(ProcessorState &state, std::size_t actionPosition, const ValueCause *cause)
     {
         Types::ActionState &current = state.actions[actionPosition];
         const Types::ActionState previous = current;
         const ActionDefinition &action = state.map->definition.actions[actionPosition];
+        const bool contextActive = Helpers::actionContextEffective(state, actionPosition);
         bool held = false;
         bool valueKnown = false;
         Types::ActionValue nextValue{};
@@ -177,8 +168,7 @@ namespace GameWIP::Action::Internal
                 {
                     continue;
                 }
-                const auto context = contextIndex(state, info.definition.contextKey);
-                if(!context.has_value() || !state.contexts[*context].effective)
+                if(!contextActive)
                 {
                     continue;
                 }
@@ -203,8 +193,7 @@ namespace GameWIP::Action::Internal
                 {
                     continue;
                 }
-                const auto context = contextIndex(state, info.definition.contextKey);
-                if(!context.has_value() || !state.contexts[*context].effective)
+                if(!contextActive)
                 {
                     continue;
                 }
@@ -219,6 +208,10 @@ namespace GameWIP::Action::Internal
                 }
             }
             held = valueKnown;
+            if(const bool *button = std::get_if<bool>(&nextValue); button != nullptr)
+            {
+                held = *button;
+            }
         }
         else if(action.kind == Types::ActionKind::Scalar || action.kind == Types::ActionKind::Vector2)
         {
@@ -233,8 +226,7 @@ namespace GameWIP::Action::Internal
                 {
                     continue;
                 }
-                const auto candidateContext = contextIndex(state, candidateInfo.definition.contextKey);
-                if(!candidateContext.has_value() || !state.contexts[*candidateContext].effective)
+                if(!contextActive)
                 {
                     continue;
                 }
@@ -271,8 +263,7 @@ namespace GameWIP::Action::Internal
                         {
                             continue;
                         }
-                        const auto context = contextIndex(state, info.definition.contextKey);
-                        if(!context.has_value() || !state.contexts[*context].effective)
+                        if(!contextActive)
                         {
                             continue;
                         }
@@ -378,7 +369,6 @@ namespace GameWIP::Action::Internal
         {
             nextValue = std::monostate{};
         }
-
         // Store the aggregate and publish its transitions.
         current.value = std::move(nextValue);
         current.active = held;

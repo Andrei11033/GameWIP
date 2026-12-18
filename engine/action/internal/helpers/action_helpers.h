@@ -15,6 +15,10 @@ namespace GameWIP::Action::Internal::Helpers
     [[nodiscard]] std::optional<std::size_t> contextIndex(const MapState &map, std::string_view key) noexcept;
     [[nodiscard]] std::optional<std::size_t> bindingIndex(const ProfileState &profile, Types::Binding::Id id) noexcept;
 
+    // Action context membership
+    [[nodiscard]] bool actionContextEffective(const ProcessorState &state, std::size_t action) noexcept;
+    [[nodiscard]] bool actionsShareEffectiveContext(const ProcessorState &state, std::size_t first, std::size_t second) noexcept;
+
     // Map and binding validation
     [[nodiscard]] GameWIP::Status::Types::Status validateMap(const MapDefinition &definition) noexcept;
     [[nodiscard]] GameWIP::Status::Types::Status validateBinding(const MapDefinition &definition, const Types::Binding::Definition &binding) noexcept;

@@ -124,8 +124,8 @@ namespace GameWIP::Action
             return Types::Binding::Status::Disabled;
         }
 
-        const auto context = Internal::Helpers::contextIndex(*state_->map, info.definition.contextKey);
-        if(!context.has_value() || !state_->contexts[*context].effective)
+        const auto action = Internal::Helpers::actionIndex(*state_->map, info.definition.actionKey);
+        if(!action.has_value() || !Internal::Helpers::actionContextEffective(*state_, *action))
         {
             return Types::Binding::Status::ContextInactive;
         }
@@ -150,6 +150,90 @@ namespace GameWIP::Action
         return runtime.status;
     }
 
+    Result<void> Processor::setBindingCaptureActive(bool active)
+    {
+        if(state_ == nullptr || state_->map == nullptr)
+        {
+            return Result<void>::failure(failure(Code::NotOpen));
+        }
+
+        const auto context = std::find_if(
+            state_->map->definition.contexts.begin(),
+            state_->map->definition.contexts.end(),
+            [](const ContextDefinition &candidate)
+            {
+                return candidate.bindingCapture;
+            });
+        if(context == state_->map->definition.contexts.end())
+        {
+            return Result<void>::failure(failure(Code::NotFound));
+        }
+
+        const auto index = static_cast<std::size_t>(context - state_->map->definition.contexts.begin());
+        if(active && state_->contexts[index].active)
+        {
+            return Result<void>::failure(failure(Code::ResourceBusy));
+        }
+        return setContextActive(Types::ContextId{static_cast<std::uint32_t>(index + 1)}, active);
+    }
+
+    Result<Types::Binding::EditResult> Processor::bind(Types::Binding::Definition definition, Types::Binding::EditMode mode)
+    {
+        if(state_ == nullptr || state_->profile.state_ == nullptr ||
+           (mode != Types::Binding::EditMode::Replace && mode != Types::Binding::EditMode::Add))
+        {
+            return Result<Types::Binding::EditResult>::failure(failure(Code::InvalidArgument));
+        }
+        if(state_->updating || state_->changingContexts)
+        {
+            return Result<Types::Binding::EditResult>::failure(failure(Code::ResourceBusy));
+        }
+
+        try
+        {
+            Profile profile = state_->profile;
+            std::size_t removedBindingCount = 0;
+            if(mode == Types::Binding::EditMode::Replace)
+            {
+                for(std::size_t index = profile.bindings().size(); index > 0; --index)
+                {
+                    const Types::Binding::Info &binding = profile.bindings()[index - 1];
+                    if(binding.definition.actionKey == definition.actionKey)
+                    {
+                        const auto removeStatus = profile.removeBinding(binding.id);
+                        if(!removeStatus.ok())
+                        {
+                            return Result<Types::Binding::EditResult>::failure(removeStatus.status());
+                        }
+                        ++removedBindingCount;
+                    }
+                }
+            }
+
+            const auto addStatus = profile.addBinding(std::move(definition));
+            if(!addStatus.ok())
+            {
+                return Result<Types::Binding::EditResult>::failure(addStatus.status());
+            }
+
+            const auto applyStatus = applyProfile(std::move(profile));
+            if(!applyStatus.ok())
+            {
+                return Result<Types::Binding::EditResult>::failure(applyStatus.status());
+            }
+
+            return Result<Types::Binding::EditResult>::success({
+                .id = addStatus.value(),
+                .mode = mode,
+                .removedBindingCount = removedBindingCount,
+            });
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Result<Types::Binding::EditResult>::failure(failure(Code::OutOfMemory));
+        }
+    }
+
     bool Processor::wantsTextInput() const noexcept
     {
         if(state_ == nullptr || state_->profile.state_ == nullptr)
@@ -165,8 +249,8 @@ namespace GameWIP::Action
                 continue;
             }
 
-            const auto context = Internal::Helpers::contextIndex(*state_->map, binding.definition.contextKey);
-            if(context.has_value() && state_->contexts[*context].effective)
+            const auto action = Internal::Helpers::actionIndex(*state_->map, binding.definition.actionKey);
+            if(action.has_value() && Internal::Helpers::actionContextEffective(*state_, *action))
             {
                 return true;
             }

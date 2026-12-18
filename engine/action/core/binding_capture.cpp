@@ -204,9 +204,12 @@ namespace GameWIP::Action
             const Input::Types::DeviceInfo &device,
             const Input::Types::ElementInfo &element)
         {
+            const std::size_t componentCount = element.components.empty() ? Input::Types::componentCount(element.kind) : element.components.size();
             return device.connected && Input::Query::matches(device, Helpers::inputSelector(options.device)) &&
                    (!options.controlKind.has_value() || element.controlKind == *options.controlKind) &&
-                   (!options.reporting.has_value() || element.reporting == *options.reporting);
+                   (element.categories & options.excludedControlCategories) == Input::Types::ControlCategory::None &&
+                   (!options.reporting.has_value() || element.reporting == *options.reporting) &&
+                   (!options.componentCount.has_value() || componentCount == *options.componentCount);
         }
 
         [[nodiscard]] bool semanticStandard(const Input::Types::ElementInfo &element) noexcept
@@ -521,8 +524,7 @@ namespace GameWIP::Action
             const Input::Types::Event &event,
             const Input::Types::DeviceInfo &device,
             const Input::Types::ElementInfo &element,
-            std::span<const Input::Types::DeviceInfo> devices,
-            bool &meaningfulMovement)
+            std::span<const Input::Types::DeviceInfo> devices)
         {
             const std::optional<ValueObservation> observation = valueObservation(event, element.reporting);
             if(!observation.has_value() || observation->value == nullptr)
@@ -577,7 +579,6 @@ namespace GameWIP::Action
                     }
 
                     candidate->movement += delta;
-                    meaningfulMovement = true;
                     observedMovement = true;
                     continue;
                 }
@@ -623,21 +624,12 @@ namespace GameWIP::Action
                         .movement = movement,
                         .calibrated = scale.calibrated,
                     });
-                    meaningfulMovement = true;
                     observedMovement = true;
                     continue;
                 }
 
                 candidate->movement = std::max(candidate->movement, movement);
-                if(*current != *previous)
-                {
-                    if(!candidate->calibrated ||
-                       std::abs(*current - *previous) / candidate->scale >= static_cast<double>(state.options.axisSettleThreshold))
-                    {
-                        meaningfulMovement = true;
-                    }
-                    observedMovement = true;
-                }
+                observedMovement = observedMovement || *current != *previous;
             }
 
             if(observedMovement)
@@ -757,7 +749,7 @@ namespace GameWIP::Action
             state_->controls.clear();
             state_->axes.clear();
             state_->mode = state_->options.mode == Types::Binding::CaptureMode::Chord ? CaptureMode::Chord : CaptureMode::Undetermined;
-            state_->axisSettleElapsed = 0.0F;
+            state_->axisSelectionElapsed = 0.0F;
             state_->hasResult = false;
             state_->result.source = Types::Binding::CapturedChord{};
             state_->result.status = Types::Binding::Status::Ready;
@@ -777,8 +769,6 @@ namespace GameWIP::Action
 
         try
         {
-            bool meaningfulMovement = false;
-
             // Collect the first input class observed after capture starts.
             for(const Input::Types::Event &event : frame.events())
             {
@@ -834,23 +824,22 @@ namespace GameWIP::Action
                 }
                 if(captureNumeric)
                 {
-                    processAxisEvent(*state_, event, *device, *element, devices, meaningfulMovement);
+                    processAxisEvent(*state_, event, *device, *element, devices);
                 }
             }
 
-            // Complete numeric capture after a quiet interval.
-            if(state_->mode == CaptureMode::AbsoluteValue && !state_->axes.empty())
+            // Select the strongest candidate from a fixed window; movement need not stop.
+            if((state_->mode == CaptureMode::AbsoluteValue || state_->mode == CaptureMode::RelativeValue) && !state_->axes.empty())
             {
-                state_->axisSettleElapsed = meaningfulMovement ? 0.0F : state_->axisSettleElapsed + elapsed.count();
-                if(state_->axisSettleElapsed >= state_->options.axisSettleTime.count())
-                {
-                    completeAxis(*state_);
-                }
-            }
-            else if(state_->mode == CaptureMode::RelativeValue && !state_->axes.empty())
-            {
-                state_->axisSettleElapsed = meaningfulMovement ? 0.0F : state_->axisSettleElapsed + elapsed.count();
-                if(state_->axisSettleElapsed >= state_->options.axisSettleTime.count())
+                state_->axisSelectionElapsed += elapsed.count();
+                const bool reachedKnownLimit = std::any_of(
+                    state_->axes.begin(),
+                    state_->axes.end(),
+                    [](const CapturedAxis &candidate)
+                    {
+                        return candidate.reporting == Input::Types::ReportingMode::Absolute && candidate.calibrated && candidate.movement >= 1.0;
+                    });
+                if(reachedKnownLimit || state_->axisSelectionElapsed >= state_->options.axisSelectionWindow.count())
                 {
                     completeAxis(*state_);
                 }

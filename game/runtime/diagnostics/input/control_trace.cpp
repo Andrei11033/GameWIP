@@ -36,7 +36,9 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
             const bool elementEventKind = event.kind == Types::EventKind::ElementChanged || event.kind == Types::EventKind::ElementRepeated ||
                                           event.kind == Types::EventKind::ElementInvalidated;
             const Types::ControlEvent *selectedControlEvent =
-                event.kind == Types::EventKind::ControlChanged ? std::get_if<Types::ControlEvent>(&event.data) : nullptr;
+                event.kind == Types::EventKind::ControlChanged || event.kind == Types::EventKind::ControlInvalidated
+                    ? std::get_if<Types::ControlEvent>(&event.data)
+                    : nullptr;
             const Types::ControlValueEvent *selectedValueEvent =
                 event.kind == Types::EventKind::ControlValueChanged || event.kind == Types::EventKind::ControlInvalidated
                     ? std::get_if<Types::ControlValueEvent>(&event.data)
@@ -113,6 +115,25 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
             case Types::EventKind::ControlValueChanged:
             case Types::EventKind::ControlInvalidated:
             {
+                if(selectedControlEvent != nullptr)
+                {
+                    const Types::DeviceInfo *device = Helpers::findDevice(input, selectedControlEvent->device);
+                    const std::string name = Helpers::controlName(device, selectedControlEvent->identity);
+                    const std::string_view category = Helpers::controlCategory(device, selectedControlEvent->identity);
+                    Helpers::addDeviceFields(record, device, selectedControlEvent->device);
+                    Helpers::addIdentityFields(record, selectedControlEvent->identity);
+                    record.field("control_validity", "unavailable").field("previous_active", selectedControlEvent->previousActive);
+
+                    Logger::trace(
+                        LogArea::Input,
+                        record,
+                        "{} \"{}\": unavailable [device #{}]",
+                        Logger::code(category),
+                        Logger::quoted(name),
+                        Logger::number(selectedControlEvent->device.slot));
+                    break;
+                }
+
                 const Types::ControlValueEvent *valueEvent = selectedValueEvent;
                 if(valueEvent == nullptr)
                 {

@@ -4,8 +4,6 @@
 #include "window_loop.h"
 
 #include "runtime/actions/action_reports.h"
-#include "runtime/actions/binding_capture_prompt.h"
-#include "runtime/actions/numeric_binding_monitor.h"
 #include "runtime/actions/runtime_actions.h"
 #include "runtime/diagnostics/runtime_diagnostics.h"
 #include "runtime/logging.h"
@@ -93,7 +91,6 @@ namespace GameWIP::Game::Runtime
         bool inputCaptureFailureReported = false;
         auto nextPumpAt = Clock::now() + cadence;
         auto previousActionUpdateAt = Clock::now();
-        Internal::NumericBindingMonitor numericBindingMonitor{};
 
         while(true)
         {
@@ -211,31 +208,8 @@ namespace GameWIP::Game::Runtime
                     Diagnostics::logInputEvents(input, inputFrame, includeInputTraceDetails, includeInputControlEvents, includeInputSensorEvents);
                 }
 
-                // Handle action reports and update the optional numeric binding monitor.
-                const RuntimeInternal::ActionReportEffects actionEffects = RuntimeInternal::reportActionRequests(actions);
-                if(actionEffects.testBindingsReplaced)
-                {
-                    numericBindingMonitor.close();
-                }
-                if(actionEffects.numericTestBinding.has_value())
-                {
-                    const auto bindings = actions.bindings();
-                    const auto binding = std::find_if(
-                        bindings.begin(),
-                        bindings.end(),
-                        [&actionEffects](const Action::Types::Binding::Info &candidate)
-                        {
-                            return candidate.id == *actionEffects.numericTestBinding;
-                        });
-                    if(binding != bindings.end())
-                    {
-                        numericBindingMonitor.open(window, actions, *binding);
-                    }
-                }
-                numericBindingMonitor.update(actions);
-
-                // Reset prompt input before returning to the loop after a rebind request.
-                RuntimeInternal::handleBindingCaptureRequest(window, input, inputFrame, actions, summary, previousActionUpdateAt);
+                // Report profile requests after Action callbacks finish.
+                RuntimeInternal::reportActionRequests(actions);
             }
 
             // Stop on a pump failure, an Action exit request, or a Window close request.

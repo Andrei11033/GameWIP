@@ -74,7 +74,9 @@ control values. Standard identifiers and lookup helpers live under
 - Device and element identities are scoped to the current open session.
 - A logical device may group confidently matched backend sources. Identified
   Boolean controls combine active sources, and `Frame::events()` reports their
-  aggregate edges once per logical device and canonical identity. Identified
+  aggregate edges once per logical device and canonical identity. A
+  `ControlInvalidated` event reports when the final valid source disappears,
+  even if the control was already inactive. Identified
   numeric controls select the valid source with the highest backend value
   priority; backend registration order breaks ties. Relative values use that
   source's accumulated frame delta and are never summed across backends. Standard

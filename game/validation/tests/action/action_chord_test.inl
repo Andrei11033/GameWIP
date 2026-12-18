@@ -25,9 +25,9 @@ void testChordResolution(TestSupport::Context &context)
         {.key = "chord", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(chordCallbacks)},
         {.key = "full-chord", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(fullChordCallbacks)},
     });
-    definition.bindings.push_back(chordBinding("single", "gameplay", std::span{&keyA, 1}));
-    definition.bindings.push_back(chordBinding("chord", "gameplay", chordControls));
-    definition.bindings.push_back(chordBinding("full-chord", "gameplay", fullChordControls));
+    definition.bindings.push_back(chordBinding("single", std::span{&keyA, 1}));
+    definition.bindings.push_back(chordBinding("chord", chordControls));
+    definition.bindings.push_back(chordBinding("full-chord", fullChordControls));
     auto mapResult = Action::Map::create(std::move(definition));
     if(!context.expectTrue("chord map is valid", mapResult.ok()))
     {
@@ -118,7 +118,7 @@ void testChordResolution(TestSupport::Context &context)
         fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
     const std::array<Action::Types::Binding::ControlSelector, 2> overlappingControls{anyButton, exactKeyA};
     Action::MapDefinition overlappingDefinition = baseDefinition({{.key = "overlapping.chord", .kind = Action::Types::ActionKind::Button}});
-    overlappingDefinition.bindings.push_back(chordBinding("overlapping.chord", "gameplay", overlappingControls));
+    overlappingDefinition.bindings.push_back(chordBinding("overlapping.chord", overlappingControls));
     auto overlappingMapResult = Action::Map::create(std::move(overlappingDefinition));
     if(!context.expectTrue("overlapping selector map is valid", overlappingMapResult.ok()))
     {

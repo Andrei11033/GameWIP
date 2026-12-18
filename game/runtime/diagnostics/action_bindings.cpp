@@ -234,24 +234,6 @@ namespace GameWIP::Game::RuntimeDiagnostics
             return text;
         }
 
-        [[nodiscard]] std::string controlLabel(const Binding::ControlSelector &selector)
-        {
-            const Binding::ElementSelector &element = selector.element;
-            if(element.standard.has_value())
-            {
-                return Format::controlName(*element.standard);
-            }
-            if(element.hid.has_value())
-            {
-                return Format::controlName(*element.hid);
-            }
-            if(element.persistentKey.has_value())
-            {
-                return quoted(*element.persistentKey);
-            }
-            return "unknown control";
-        }
-
         [[nodiscard]] std::string sourceDescription(const Binding::Source &source)
         {
             return std::visit(
@@ -315,68 +297,6 @@ namespace GameWIP::Game::RuntimeDiagnostics
                 source);
         }
 
-        [[nodiscard]] std::string sourceSummary(const Binding::Source &source)
-        {
-            return std::visit(
-                [](const auto &value)
-                {
-                    using Source = std::decay_t<decltype(value)>;
-
-                    if constexpr(std::is_same_v<Source, Binding::Chord>)
-                    {
-                        std::string text = gestureDescription(value.gesture);
-                        text.append(" [");
-                        for(const Binding::ControlSelector &control : value.controls)
-                        {
-                            if(text.back() != '[')
-                            {
-                                text.append(" + ");
-                            }
-                            text.append(controlLabel(control));
-                        }
-                        text.push_back(']');
-                        return text;
-                    }
-                    else if constexpr(std::is_same_v<Source, Binding::Threshold>)
-                    {
-                        return std::format(
-                            "{} threshold (component {}, {})",
-                            controlLabel(value.control),
-                            value.threshold.component,
-                            axisConditionName(value.threshold.condition));
-                    }
-                    else if constexpr(std::is_same_v<Source, Binding::Value>)
-                    {
-                        return std::format("{} component {} -> {}", controlLabel(value.control), value.sourceComponent, componentName(value.target));
-                    }
-                    else
-                    {
-                        return value.surface.has_value() ? std::format("text on surface {}", value.surface->value) : "text on any surface";
-                    }
-                },
-                source);
-        }
-
-        [[nodiscard]] std::string capturedSummary(const Binding::Captured &captured)
-        {
-            if(const auto *chord = std::get_if<Binding::CapturedChord>(&captured.source); chord != nullptr)
-            {
-                std::string text;
-                for(const Binding::ControlSelector &control : chord->controls)
-                {
-                    if(!text.empty())
-                    {
-                        text.append(" + ");
-                    }
-                    text.append(controlLabel(control));
-                }
-                return text.empty() ? "no controls" : text;
-            }
-
-            const Binding::CapturedValue &value = std::get<Binding::CapturedValue>(captured.source);
-            return std::format("{} component {} ({})", controlLabel(value.control), value.component, Format::reportingMode(value.reporting));
-        }
-
         [[nodiscard]] std::string_view sourceKind(const Binding::Source &source) noexcept
         {
             if(std::holds_alternative<Binding::Chord>(source))
@@ -413,7 +333,6 @@ namespace GameWIP::Game::RuntimeDiagnostics
                 Logger::record()
                     .field("binding_id", binding.id.value)
                     .field("action", binding.definition.actionKey)
-                    .field("context", binding.definition.contextKey)
                     .field("enabled", binding.enabled)
                     .field("source_kind", sourceKind(binding.definition.source)),
                 "Binding #{}: {}",
@@ -422,36 +341,4 @@ namespace GameWIP::Game::RuntimeDiagnostics
         }
     }
 
-    void logCapturedActionControl(const Action::Types::Binding::Captured &captured)
-    {
-        if(!Logger::shouldLog(Logger::Types::Level::Info, LogArea::Runtime))
-        {
-            return;
-        }
-
-        const std::string source = capturedSummary(captured);
-        Logger::info(LogArea::Runtime, "Captured input: {}", source);
-    }
-
-    void logAppliedActionBinding(const Action::Types::Binding::Info &binding, std::string_view editMode, std::size_t removedBindingCount)
-    {
-        if(!Logger::shouldLog(Logger::Types::Level::Info, LogArea::Runtime))
-        {
-            return;
-        }
-
-        const std::string source = sourceSummary(binding.definition.source);
-        Logger::info(
-            LogArea::Runtime,
-            Logger::record()
-                .field("binding_id", binding.id.value)
-                .field("action", binding.definition.actionKey)
-                .field("context", binding.definition.contextKey)
-                .field("edit_mode", editMode)
-                .field("removed_bindings", removedBindingCount)
-                .field("source_kind", sourceKind(binding.definition.source)),
-            "Bound {} to {}",
-            source,
-            binding.definition.actionKey);
-    }
 } // namespace GameWIP::Game::RuntimeDiagnostics

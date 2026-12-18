@@ -149,7 +149,7 @@ namespace GameWIP::Validation
         using namespace GameWIP::Action;
         MapDefinition definition{
             .contexts = {{.key = "gameplay", .activeByDefault = true}},
-            .actions = {{.key = "player.jump", .kind = Types::ActionKind::Button}},
+            .actions = {{.key = "player.jump", .kind = Types::ActionKind::Button, .contexts = {"gameplay"}}},
         };
         const auto map = Map::create(std::move(definition));
         if(!map.ok())
@@ -162,7 +162,13 @@ namespace GameWIP::Validation
             return 1;
         }
         const auto processor = Processor::create(map.value(), std::move(profile).value());
-        return processor.ok() && processor.value().state({1}) != nullptr ? 0 : 1;
+        if(!processor.ok())
+        {
+            return 1;
+        }
+
+        const auto action = map.value().findAction("player.jump");
+        return action.has_value() && processor.value().state(*action) != nullptr ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_InputDualSense)
         GameWIP::Input::System input;
         return GameWIP::Input::Extensions::DualSense::addTo(input).ok() ? 0 : 1;

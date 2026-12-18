@@ -12,6 +12,7 @@
 #include "runtime/options/runtime_options.h"
 #include "runtime/profiling.h"
 #include "runtime/runtime_input.h"
+#include "runtime/settings/window.h"
 #include "runtime/window/window_loop.h"
 
 #include "logger/logging.h"
@@ -36,6 +37,7 @@ namespace
     namespace Logger = GameWIP::Logger;
     namespace GameLogging = GameWIP::Game::Logging;
     namespace Runtime = GameWIP::Game::Runtime;
+    namespace Settings = GameWIP::Game::Runtime::Settings;
     namespace Diagnostics = GameWIP::Game::RuntimeDiagnostics;
     using LogArea = GameLogging::Area;
 
@@ -43,29 +45,13 @@ namespace
     /// Window lifecycle
     /// ------------------------------------------------------------
 
-    /// @brief Window label shared by runtime lifecycle messages.
-    inline constexpr std::string_view kWindowName = "Borderless fullscreen window";
-
-    /// @brief Describes the initial fullscreen window and optional display target.
-    [[nodiscard]] GameWIP::Desktop::Types::Description runtimeWindowDescription(
-        std::optional<GameWIP::Desktop::Types::Display::MonitorId> targetMonitor)
-    {
-        GameWIP::Desktop::Types::Description description;
-        description.title = "GameWIP borderless fullscreen (Escape exits, F2 rebinds, Enter logs bindings)";
-        description.initialWindowMode = targetMonitor.has_value() ? GameWIP::Desktop::Types::WindowModes::borderlessFullscreen(*targetMonitor)
-                                                                  : GameWIP::Desktop::Types::WindowModes::borderlessFullscreen();
-        description.activation.visible = true;
-        description.activation.requestFocus = true;
-        return description;
-    }
-
     /// @brief Opens the runtime window inside its profiling zone.
     [[nodiscard]] GameWIP::Status::Types::Result<void> openRuntimeWindow(
         GameWIP::Desktop::Window &window,
         std::optional<GameWIP::Desktop::Types::Display::MonitorId> targetMonitor)
     {
         GAMEWIP_PROFILE_ZONE("Open borderless fullscreen window", Color::kInitialization);
-        return window.open(runtimeWindowDescription(targetMonitor));
+        return window.open(Settings::windowDescription(targetMonitor));
     }
 
     /// @brief Closes the runtime window inside its profiling zone.
@@ -130,7 +116,7 @@ namespace
             record.field("event_loop_interval_ms", loopIntervalMilliseconds)
                 .field("event_loop_rate_hz", loopRateHz)
                 .field("display_selection", options.displayIndex.has_value() ? "requested_index" : "operating_system_default")
-                .field("window_mode", "borderless_fullscreen");
+                .field("window_mode", Settings::kWindow.modeName);
             if(options.windowEvents)
             {
                 record.field("window_events", true);
@@ -257,6 +243,7 @@ namespace
         // Open the Input session.
         Runtime::RuntimeInput input;
         GameWIP::Input::Types::Configuration inputConfiguration;
+        inputConfiguration.captureControlStates = true;
         inputConfiguration.captureRawReports = options.inputDebug && Logger::shouldLog(Logger::Types::Level::Trace, LogArea::Input);
         input.applyBackendSelection(options, inputConfiguration);
 
@@ -275,12 +262,12 @@ namespace
         const GameWIP::Status::Types::Result<void> openStatus = openRuntimeWindow(window, targetMonitor);
         if(!openStatus.ok())
         {
-            Diagnostics::reportFailure(LogArea::Window, std::format("{} failed to open", kWindowName), openStatus.status());
+            Diagnostics::reportFailure(LogArea::Window, std::format("{} failed to open", Settings::kWindow.logName), openStatus.status());
             static_cast<void>(input.finish());
             return EXIT_FAILURE;
         }
 
-        GameWIP::Game::Runtime::Profiling::message("Borderless fullscreen window opened");
+        GameWIP::Game::Runtime::Profiling::message(std::format("{} opened", Settings::kWindow.logName));
         Diagnostics::logWindowSnapshot(window);
 
         // Attach Input to the Window when the active platform has a native adapter.
@@ -312,8 +299,8 @@ namespace
         }
         Diagnostics::logInputDevices(input.system, options.inputDevices);
 
-        Logger::info(LogArea::Runtime, "Runtime started; press Escape or Alt+F4 to exit, F2 to rebind, or Enter to log bindings");
-        GameWIP::Game::Runtime::Profiling::message("Runtime started; press Escape or Alt+F4 to exit, F2 to rebind, or Enter to log bindings");
+        Logger::info(LogArea::Runtime, "Runtime started; press Escape or Alt+F4 to exit, or Enter to log Action bindings");
+        GameWIP::Game::Runtime::Profiling::message("Runtime started; press Escape or Alt+F4 to exit, or Enter to log Action bindings");
 
         // Run the event loop and report its outcome.
         const auto runStart = std::chrono::steady_clock::now();
@@ -353,7 +340,7 @@ namespace
         const GameWIP::Status::Types::Result<void> closeStatus = closeRuntimeWindow(window);
         if(!closeStatus.ok())
         {
-            Diagnostics::reportFailure(LogArea::Window, std::format("{} failed to close", kWindowName), closeStatus.status());
+            Diagnostics::reportFailure(LogArea::Window, std::format("{} failed to close", Settings::kWindow.logName), closeStatus.status());
         }
 
         const double elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();

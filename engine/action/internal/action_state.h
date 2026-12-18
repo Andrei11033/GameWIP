@@ -7,6 +7,8 @@
 
 #include <limits>
 #include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace GameWIP::Action::Internal
@@ -14,6 +16,7 @@ namespace GameWIP::Action::Internal
     struct MapState
     {
         MapDefinition definition{};
+        std::vector<std::vector<Types::ContextId>> actionContexts{};
     };
 
     struct ProfileState
@@ -81,6 +84,7 @@ namespace GameWIP::Action::Internal
     {
         bool active = false;
         bool effective = false;
+        bool wasEffective = false;
         std::uint64_t activationOrder = 0;
     };
 
@@ -146,7 +150,21 @@ namespace GameWIP::Action::Internal
         std::uint64_t lastFrameSequence = 0;
         std::uint64_t lastEventSequence = 0;
         float elapsed = 0.0F;
-        float axisSettleElapsed = 0.0F;
+        float axisSelectionElapsed = 0.0F;
         bool hasResult = false;
+    };
+
+    struct BindingSessionState
+    {
+        // Processor and capture ownership
+        Processor *processor = nullptr;
+        BindingCapture capture{};
+        bool captureContextActive = false;
+
+        // Binding destination and optional automatic recipe
+        std::string actionKey{};
+        std::optional<Types::Binding::Source> automaticSource{};
+        Types::Binding::EditMode automaticEditMode = Types::Binding::EditMode::Replace;
+        std::optional<Types::Binding::EditResult> edit{};
     };
 } // namespace GameWIP::Action::Internal

@@ -10,7 +10,7 @@ void testProfiles(TestSupport::Context &context)
 
     const Action::Types::Binding::ControlSelector keyA =
         fixture.selector("key-a", Input::Types::ControlKind::Button, Input::Types::ValueKind::Boolean);
-    Action::Types::Binding::Definition defaultBinding = chordBinding("player.fire", "gameplay", std::span{&keyA, 1});
+    Action::Types::Binding::Definition defaultBinding = chordBinding("player.fire", std::span{&keyA, 1});
 
     Action::MapDefinition definition = baseDefinition({{.key = "player.fire", .kind = Action::Types::ActionKind::Button}});
     definition.bindings.push_back(defaultBinding);
@@ -34,7 +34,7 @@ void testProfiles(TestSupport::Context &context)
     Action::Profile profile = std::move(profileResult).value();
     static_cast<void>(context.expectEq("default binding is copied into profile", std::size_t{1}, profile.bindings().size()));
 
-    auto builder = profile.bind(std::string("player.fire"), std::string("gameplay"));
+    auto builder = profile.bind("player.fire");
     auto movedBuilder = std::move(builder);
     const auto movedFromCommit = builder.commit();
     static_cast<void>(context.expectEq("moved-from builder cannot commit", Code::AlreadyExists, movedFromCommit.status().code()));
@@ -53,7 +53,7 @@ void testProfiles(TestSupport::Context &context)
     static_cast<void>(context.expectTrue("binding can be re-enabled", profile.setBindingEnabled(added.value(), true).ok()));
 
     auto copy = profile;
-    const auto copyBinding = copy.addBinding(chordBinding("player.fire", "gameplay", std::span{&keyA, 1}));
+    const auto copyBinding = copy.addBinding(chordBinding("player.fire", std::span{&keyA, 1}));
     static_cast<void>(context.expectTrue("profile copy can be edited", copyBinding.ok()));
     static_cast<void>(context.expectEq("profile edits do not mutate a copy", std::size_t{2}, profile.bindings().size()));
     static_cast<void>(context.expectEq("copied profile owns its edit", std::size_t{3}, copy.bindings().size()));
@@ -88,7 +88,7 @@ void testProfiles(TestSupport::Context &context)
     static_cast<void>(context.expectTrue("disabled binding's next frame processes", fixture.update(processor)));
     static_cast<void>(expectActionActive(context, processor, *fireAction, false, "disabled binding releases on the next frame"));
 
-    const auto unknownAction = profile.addBinding(chordBinding("missing.action", "gameplay", std::span{&keyA, 1}));
+    const auto unknownAction = profile.addBinding(chordBinding("missing.action", std::span{&keyA, 1}));
     static_cast<void>(context.expectEq("unknown binding action is rejected", Code::NotFound, unknownAction.status().code()));
 
     Action::MapDefinition duplicate = baseDefinition({{.key = "player.fire"}, {.key = "player.fire"}});
@@ -96,7 +96,7 @@ void testProfiles(TestSupport::Context &context)
     static_cast<void>(context.expectEq("duplicate action keys are rejected", Code::AlreadyExists, duplicateResult.status().code()));
 
     Action::MapDefinition invalidBinding = baseDefinition({{.key = "player.fire", .kind = Action::Types::ActionKind::Button}});
-    invalidBinding.bindings.push_back(chordBinding("missing.action", "gameplay", std::span{&keyA, 1}));
+    invalidBinding.bindings.push_back(chordBinding("missing.action", std::span{&keyA, 1}));
     const auto invalidBindingResult = Action::Map::create(std::move(invalidBinding));
     static_cast<void>(context.expectEq("map rejects bindings for unknown actions", Code::NotFound, invalidBindingResult.status().code()));
 
@@ -106,7 +106,6 @@ void testProfiles(TestSupport::Context &context)
     chordWithInvalidScale.scale = std::numeric_limits<float>::quiet_NaN();
     invalidChordScale.bindings.push_back({
         .actionKey = "player.fire",
-        .contextKey = "gameplay",
         .source = std::move(chordWithInvalidScale),
     });
     const auto invalidChordScaleResult = Action::Map::create(std::move(invalidChordScale));
@@ -115,7 +114,6 @@ void testProfiles(TestSupport::Context &context)
     Action::MapDefinition invalidThresholdScale = baseDefinition({{.key = "axis.high", .kind = Action::Types::ActionKind::Button}});
     invalidThresholdScale.bindings.push_back({
         .actionKey = "axis.high",
-        .contextKey = "gameplay",
         .source =
             Action::Types::Binding::Threshold{
                 .control = fixture.selector("axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32),

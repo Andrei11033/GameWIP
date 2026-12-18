@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <string_view>
 
 namespace GameWIP::Action::Internal
 {
@@ -32,8 +31,6 @@ namespace GameWIP::Action::Internal
     [[nodiscard]] const BindingDeviceRuntime *deviceRuntime(const BindingRuntime &binding, Input::Types::DeviceId device) noexcept;
 
     // State and numeric mapping
-    [[nodiscard]] std::optional<std::size_t> actionIndex(const ProcessorState &state, std::string_view key) noexcept;
-    [[nodiscard]] std::optional<std::size_t> contextIndex(const ProcessorState &state, std::string_view key) noexcept;
     [[nodiscard]] std::optional<float> processNumericComponent(
         const Input::Types::Value &value,
         std::uint8_t component,
@@ -42,6 +39,7 @@ namespace GameWIP::Action::Internal
     void refreshAllActions(ProcessorState &state);
 
     // Frame and context processing
+    void synchronizeAbsoluteControlStates(ProcessorState &state, const Input::Types::Frame &frame, bool force);
     void updateThresholds(const Types::Binding::Info &info, BindingRuntime &binding, bool contextEffective, Input::Types::EventCause cause);
     void emitTriggered(
         ProcessorState &state,

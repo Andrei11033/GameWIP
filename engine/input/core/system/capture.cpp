@@ -401,7 +401,9 @@ namespace GameWIP::Input
                         .kind = Types::ValueKind::Boolean,
                         .reporting = Types::ReportingMode::Absolute,
                         .value = group.activeSources != 0,
-                        .validity = group.currentlyPresent ? Types::ValueValidity::Valid : Types::ValueValidity::Unavailable,
+                        .validity = group.knownSources != 0
+                                        ? Types::ValueValidity::Valid
+                                        : (group.currentlyPresent ? Types::ValueValidity::Unknown : Types::ValueValidity::Unavailable),
                     });
                 }
                 for(const Internal::LogicalValueGroup &group : impl_->logicalValueGroups)
@@ -580,7 +582,6 @@ namespace GameWIP::Input
             impl_->pendingControlObservations.clear();
             impl_->pendingControlEvents.clear();
             impl_->pendingValueEvents.clear();
-            impl_->pendingControlInvalidationEvents = 0;
             impl_->pendingControlAggregationIncomplete = false;
             impl_->pendingRawReports.clear();
             impl_->pendingHidFields.clear();

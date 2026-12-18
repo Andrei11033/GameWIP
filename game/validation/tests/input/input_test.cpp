@@ -276,6 +276,20 @@ namespace
 
         static_cast<void>(context.expectTrue("source element invalidation event is retained", invalidatedEvent));
 
+        bool aggregateInvalidationEvent = false;
+        for(const Input::Types::Event &event : frame.events())
+        {
+            if(event.kind != Input::Types::EventKind::ControlInvalidated)
+            {
+                continue;
+            }
+
+            const auto *control = std::get_if<Input::Types::ControlEvent>(&event.data);
+            aggregateInvalidationEvent =
+                control != nullptr && control->identity.standard == Input::Standard::Key::A && control->previousKnown && !control->active;
+        }
+        static_cast<void>(context.expectTrue("logical Boolean invalidation is published", aggregateInvalidationEvent));
+
         static_cast<void>(context.expectTrue("synthetic device removal succeeds", source.removeDevice(device).ok()));
 
         const auto disconnectedCapture = input.capture(frame);

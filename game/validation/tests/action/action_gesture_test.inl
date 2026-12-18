@@ -16,15 +16,15 @@ void testGesturesAndContexts(TestSupport::Context &context)
 
     Action::MapDefinition definition = baseDefinition({
         {.key = "player.fire", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(gameplayCallbacks)},
-        {.key = "menu.select", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(menuCallbacks)},
+        {.key = "menu.select", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(menuCallbacks), .contexts = {"menu"}},
         {.key = "player.release",
          .kind = Action::Types::ActionKind::Button,
          .callbacks = callbacks(releaseCallbacks),
          .allowedTriggers = {Action::Types::Binding::TriggerKind::Release}},
     });
-    definition.bindings.push_back(chordBinding("player.fire", "gameplay", std::span{&keyA, 1}));
-    definition.bindings.push_back(chordBinding("menu.select", "menu", std::span{&keyA, 1}));
-    definition.bindings.push_back(chordBinding("player.release", "gameplay", std::span{&keyA, 1}, Action::Types::Binding::Release{}));
+    definition.bindings.push_back(chordBinding("player.fire", std::span{&keyA, 1}));
+    definition.bindings.push_back(chordBinding("menu.select", std::span{&keyA, 1}));
+    definition.bindings.push_back(chordBinding("player.release", std::span{&keyA, 1}, Action::Types::Binding::Release{}));
 
     auto mapResult = Action::Map::create(std::move(definition));
     if(!context.expectTrue("gesture map is valid", mapResult.ok()))
@@ -109,7 +109,7 @@ void testDescriptorRefreshKeepsHeldControls(TestSupport::Context &context)
     Action::MapDefinition definition = baseDefinition({
         {.key = "player.fire", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(counts)},
     });
-    definition.bindings.push_back(chordBinding("player.fire", "gameplay", std::span{&keyA, 1}));
+    definition.bindings.push_back(chordBinding("player.fire", std::span{&keyA, 1}));
 
     auto mapResult = Action::Map::create(std::move(definition));
     if(!context.expectTrue("descriptor refresh map is valid", mapResult.ok()))
@@ -176,10 +176,9 @@ void testUnknownInputBaseline(TestSupport::Context &context)
         {.key = "key.press", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(keyCallbacks)},
         {.key = "axis.high", .kind = Action::Types::ActionKind::Button, .callbacks = callbacks(axisCallbacks)},
     });
-    definition.bindings.push_back(chordBinding("key.press", "gameplay", std::span{&key, 1}));
+    definition.bindings.push_back(chordBinding("key.press", std::span{&key, 1}));
     definition.bindings.push_back({
         .actionKey = "axis.high",
-        .contextKey = "gameplay",
         .source =
             Action::Types::Binding::Threshold{
                 .control = axis,
@@ -248,7 +247,7 @@ void testProfileApplyDuringContextChange(TestSupport::Context &context)
         .callbacks = {.userData = &attempt, .onDeactivated = applyProfileOnDeactivated},
     };
     Action::MapDefinition definition = baseDefinition({std::move(action)});
-    definition.bindings.push_back(chordBinding("player.fire", "gameplay", std::span{&keyA, 1}));
+    definition.bindings.push_back(chordBinding("player.fire", std::span{&keyA, 1}));
     auto mapResult = Action::Map::create(std::move(definition));
     if(!context.expectTrue("map with context callback is created", mapResult.ok()))
     {
@@ -318,20 +317,15 @@ void testGestureTiming(TestSupport::Context &context)
          .callbacks = callbacks(zeroDelayRepeatCallbacks),
          .allowedTriggers = {Action::Types::Binding::TriggerKind::Repeat}},
     });
-    definition.bindings.push_back(chordBinding("hold", "gameplay", std::span{&keyA, 1}, Action::Types::Binding::Hold{Action::Types::Seconds{0.09F}}));
-    definition.bindings.push_back(chordBinding(
-        "double-tap",
-        "gameplay",
-        std::span{&keyA, 1},
-        Action::Types::Binding::Tap{.count = 2, .maximumDuration = Action::Types::Seconds{0.2F}}));
+    definition.bindings.push_back(chordBinding("hold", std::span{&keyA, 1}, Action::Types::Binding::Hold{Action::Types::Seconds{0.09F}}));
+    definition.bindings.push_back(
+        chordBinding("double-tap", std::span{&keyA, 1}, Action::Types::Binding::Tap{.count = 2, .maximumDuration = Action::Types::Seconds{0.2F}}));
     definition.bindings.push_back(chordBinding(
         "repeat",
-        "gameplay",
         std::span{&keyA, 1},
         Action::Types::Binding::Repeat{.initialDelay = Action::Types::Seconds{0.04F}, .interval = Action::Types::Seconds{0.02F}}));
     definition.bindings.push_back(chordBinding(
         "zero-delay-repeat",
-        "gameplay",
         std::span{&keyA, 1},
         Action::Types::Binding::Repeat{.initialDelay = Action::Types::Seconds{0.0F}, .interval = Action::Types::Seconds{0.09F}}));
 
@@ -411,15 +405,14 @@ void testThresholdHysteresis(TestSupport::Context &context)
     });
     definition.bindings.push_back({
         .actionKey = "throttle.active",
-        .contextKey = "gameplay",
         .source =
             Action::Types::Binding::Threshold{
                 .control = axis,
                 .threshold =
                     {
                         .condition = Action::Types::Binding::AxisCondition::Above,
-                        .activationHigh = 0.7F,
-                        .releaseHigh = 0.5F,
+                        .activationHigh = 42.0F,
+                        .releaseHigh = 38.0F,
                     },
             },
     });
@@ -445,17 +438,17 @@ void testThresholdHysteresis(TestSupport::Context &context)
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.0F));
     static_cast<void>(context.expectTrue("threshold baseline is processed", fixture.update(processor)));
-    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.6F));
-    static_cast<void>(context.expectTrue("value below activation bound remains inactive", fixture.update(processor)));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 40.0F));
+    static_cast<void>(context.expectTrue("value below an unnormalized activation bound remains inactive", fixture.update(processor)));
     static_cast<void>(expectActionActive(context, processor, *action, false, "threshold does not activate early"));
 
-    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.75F));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 44.0F));
     static_cast<void>(context.expectTrue("value above activation bound is processed", fixture.update(processor)));
     static_cast<void>(expectActionActive(context, processor, *action, true, "threshold activates"));
-    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.6F));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 40.0F));
     static_cast<void>(context.expectTrue("value between bounds is processed", fixture.update(processor)));
     static_cast<void>(expectActionActive(context, processor, *action, true, "threshold remains active above release bound"));
-    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.4F));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 36.0F));
     static_cast<void>(context.expectTrue("value below release bound is processed", fixture.update(processor)));
     static_cast<void>(expectActionActive(context, processor, *action, false, "threshold releases below its release bound"));
     static_cast<void>(context.expectEq("hysteresis emits one press", 1, callbacksForAxis.triggered));

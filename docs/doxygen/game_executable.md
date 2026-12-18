@@ -58,6 +58,15 @@ integration code and reusable libraries.
 | `game/runtime/platform/win32/input_reports.cpp` | Win32 keyboard and mouse report decoding. |
 | `game/runtime/options/runtime_options.h` | Environment-backed settings used by runtime startup. |
 | `game/runtime/options/runtime_options.cpp` | Runtime option parsing and fallback handling. |
+| `game/runtime/settings/defaults.h` | Build-selected default log level and event-loop cadence. |
+| `game/runtime/settings/window.h` | Default runtime window title, mode label, and presentation options. |
+| `game/runtime/settings/window.cpp` | Builds the initial window description from those settings. |
+| `game/runtime/actions/runtime_actions.h` | Runtime facade for application Action callbacks, evaluation, and profile reporting. |
+| `game/runtime/actions/runtime_actions.cpp` | Builds the fixed application Action map and evaluates captured Input frames. |
+| `game/runtime/actions/settings/action_map.h` | Runtime Action callback groups and map factory declaration. |
+| `game/runtime/actions/settings/action_map.cpp` | Application context, actions, and Escape/Enter bindings. |
+| `game/runtime/actions/action_reports.h` | Internal dispatch for requested Action profile reports. |
+| `game/runtime/actions/action_reports.cpp` | Logs the current profile when its report action fires. |
 | `game/runtime/window/window_loop.h` | Event-pump summary and runtime loop interface. |
 | `game/runtime/window/window_loop.cpp` | Window event draining, Input-frame capture, pump failures, and aggregate loop telemetry. |
 | `game/runtime/logging.h` | Typed runtime log areas and their compile-time names and colors. |
@@ -147,9 +156,13 @@ ordinary game runtime begins.
 `game/runtime/game.cpp` initializes Input before opening the Desktop window.
 When the selected platform has a window-input adapter, it uses
 `GameWIP::Input::Attachment` to connect Input to the window. The runtime captures
-Input frames to report device changes and input activity, but does not map
-controls to game actions. See @ref input_library for its contract and error
-handling.
+Input frames for device diagnostics and passes them to the executable's Action
+processor. Its fixed application map binds Escape to exit and Enter to log the
+current profile. Runtime-wide defaults and window presentation settings live
+under `game/runtime/settings/`; Action map settings live under
+`game/runtime/actions/settings/`. Command-line and environment overrides remain
+under `game/runtime/options/`. See @ref input_library for the Input contract and
+error handling.
 
 Tracy-enabled builds emit frame marks before startup validation, startup
 benchmarks, and runtime execution. The enclosing named zones identify those
@@ -221,27 +234,9 @@ startup wiring into runtime composition.
    Dropped events and final Input health issues produce warnings.
 4. The Runtime area reports when the session is ready and logs the loop rate,
    display, and enabled diagnostic switches at Debug. In the runtime sample,
-   `Escape` triggers Exit by default. `F2` opens the binding setup for exactly
-   two initially unbound test actions: a Button and a Vector2. Bindings for
-   Exit and the capture-cancel action remain fixed. The Button accepts a
-   discrete chord or an absolute numeric threshold. The Vector2 accepts
-   discrete or threshold contributions to either component, and continuous
-   absolute or relative values. A profile can add multiple bindings, including
-   two separate axes for X and Y, or replace the selected action's bindings.
-   Discrete and threshold sources support Press, Release, Hold, Tap, and Repeat.
-   Threshold activation and release bounds, value scale, deadzones, curve, and
-   inversion are configured with native numeric prompts. Press controls after
-   the setup prompts close; chords complete when all controls are released,
-   while numeric capture completes after the control settles. An incomplete
-   Input frame clears the current candidate and capture resumes from a later
-   complete frame; its 30-second timeout continues during recovery. Escape
-   cancels capture and remains reserved while capturing. `Enter` logs a Debug
-   snapshot of the current profile. Successful captures log the source, trigger,
-   and target action at Info. Test-action trigger and value-change reports appear
-   at Trace. Debug logs when capture first recognizes input and when it pauses
-   or resumes after a discontinuity.
-   `Alt+F4` remains the window-close
-   path. The Window area logs close requests at Info with their source and
+   `Escape` triggers Exit by default, and `Enter` logs the current Action
+   bindings at Debug. `Alt+F4` also closes the window. Action trigger details
+   appear at Trace. The Window area logs close requests at Info with their source and
    event sequence, then logs when the window closes successfully. Debug also
    adds the window's actual mode, monitor, visibility, focus, client size, and
    framebuffer size. A `user` close source identifies a user-originated

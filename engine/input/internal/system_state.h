@@ -41,6 +41,7 @@ namespace GameWIP::Input::Internal
         Types::DeviceId device{};
         Types::ControlIdentity identity{};
         std::size_t activeSources = 0;
+        std::size_t knownSources = 0;
         bool currentlyPresent = false;
     };
 
@@ -196,8 +197,6 @@ namespace GameWIP::Input::Internal
         std::vector<Types::Event> pendingControlEvents{};
         /// @brief Identified numeric transitions prepared from the selected backend source.
         std::vector<Types::Event> pendingValueEvents{};
-        /// @brief Source invalidations retained beside their aggregate control edge.
-        std::size_t pendingControlInvalidationEvents = 0;
         /// @brief Reusable aggregation groups for controls observed in the pending interval.
         std::vector<LogicalControlGroup> logicalControlGroups{};
         /// @brief Canonical numeric control groups retained across captures.

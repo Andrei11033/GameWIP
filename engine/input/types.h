@@ -232,6 +232,39 @@ namespace GameWIP::Input::Types
     };
 
     static_assert(std::variant_size_v<Value> == static_cast<std::size_t>(ValueKind::Spatial) + 1);
+
+    /// @brief Returns the number of value components represented by a ValueKind.
+    /// @details Boolean and None have no numeric components. Spatial has three position and four orientation components.
+    [[nodiscard]] constexpr std::size_t componentCount(ValueKind kind) noexcept
+    {
+        switch(kind)
+        {
+        case ValueKind::SignedInteger:
+        case ValueKind::UnsignedInteger:
+        case ValueKind::Float32:
+        case ValueKind::Float64:
+            return 1;
+        case ValueKind::Vector2I64:
+        case ValueKind::Vector2U64:
+        case ValueKind::Vector2F32:
+        case ValueKind::Vector2F64:
+            return 2;
+        case ValueKind::Vector3I64:
+        case ValueKind::Vector3U64:
+        case ValueKind::Vector3F32:
+        case ValueKind::Vector3F64:
+            return 3;
+        case ValueKind::QuaternionF32:
+        case ValueKind::QuaternionF64:
+            return 4;
+        case ValueKind::Spatial:
+            return 7;
+        case ValueKind::None:
+        case ValueKind::Boolean:
+            return 0;
+        }
+        return 0;
+    }
 #if defined(__clang__)
 #pragma clang diagnostic pop
 #elif defined(__GNUC__)
@@ -876,15 +909,17 @@ namespace GameWIP::Input::Types
         bool previousKnown = false; ///< Whether previousValue was a valid prior observation.
     };
 
-    /// @brief Aggregate transition for one identified Boolean control on a logical device.
+    /// @brief Aggregate state transition or invalidation for one identified Boolean control.
     /// @details Compatible sources with the same device and identity combine as active when any source is active. A valid StandardId is primary;
     ///          HID identity is the fallback. Generic StandardIds are device-local and retain HID detail when available.
+    ///          `ControlInvalidated` uses this payload when the final valid source disappears, even if the control was already inactive.
     struct ControlEvent
     {
         DeviceId device{};           ///< Logical device whose aggregate control state changed.
         ControlIdentity identity{};  ///< StandardId and/or HID identity; generic IDs retain HID detail when available.
         bool previousActive = false; ///< Aggregate state before the transition.
         bool active = false;         ///< Aggregate state after the transition.
+        bool previousKnown = false;  ///< Whether the aggregate state before the transition had a valid source.
     };
 
     /// @brief Logical value transition for one identified non-Boolean control on a logical device.
