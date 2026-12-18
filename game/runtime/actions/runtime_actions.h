@@ -19,8 +19,8 @@ namespace GameWIP::Game::Runtime
     /// @brief Runtime action whose binding is being edited.
     enum class RebindTarget : std::uint8_t
     {
-        Exit,
-        Test
+        ButtonTest,
+        Vector2Test
     };
 
     /// @brief Whether a captured binding replaces or extends the profile.
@@ -39,12 +39,30 @@ namespace GameWIP::Game::Runtime
         ContinuousValue
     };
 
+    /// @brief Input continuity transition during an active binding capture.
+    enum class CaptureRecoveryNotice : std::uint8_t
+    {
+        Paused,
+        Resumed
+    };
+
+    /// @brief Test-action values changed during one runtime update.
+    struct TestValueChanges
+    {
+        bool button = false;  ///< The Button test action changed.
+        bool vector2 = false; ///< The Vector2 test action changed.
+    };
+
     /// @brief Source and trigger choices retained for one runtime binding capture.
     struct BindingCaptureSettings
     {
-        BindingSourceMode source = BindingSourceMode::Automatic;                                     ///< Source class recorded by capture.
-        GameWIP::Action::Types::Binding::Gesture gesture = GameWIP::Action::Types::Binding::Press{}; ///< Gesture assigned to the captured source.
-        GameWIP::Action::Types::Binding::AxisThreshold threshold{}; ///< Threshold settings for numeric-trigger bindings.
+        BindingSourceMode source = BindingSourceMode::Automatic;                                          ///< Source class recorded by capture.
+        GameWIP::Action::Types::Binding::Gesture gesture = GameWIP::Action::Types::Binding::Press{};      ///< Gesture assigned to the source.
+        GameWIP::Action::Types::Binding::AxisThreshold threshold{};                                       ///< Axis condition and hysteresis.
+        GameWIP::Action::Types::ActionComponent target = GameWIP::Action::Types::ActionComponent::Scalar; ///< Output component receiving input.
+        float scale = 1.0F;                                              ///< Signed contribution for button and threshold sources.
+        GameWIP::Action::Types::Binding::ValueSettings valueSettings{};  ///< Continuous-value shaping settings.
+        std::optional<GameWIP::Input::Types::ReportingMode> reporting{}; ///< Optional absolute/relative source filter.
     };
 
     /// @brief Profile edit produced by a successful capture.
@@ -92,14 +110,17 @@ namespace GameWIP::Game::Runtime
         /// @brief Consumes the request raised by the profile-report action.
         [[nodiscard]] bool takeBindingReportRequest() noexcept;
 
-        /// @brief Consumes the test action's value-change notification.
-        [[nodiscard]] bool takeTestValueChange() noexcept;
+        /// @brief Consumes per-action value-change notifications.
+        [[nodiscard]] TestValueChanges takeTestValueChanges() noexcept;
 
         /// @brief Consumes a completed or interrupted capture notification.
         [[nodiscard]] std::optional<GameWIP::Action::Types::Binding::CaptureState> takeCaptureNotice() noexcept;
 
         /// @brief Consumes the one-time notice that capture recognized its first input.
         [[nodiscard]] bool takeCaptureProgressNotice() noexcept;
+
+        /// @brief Consumes a pause or resume notice after an incomplete Input frame.
+        [[nodiscard]] std::optional<CaptureRecoveryNotice> takeCaptureRecoveryNotice() noexcept;
 
         /// @brief Consumes the captured selector's initial resolution status.
         [[nodiscard]] std::optional<GameWIP::Action::Types::Binding::Status> takeCaptureBindingStatus() noexcept;
@@ -111,7 +132,8 @@ namespace GameWIP::Game::Runtime
         [[nodiscard]] std::span<const GameWIP::Action::Types::Binding::Info> bindings() const noexcept;
 
         /// @brief Returns the latest aggregate value of the test action.
-        [[nodiscard]] const GameWIP::Action::Types::ActionState *testActionState() const noexcept;
+        [[nodiscard]] const GameWIP::Action::Types::ActionState *buttonTestState() const noexcept;
+        [[nodiscard]] const GameWIP::Action::Types::ActionState *vector2TestState() const noexcept;
 
         /// @brief Returns the current resolution status for one binding.
         [[nodiscard]] GameWIP::Action::Types::Binding::Status bindingStatus(GameWIP::Action::Types::Binding::Id binding) const noexcept;
@@ -143,20 +165,22 @@ namespace GameWIP::Game::Runtime
         bool exitRequested_ = false;
         bool rebindRequested_ = false;
         bool bindingReportRequested_ = false;
-        bool testValueChange_ = false;
+        TestValueChanges testValueChanges_{};
         bool cancelCaptureRequested_ = false;
         bool suppressCallbacks_ = false;
 
         // Action evaluation
         GameWIP::Action::Processor processor_{};
         std::unique_ptr<GameWIP::Action::BindingCapture> capture_{};
-        GameWIP::Action::Types::ActionId testAction_{};
+        GameWIP::Action::Types::ActionId buttonTestAction_{};
+        GameWIP::Action::Types::ActionId vector2TestAction_{};
         GameWIP::Action::Types::ContextId primaryContext_{};
         GameWIP::Action::Types::ContextId captureContext_{};
-        RebindTarget captureTarget_ = RebindTarget::Exit;
+        RebindTarget captureTarget_ = RebindTarget::ButtonTest;
         BindingEditMode editMode_ = BindingEditMode::Replace;
         BindingCaptureSettings captureSettings_{};
         std::optional<GameWIP::Action::Types::Binding::CaptureState> captureNotice_{};
+        std::optional<CaptureRecoveryNotice> captureRecoveryNotice_{};
         std::optional<GameWIP::Action::Types::Binding::Status> captureBindingStatus_{};
         std::optional<AppliedBinding> appliedBinding_{};
         bool captureProgressNotice_ = false;

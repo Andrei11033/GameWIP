@@ -221,18 +221,25 @@ startup wiring into runtime composition.
    Dropped events and final Input health issues produce warnings.
 4. The Runtime area reports when the session is ready and logs the loop rate,
    display, and enabled diagnostic switches at Debug. In the runtime sample,
-   `Escape` triggers Exit by default. `F2` opens the binding setup, which can
-   add or replace bindings for Exit or an unbound scalar test action. The test
-   action can capture a discrete chord, an absolute numeric threshold, or a
-   continuous numeric value. Discrete and threshold sources support Press, Release,
-   Hold, Tap, and Repeat with timing presets. Numeric thresholds also offer
-   condition and sensitivity presets. Press controls after the setup prompts
-   close; chords complete when all controls are released, while numeric capture
-   completes after the control settles. Escape cancels capture and remains
-   reserved while capturing. Capture has a 30-second limit. `Enter` logs a
-   Debug snapshot of the current profile. Successful captures log the source,
-   trigger, and target action at Info. Test-action trigger and value-change
-   reports appear at Trace. Debug logs once when capture first recognizes input.
+   `Escape` triggers Exit by default. `F2` opens the binding setup for exactly
+   two initially unbound test actions: a Button and a Vector2. Bindings for
+   Exit and the capture-cancel action remain fixed. The Button accepts a
+   discrete chord or an absolute numeric threshold. The Vector2 accepts
+   discrete or threshold contributions to either component, and continuous
+   absolute or relative values. A profile can add multiple bindings, including
+   two separate axes for X and Y, or replace the selected action's bindings.
+   Discrete and threshold sources support Press, Release, Hold, Tap, and Repeat.
+   Threshold activation and release bounds, value scale, deadzones, curve, and
+   inversion are configured with native numeric prompts. Press controls after
+   the setup prompts close; chords complete when all controls are released,
+   while numeric capture completes after the control settles. An incomplete
+   Input frame clears the current candidate and capture resumes from a later
+   complete frame; its 30-second timeout continues during recovery. Escape
+   cancels capture and remains reserved while capturing. `Enter` logs a Debug
+   snapshot of the current profile. Successful captures log the source, trigger,
+   and target action at Info. Test-action trigger and value-change reports appear
+   at Trace. Debug logs when capture first recognizes input and when it pauses
+   or resumes after a discontinuity.
    `Alt+F4` remains the window-close
    path. The Window area logs close requests at Info with their source and
    event sequence, then logs when the window closes successfully. Debug also

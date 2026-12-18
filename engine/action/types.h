@@ -481,6 +481,7 @@ namespace GameWIP::Action::Types
         {
             Waiting,
             Collecting,
+            Resynchronizing,
             Captured,
             LimitReached,
             Interrupted,

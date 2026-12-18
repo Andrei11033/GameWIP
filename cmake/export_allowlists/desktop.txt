@@ -85,6 +85,7 @@ GameWIP::Desktop::Dialogs::selectFolder
 GameWIP::Desktop::Dialogs::selectFolders
 GameWIP::Desktop::Dialogs::showMessage
 GameWIP::Desktop::Dialogs::showPrompt
+GameWIP::Desktop::Dialogs::showNumberInput
 GameWIP::Desktop::Display::getColorInfo
 GameWIP::Desktop::DragDrop::beginDrag
 GameWIP::Desktop::DragDropTarget::DragDropTarget

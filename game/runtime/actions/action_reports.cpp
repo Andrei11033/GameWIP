@@ -38,12 +38,33 @@ namespace GameWIP::Game::Runtime::Internal
             Logger::debug(LogArea::Runtime, "Binding capture detected input; waiting for release or axis settling");
         }
 
-        if(actions.takeTestValueChange())
+        if(const auto recovery = actions.takeCaptureRecoveryNotice(); recovery.has_value())
         {
-            const Action::Types::ActionState *state = actions.testActionState();
+            if(*recovery == Runtime::CaptureRecoveryNotice::Paused)
+            {
+                Logger::warn(LogArea::Runtime, "Binding capture paused after an incomplete Input frame; waiting for fresh input");
+            }
+            else
+            {
+                Logger::info(LogArea::Runtime, "Binding capture resumed after Input recovered");
+            }
+        }
+
+        const Runtime::TestValueChanges changes = actions.takeTestValueChanges();
+        if(changes.button)
+        {
+            const Action::Types::ActionState *state = actions.buttonTestState();
             if(state != nullptr)
             {
-                Logger::trace(LogArea::Runtime, "Test action value changed: {}", Logger::code(InputFormat::value(state->value)));
+                Logger::trace(LogArea::Runtime, "Button test value: {}", Logger::code(InputFormat::value(state->value)));
+            }
+        }
+        if(changes.vector2)
+        {
+            const Action::Types::ActionState *state = actions.vector2TestState();
+            if(state != nullptr)
+            {
+                Logger::trace(LogArea::Runtime, "Vector2 test value: {}", Logger::code(InputFormat::value(state->value)));
             }
         }
 
@@ -81,7 +102,8 @@ namespace GameWIP::Game::Runtime::Internal
                     break;
                 }
 
-                if(binding->definition.actionKey == "app.test")
+                const bool isTestAction = binding->definition.actionKey == "test.button" || binding->definition.actionKey == "test.vector2";
+                if(isTestAction)
                 {
                     if(std::holds_alternative<Action::Types::Binding::Value>(binding->definition.source) ||
                        std::holds_alternative<Action::Types::Binding::Threshold>(binding->definition.source))
@@ -112,6 +134,7 @@ namespace GameWIP::Game::Runtime::Internal
                 break;
             case CaptureState::Waiting:
             case CaptureState::Collecting:
+            case CaptureState::Resynchronizing:
                 break;
             }
         }

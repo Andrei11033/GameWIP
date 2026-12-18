@@ -81,9 +81,13 @@ namespace GameWIP::Game::Runtime::Internal
             return "Unknown";
         }
 
-        [[nodiscard]] std::string monitorMessage(const RuntimeActions &actions, Action::Types::Binding::Id binding, std::string_view controlName)
+        [[nodiscard]] std::string monitorMessage(
+            const RuntimeActions &actions,
+            Action::Types::Binding::Id binding,
+            std::string_view actionKey,
+            std::string_view controlName)
         {
-            const Action::Types::ActionState *state = actions.testActionState();
+            const Action::Types::ActionState *state = actionKey == "test.button" ? actions.buttonTestState() : actions.vector2TestState();
             const std::string value = state == nullptr ? "unavailable" : InputFormat::value(state->value);
             return std::format(
                 "Control: {}\nBinding: {}\nAction value: {}\nClose or cancel this window to stop monitoring.",
@@ -100,6 +104,7 @@ namespace GameWIP::Game::Runtime::Internal
     void NumericBindingMonitor::open(GameWIP::Desktop::Window &window, const RuntimeActions &actions, const Action::Types::Binding::Info &binding)
     {
         binding_ = binding.id;
+        actionKey_ = binding.definition.actionKey;
         controlName_ = bindingControlName(binding);
         nextUpdate_ = std::chrono::steady_clock::now();
         if(dialog_.isOpen())
@@ -107,7 +112,7 @@ namespace GameWIP::Game::Runtime::Internal
             return;
         }
 
-        const std::string message = monitorMessage(actions, binding.id, controlName_);
+        const std::string message = monitorMessage(actions, binding.id, actionKey_, controlName_);
         const auto openStatus = dialog_.open({
             .owner = &window,
             .title = "GameWIP Input Monitor",
@@ -121,6 +126,7 @@ namespace GameWIP::Game::Runtime::Internal
         {
             Diagnostics::reportWarning(LogArea::Runtime, "Could not open the numeric value monitor", openStatus.status());
             binding_.reset();
+            actionKey_.clear();
             controlName_.clear();
             return;
         }
@@ -156,7 +162,7 @@ namespace GameWIP::Game::Runtime::Internal
         }
         nextUpdate_ = now + std::chrono::milliseconds(100);
 
-        const std::string message = monitorMessage(actions, *binding_, controlName_);
+        const std::string message = monitorMessage(actions, *binding_, actionKey_, controlName_);
         const auto updateStatus = dialog_.setMessage(message);
         if(!updateStatus.ok())
         {
@@ -170,6 +176,7 @@ namespace GameWIP::Game::Runtime::Internal
         if(!dialog_.isOpen())
         {
             binding_.reset();
+            actionKey_.clear();
             controlName_.clear();
             return;
         }
@@ -182,6 +189,7 @@ namespace GameWIP::Game::Runtime::Internal
         }
 
         binding_.reset();
+        actionKey_.clear();
         controlName_.clear();
         Logger::debug(LogArea::Runtime, "Numeric value monitor closed");
     }

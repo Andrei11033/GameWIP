@@ -33,9 +33,10 @@ namespace GameWIP::Input::Types
     /// @brief Description used to create one synthetic device.
     struct SyntheticDeviceDescription
     {
-        std::string name{};                                  ///< Human-readable UTF-8 device name.
-        std::string persistentKey{};                         ///< Stable binding key for the synthetic device.
-        std::vector<SyntheticElementDescription> elements{}; ///< Elements exposed by the device.
+        std::string name{};                                                    ///< Human-readable UTF-8 device name.
+        std::string persistentKey{};                                           ///< Stable binding key for the synthetic device.
+        std::vector<SyntheticElementDescription> elements{};                   ///< Elements exposed by the device.
+        IdentityConfidence identityConfidence = IdentityConfidence::ModelOnly; ///< Confidence supplied for the device key.
     };
 } // namespace GameWIP::Input::Types
 
@@ -147,6 +148,10 @@ namespace GameWIP::Input::Synthetic
         /// @return Operation status.
         [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> invalidate(Types::ElementId element, Types::Timestamp when = {}) noexcept;
 
+        /// @brief Marks the next captured frame as potentially incomplete.
+        /// @details Useful for simulating source loss and testing consumer recovery without discarding a value observation.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> markDiscontinuity() noexcept;
+
         // ------------------------------------------------------------
         // Text input
         // ------------------------------------------------------------
@@ -186,6 +191,7 @@ namespace GameWIP::Input::Synthetic
             Types::Timestamp when) noexcept;
         [[nodiscard]] GameWIP::Status::Types::Status repeatStatus(Types::ElementId element, Types::Timestamp when) noexcept;
         [[nodiscard]] GameWIP::Status::Types::Status invalidateStatus(Types::ElementId element, Types::Timestamp when) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Status markDiscontinuityStatus() noexcept;
         [[nodiscard]] GameWIP::Status::Types::Status commitTextStatus(
             Types::SurfaceId surface,
             std::string_view utf8,

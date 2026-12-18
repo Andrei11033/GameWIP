@@ -7,6 +7,7 @@
 #include "desktop/platform/dialogs.h"
 #include "desktop/platform/window.h"
 
+#include <cmath>
 #include <new>
 #include <optional>
 #include <utility>
@@ -500,6 +501,42 @@ namespace GameWIP::Desktop::Dialogs
         catch(...)
         {
             return Result<Types::Dialogs::Prompt::Selection>::failure(Status(Code::Unknown));
+        }
+    }
+
+    Result<Types::Dialogs::NumberInput::Selection> showNumberInput(const Types::Dialogs::NumberInput::Description &description) noexcept
+    {
+        try
+        {
+            Status status = validateOwner(description.owner);
+            if(status.ok())
+            {
+                status = validateText(description.title);
+            }
+            if(status.ok())
+            {
+                status = validateText(description.message);
+            }
+            if(status.ok() && (description.message.empty() || !std::isfinite(description.minimum) || !std::isfinite(description.maximum) ||
+                               !std::isfinite(description.initialValue) || description.minimum > description.maximum ||
+                               description.initialValue < description.minimum || description.initialValue > description.maximum))
+            {
+                status = error(Code::InvalidArgument);
+            }
+            if(!status.ok())
+            {
+                return Result<Types::Dialogs::NumberInput::Selection>::failure(std::move(status));
+            }
+
+            return Platform::showNumberInput(description);
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Result<Types::Dialogs::NumberInput::Selection>::failure(Status(Code::OutOfMemory));
+        }
+        catch(...)
+        {
+            return Result<Types::Dialogs::NumberInput::Selection>::failure(Status(Code::Unknown));
         }
     }
 } // namespace GameWIP::Desktop::Dialogs

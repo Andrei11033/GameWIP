@@ -134,6 +134,7 @@ namespace
 #include "validation/tests/desktop/platform/win32/desktop_apartment_tests.inl"
 #include "validation/tests/desktop/platform/win32/desktop_message_dialog_tests.inl"
 #include "validation/tests/desktop/platform/win32/desktop_prompt_dialog_tests.inl"
+#include "validation/tests/desktop/platform/win32/desktop_number_input_tests.inl"
 #include "validation/tests/desktop/platform/win32/desktop_progress_dialog_support.inl"
 #include "validation/tests/desktop/platform/win32/desktop_progress_dialog_tests.inl"
 #include "validation/tests/desktop/platform/win32/desktop_progress_dialog_ownership_tests.inl"
@@ -360,6 +361,7 @@ namespace GameWIP::Test
                 });
             runner.runSuite("Desktop fixed-button messages", testMessageDialogs);
             runner.runSuite("Desktop semantic prompts", testPromptDialogs);
+            runner.runSuite("Desktop numeric prompts", testNumberInputDialog);
             runner.runSuite("Desktop ProgressDialog validation", testProgressDialogValidation);
             runner.runSuite("Desktop ProgressDialog native lifecycle", testProgressDialogNativeLifecycle);
             runner.runSuite("Desktop ProgressDialog ownership", testProgressDialogOwnership);

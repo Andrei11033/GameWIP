@@ -1094,7 +1094,7 @@ namespace GameWIP::Input::Platform::Win32
         }
 
         // ------------------------------------------------------------
-        // Preserve Raw Input report order while interfaces open
+        // Preserve per-interface order while interfaces open
         // ------------------------------------------------------------
 
         [[nodiscard]] bool hasPendingRawInputReport(const HidProviderState &provider, std::string_view path) noexcept
@@ -1193,9 +1193,9 @@ namespace GameWIP::Input::Platform::Win32
 
         void captureReadyPendingRawInputReports(HidProviderState &provider, Internal::BackendWriter &writer) noexcept
         {
-            while(!provider.pendingRawInputReports.empty())
+            auto pending = provider.pendingRawInputReports.begin();
+            while(pending != provider.pendingRawInputReports.end())
             {
-                auto pending = provider.pendingRawInputReports.begin();
                 const auto device = std::find_if(
                     provider.devices.begin(),
                     provider.devices.end(),
@@ -1207,8 +1207,9 @@ namespace GameWIP::Input::Platform::Win32
                 {
                     if(hasPendingHidOpen(provider, pending->path))
                     {
-                        // Keep global report arrival order until this interface is ready.
-                        break;
+                        // Keep this interface's FIFO while other ready interfaces continue.
+                        ++pending;
+                        continue;
                     }
                     recordDroppedRawInputObservations(
                         writer,
@@ -1216,22 +1217,23 @@ namespace GameWIP::Input::Platform::Win32
                         1,
                         "Pending Raw Input HID report discarded because its interface was no longer discovered",
                         failure(Code::NotFound));
-                    static_cast<void>(erasePendingRawInputReport(provider, pending));
+                    pending = erasePendingRawInputReport(provider, pending);
                     continue;
                 }
 
                 if(device->connection.isOpen())
                 {
                     // Direct HID owns this interface; buffered Raw Input copies are redundant.
-                    static_cast<void>(erasePendingRawInputReport(provider, pending));
+                    pending = erasePendingRawInputReport(provider, pending);
                     continue;
                 }
                 if(!device->rawInputActive)
                 {
                     if(hasPendingHidOpen(provider, pending->path))
                     {
-                        // Do not reorder later reports while the current interface is opening.
-                        break;
+                        // Defer this interface without blocking ready devices behind it.
+                        ++pending;
+                        continue;
                     }
                     recordDroppedRawInputObservations(
                         writer,
@@ -1239,12 +1241,12 @@ namespace GameWIP::Input::Platform::Win32
                         1,
                         "Pending Raw Input HID report discarded because its decoder was inactive",
                         failure(Code::NotOpen));
-                    static_cast<void>(erasePendingRawInputReport(provider, pending));
+                    pending = erasePendingRawInputReport(provider, pending);
                     continue;
                 }
 
                 captureDeviceReport(*device, provider, writer, pending->bytes);
-                static_cast<void>(erasePendingRawInputReport(provider, pending));
+                pending = erasePendingRawInputReport(provider, pending);
             }
         }
 

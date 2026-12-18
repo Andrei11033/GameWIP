@@ -7,6 +7,7 @@
 
 #include "logger/logging.h"
 
+#include <cmath>
 #include <new>
 #include <string>
 #include <string_view>
@@ -34,7 +35,19 @@ namespace GameWIP::Game::Runtime
 
         [[nodiscard]] std::string_view actionKey(RebindTarget target) noexcept
         {
-            return target == RebindTarget::Exit ? "app.exit" : "app.test";
+            switch(target)
+            {
+            case RebindTarget::ButtonTest:
+                return "test.button";
+            case RebindTarget::Vector2Test:
+                return "test.vector2";
+            }
+            return {};
+        }
+
+        [[nodiscard]] bool isTestTarget(RebindTarget target) noexcept
+        {
+            return target == RebindTarget::ButtonTest || target == RebindTarget::Vector2Test;
         }
 
         [[nodiscard]] bool isTerminalCaptureState(Action::Types::Binding::CaptureState state) noexcept
@@ -133,21 +146,30 @@ namespace GameWIP::Game::Runtime
         auto *actions = static_cast<RuntimeActions *>(userData);
         if(actions != nullptr && !actions->suppressCallbacks_)
         {
+            const std::string_view actionName = event.action == actions->buttonTestAction_ ? "Button test" : "Vector2 test";
             Logger::trace(
                 LogArea::Runtime,
-                "Test action trigger: {} (binding #{}, active={})",
+                "{} trigger: {} (binding #{}, active={})",
+                actionName,
                 triggerName(event.trigger),
                 event.binding.value,
                 event.active);
         }
     }
 
-    void RuntimeActions::onTestValueChanged(void *userData, const Action::Types::ValueChangeEvent &) noexcept
+    void RuntimeActions::onTestValueChanged(void *userData, const Action::Types::ValueChangeEvent &event) noexcept
     {
         auto *actions = static_cast<RuntimeActions *>(userData);
         if(actions != nullptr && !actions->suppressCallbacks_)
         {
-            actions->testValueChange_ = true;
+            if(event.action == actions->buttonTestAction_)
+            {
+                actions->testValueChanges_.button = true;
+            }
+            else if(event.action == actions->vector2TestAction_)
+            {
+                actions->testValueChanges_.vector2 = true;
+            }
         }
     }
 
@@ -165,17 +187,18 @@ namespace GameWIP::Game::Runtime
         exitRequested_ = false;
         rebindRequested_ = false;
         bindingReportRequested_ = false;
-        testValueChange_ = false;
+        testValueChanges_ = {};
         cancelCaptureRequested_ = false;
         suppressCallbacks_ = false;
         capture_.reset();
         captureActive_ = false;
         captureNotice_.reset();
+        captureRecoveryNotice_.reset();
         captureBindingStatus_.reset();
         appliedBinding_.reset();
         captureProgressNotice_ = false;
 
-        // Define runtime contexts and actions; Test intentionally starts unbound.
+        // Define fixed runtime shortcuts and the two unbound test actions.
         Action::MapDefinition definition{
             .contexts =
                 {
@@ -207,9 +230,20 @@ namespace GameWIP::Game::Runtime
                             },
                     },
                     {
-                        .key = "app.test",
-                        .label = "Test action",
-                        .kind = ActionKind::Scalar,
+                        .key = "test.button",
+                        .label = "Button test",
+                        .kind = ActionKind::Button,
+                        .callbacks =
+                            {
+                                .userData = this,
+                                .onTriggered = &RuntimeActions::onTestTriggered,
+                                .onValueChanged = &RuntimeActions::onTestValueChanged,
+                            },
+                    },
+                    {
+                        .key = "test.vector2",
+                        .label = "Vector2 test",
+                        .kind = ActionKind::Vector2,
                         .callbacks =
                             {
                                 .userData = this,
@@ -303,7 +337,7 @@ namespace GameWIP::Game::Runtime
             return Result::failure(profile.status());
         }
 
-        // Create the frame processor and retain the test action identity.
+        // Create the frame processor and retain both test action identities.
         auto processor = Action::Processor::create(map.value(), std::move(profile).value());
         if(!processor.ok())
         {
@@ -311,10 +345,11 @@ namespace GameWIP::Game::Runtime
         }
 
         processor_ = std::move(processor).value();
-        testAction_ = map.value().findAction("app.test").value_or(Action::Types::ActionId{});
+        buttonTestAction_ = map.value().findAction("test.button").value_or(Action::Types::ActionId{});
+        vector2TestAction_ = map.value().findAction("test.vector2").value_or(Action::Types::ActionId{});
         primaryContext_ = map.value().findContext("primary").value_or(Action::Types::ContextId{});
         captureContext_ = map.value().findContext("capture").value_or(Action::Types::ContextId{});
-        if(!primaryContext_.isValid() || !captureContext_.isValid())
+        if(!buttonTestAction_.isValid() || !vector2TestAction_.isValid() || !primaryContext_.isValid() || !captureContext_.isValid())
         {
             return Result::failure(failure(Code::InvalidData));
         }
@@ -380,7 +415,20 @@ namespace GameWIP::Game::Runtime
         }
 
         const Action::Types::Binding::CaptureState captureState = captureUpdate.value();
-        if(previousCaptureState == Action::Types::Binding::CaptureState::Waiting && captureState == Action::Types::Binding::CaptureState::Collecting)
+        if(previousCaptureState != Action::Types::Binding::CaptureState::Resynchronizing &&
+           captureState == Action::Types::Binding::CaptureState::Resynchronizing)
+        {
+            captureRecoveryNotice_ = CaptureRecoveryNotice::Paused;
+        }
+        else if(
+            previousCaptureState == Action::Types::Binding::CaptureState::Resynchronizing &&
+            captureState != Action::Types::Binding::CaptureState::Resynchronizing)
+        {
+            captureRecoveryNotice_ = CaptureRecoveryNotice::Resumed;
+        }
+        if((previousCaptureState == Action::Types::Binding::CaptureState::Waiting ||
+            previousCaptureState == Action::Types::Binding::CaptureState::Resynchronizing) &&
+           captureState == Action::Types::Binding::CaptureState::Collecting)
         {
             captureProgressNotice_ = true;
         }
@@ -483,9 +531,10 @@ namespace GameWIP::Game::Runtime
     {
         using CaptureMode = Action::Types::Binding::CaptureMode;
         using SourceMode = BindingSourceMode;
-        if(captureActive_ || (target != RebindTarget::Exit && target != RebindTarget::Test) ||
-           (editMode != BindingEditMode::Replace && editMode != BindingEditMode::Add) || settings.source > SourceMode::ContinuousValue ||
-           (target == RebindTarget::Exit && settings.source != SourceMode::Automatic && settings.source != SourceMode::Chord))
+        if(captureActive_ || !isTestTarget(target) || (editMode != BindingEditMode::Replace && editMode != BindingEditMode::Add) ||
+           settings.source > SourceMode::ContinuousValue || (target == RebindTarget::ButtonTest && settings.source == SourceMode::ContinuousValue) ||
+           !std::isfinite(settings.scale) || (target == RebindTarget::ButtonTest && settings.target != Action::Types::ActionComponent::Scalar) ||
+           (target == RebindTarget::Vector2Test && settings.target == Action::Types::ActionComponent::Scalar))
         {
             return GameWIP::Status::Types::Result<void>::failure(failure(Code::InvalidArgument));
         }
@@ -504,8 +553,13 @@ namespace GameWIP::Game::Runtime
         if(settings.source == SourceMode::AxisThreshold)
         {
             options.reporting = Input::Types::ReportingMode::Absolute;
+            options.controlKind = Input::Types::ControlKind::Axis;
         }
-        if(target == RebindTarget::Exit)
+        else if(settings.source == SourceMode::ContinuousValue)
+        {
+            options.reporting = settings.reporting;
+        }
+        else if(settings.source == SourceMode::Chord)
         {
             options.controlKind = Input::Types::ControlKind::Button;
         }
@@ -533,6 +587,7 @@ namespace GameWIP::Game::Runtime
             captureActive_ = true;
             cancelCaptureRequested_ = false;
             captureNotice_.reset();
+            captureRecoveryNotice_.reset();
             captureBindingStatus_.reset();
             appliedBinding_.reset();
             captureProgressNotice_ = false;
@@ -558,9 +613,9 @@ namespace GameWIP::Game::Runtime
         return std::exchange(bindingReportRequested_, false);
     }
 
-    bool RuntimeActions::takeTestValueChange() noexcept
+    TestValueChanges RuntimeActions::takeTestValueChanges() noexcept
     {
-        return std::exchange(testValueChange_, false);
+        return std::exchange(testValueChanges_, {});
     }
 
     std::optional<Action::Types::Binding::CaptureState> RuntimeActions::takeCaptureNotice() noexcept
@@ -571,6 +626,11 @@ namespace GameWIP::Game::Runtime
     bool RuntimeActions::takeCaptureProgressNotice() noexcept
     {
         return std::exchange(captureProgressNotice_, false);
+    }
+
+    std::optional<CaptureRecoveryNotice> RuntimeActions::takeCaptureRecoveryNotice() noexcept
+    {
+        return std::exchange(captureRecoveryNotice_, std::nullopt);
     }
 
     std::optional<Action::Types::Binding::Status> RuntimeActions::takeCaptureBindingStatus() noexcept
@@ -588,9 +648,14 @@ namespace GameWIP::Game::Runtime
         return processor_.profile().bindings();
     }
 
-    const Action::Types::ActionState *RuntimeActions::testActionState() const noexcept
+    const Action::Types::ActionState *RuntimeActions::buttonTestState() const noexcept
     {
-        return processor_.state(testAction_);
+        return processor_.state(buttonTestAction_);
+    }
+
+    const Action::Types::ActionState *RuntimeActions::vector2TestState() const noexcept
+    {
+        return processor_.state(vector2TestAction_);
     }
 
     Action::Types::Binding::Status RuntimeActions::bindingStatus(Action::Types::Binding::Id binding) const noexcept
@@ -628,12 +693,14 @@ namespace GameWIP::Game::Runtime
                 definition.source = Action::Types::Binding::Chord{
                     .controls = chord->controls,
                     .gesture = captureSettings_.gesture,
-                    .target = Action::Types::ActionComponent::Scalar,
+                    .target = captureSettings_.target,
+                    .scale = captureSettings_.scale,
                 };
             }
             else if(const auto *value = std::get_if<Action::Types::Binding::CapturedValue>(&captured->source); value != nullptr)
             {
-                if(captureTarget_ != RebindTarget::Test || captureSettings_.source == BindingSourceMode::Chord)
+                if(captureSettings_.source == BindingSourceMode::Chord ||
+                   (captureTarget_ == RebindTarget::ButtonTest && captureSettings_.source != BindingSourceMode::AxisThreshold))
                 {
                     return GameWIP::Status::Types::Result<void>::failure(failure(Code::Unsupported));
                 }
@@ -651,7 +718,8 @@ namespace GameWIP::Game::Runtime
                         .control = value->control,
                         .threshold = threshold,
                         .gesture = captureSettings_.gesture,
-                        .target = Action::Types::ActionComponent::Scalar,
+                        .target = captureSettings_.target,
+                        .scale = captureSettings_.scale,
                     };
                 }
                 else
@@ -659,7 +727,8 @@ namespace GameWIP::Game::Runtime
                     definition.source = Action::Types::Binding::Value{
                         .control = value->control,
                         .sourceComponent = value->component,
-                        .target = Action::Types::ActionComponent::Scalar,
+                        .target = captureSettings_.target,
+                        .settings = captureSettings_.valueSettings,
                     };
                 }
             }

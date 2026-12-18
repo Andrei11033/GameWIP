@@ -179,6 +179,11 @@ namespace GameWIP::Input::Synthetic
         return Internal::result(invalidateStatus(element, when));
     }
 
+    GameWIP::Status::Types::Result<void> Source::markDiscontinuity() noexcept
+    {
+        return Internal::result(markDiscontinuityStatus());
+    }
+
     GameWIP::Status::Types::Result<void> Source::commitText(Types::SurfaceId surface, std::string_view utf8, Types::Timestamp when) noexcept
     {
         return Internal::result(commitTextStatus(surface, utf8, when));
@@ -316,7 +321,8 @@ namespace GameWIP::Input::Synthetic
             return attachedStatus;
         }
 
-        if(description.name.empty() || description.persistentKey.empty() || description.elements.empty())
+        if(description.name.empty() || description.persistentKey.empty() || description.elements.empty() ||
+           description.identityConfidence > Types::IdentityConfidence::DeviceUnique)
         {
             return status(Code::InvalidArgument);
         }
@@ -376,7 +382,7 @@ namespace GameWIP::Input::Synthetic
                 .name = description.name,
                 .manufacturer = "GameWIP",
                 .persistentKey = description.persistentKey,
-                .identityConfidence = Types::IdentityConfidence::ModelOnly,
+                .identityConfidence = description.identityConfidence,
                 .connected = true,
                 .sources = {{
                     .backend = Types::BackendKind::Synthetic,
@@ -682,6 +688,24 @@ namespace GameWIP::Input::Synthetic
             return status(Code::NotFound);
         }
         return Internal::BackendWriter{state}.invalidate(element, timestampOrNow(when), Types::EventCause::Synthesized);
+    }
+
+    GameWIP::Status::Types::Status Source::markDiscontinuityStatus() noexcept
+    {
+        if(impl_ == nullptr)
+        {
+            return status(Code::OutOfMemory);
+        }
+
+        const GameWIP::Status::Types::Status attachedStatus = checkAttached();
+        if(!attachedStatus.ok())
+        {
+            return attachedStatus;
+        }
+
+        Internal::SystemState &state = *impl_->system->impl_;
+        Internal::BackendWriter{state}.markDiscontinuity();
+        return {};
     }
 
     /// ------------------------------------------------------------

@@ -7,12 +7,13 @@ captured when a behavior needs a real Window.
 ## Automated suite
 
 The `desktop` validation module retains coverage for closed and default behavior, description validation, fixed event queues, coalescing and overflow,
-sticky close intent, ownership and thread affinity, native handles and messages, controls, DPI policy, monitor, mode, color inspection, renderer
-integration, fullscreen recovery, file drops, redraw, unexpected native destruction, deferred cleanup, and pump reentrancy. Focused coverage also
+sticky close intent, ownership and thread affinity, native handles and messages, controls, DPI policy, monitor, mode, color inspection, renderer integration,
+fullscreen recovery, file drops, redraw, unexpected native destruction, deferred cleanup, and pump reentrancy. Focused coverage also
 exercises custom cursor validation and lifetime; Clipboard validation, native round trips, transactions, timeouts, and cleanup precedence; ChildSurface
 parent loss, geometry, queues, DPI, ordering, and native hosting; and DragDrop descriptions, negotiation, regions, conflicts, queues, Window loss, and
-registration rollback. Dialog coverage validates one-shot file/folder, Message, and Prompt contracts through deterministic native-boundary fixtures,
-and exercises the real modeless ProgressDialog HWND, controls, owner blocking, DPI relayout, cancellation, thread affinity, and cleanup.
+registration rollback. Dialog coverage validates one-shot file/folder, Message, Prompt, and bounded decimal-input contracts through deterministic
+native-boundary fixtures. It also exercises the real modeless ProgressDialog HWND, controls, owner blocking, DPI relayout, cancellation, thread affinity,
+and cleanup.
 
 Shell coverage validates the fixed-capacity `ShellEventQueue`, FIFO sequence and overflow rules, owner-thread enforcement, reopen behavior, descriptor
 validation, one-taskbar-binding enforcement, tray and notification queue borrowing, notification identity lifecycle, and deterministic native-open,

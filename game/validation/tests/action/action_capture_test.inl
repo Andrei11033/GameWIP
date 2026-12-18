@@ -160,6 +160,36 @@ void testBindingCapture(TestSupport::Context &context)
         "weak device identity is reported instead of guessed",
         buttonResult != nullptr && buttonResult->status == Action::Types::Binding::Status::WeakIdentity));
 
+    auto recoveryCaptureResult = Action::BindingCapture::create(fixture.frame, buttonOptions);
+    if(!context.expectTrue("capture recovery starts", recoveryCaptureResult.ok()))
+    {
+        return;
+    }
+    Action::BindingCapture recoveryCapture = std::move(recoveryCaptureResult).value();
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
+    static_cast<void>(fixture.capture());
+    buttonState = recoveryCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
+    static_cast<void>(fixture.source.markDiscontinuity());
+    static_cast<void>(fixture.capture());
+    buttonState = recoveryCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "an incomplete frame clears the partial chord and waits for Input recovery",
+        buttonState.ok() && buttonState.value() == Action::Types::Binding::CaptureState::Resynchronizing && recoveryCapture.result() == nullptr));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, true));
+    static_cast<void>(fixture.capture());
+    buttonState = recoveryCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyB, false));
+    static_cast<void>(fixture.capture());
+    buttonState = recoveryCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    const auto *recoveredResult = recoveryCapture.result();
+    const auto *recoveredChord = recoveredResult == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedChord>(&recoveredResult->source);
+    static_cast<void>(context.expectTrue(
+        "capture resumes from fresh input after the incomplete frame",
+        buttonState.ok() && buttonState.value() == Action::Types::Binding::CaptureState::Captured && recoveredChord != nullptr &&
+            recoveredChord->controls.size() == 1 && recoveredChord->controls[0].element.persistentKey == "key-b"));
+
     // A first active report can begin capture without a prior released-state report.
     auto firstPressCaptureResult = Action::BindingCapture::create(fixture.frame, buttonOptions);
     if(!context.expectTrue("first-press capture starts", firstPressCaptureResult.ok()))

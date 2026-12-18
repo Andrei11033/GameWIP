@@ -747,16 +747,33 @@ namespace GameWIP::Action
             return Result<Types::Binding::CaptureState>::success(state_->state);
         }
         state_->lastFrameSequence = frame.sequence();
+        state_->elapsed += elapsed.count();
         if(frame.discontinuity())
         {
-            state_->state = Types::Binding::CaptureState::Interrupted;
+            // Discard the uncertain candidate and wait for a complete Input interval.
+            state_->controls.clear();
+            state_->axes.clear();
+            state_->mode = state_->options.mode == Types::Binding::CaptureMode::Chord ? CaptureMode::Chord : CaptureMode::Undetermined;
+            state_->axisSettleElapsed = 0.0F;
             state_->hasResult = false;
+            state_->result.source = Types::Binding::CapturedChord{};
+            state_->result.status = Types::Binding::Status::Ready;
+            for(const Input::Types::Event &event : frame.events())
+            {
+                state_->lastEventSequence = std::max(state_->lastEventSequence, event.sequence);
+            }
+            state_->state = state_->elapsed >= state_->options.timeout.count() ? Types::Binding::CaptureState::TimedOut
+                                                                               : Types::Binding::CaptureState::Resynchronizing;
             return Result<Types::Binding::CaptureState>::success(state_->state);
+        }
+
+        if(state_->state == Types::Binding::CaptureState::Resynchronizing)
+        {
+            state_->state = Types::Binding::CaptureState::Waiting;
         }
 
         try
         {
-            state_->elapsed += elapsed.count();
             bool relativeMovement = false;
 
             // Collect the first input class observed after capture starts.

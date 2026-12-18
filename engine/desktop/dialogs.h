@@ -311,6 +311,40 @@ namespace GameWIP::Desktop::Dialogs
         const Types::Dialogs::Prompt::Description &description) noexcept;
 } // namespace GameWIP::Desktop::Dialogs
 
+namespace GameWIP::Desktop::Types::Dialogs::NumberInput
+{
+    /// @brief Call-scoped description of a bounded decimal-value prompt.
+    struct Description
+    {
+        // Owner and prompt content
+        Window *owner = nullptr;  ///< Optional live owner Window on the calling thread.
+        std::string_view title;   ///< UTF-8 dialog title.
+        std::string_view message; ///< UTF-8 instruction shown above the edit field.
+
+        // Initial value and accepted range
+        double initialValue = 0.0; ///< Initial decimal value, within [minimum, maximum].
+        double minimum = 0.0;      ///< Inclusive lower bound.
+        double maximum = 1.0;      ///< Inclusive upper bound.
+    };
+
+    /// @brief Result of a bounded decimal-value prompt.
+    struct Selection
+    {
+        Outcome outcome = Outcome::Cancelled; ///< User outcome when the operation succeeds.
+        double value = 0.0;                   ///< Accepted value; meaningful only when @c outcome is Accepted.
+    };
+} // namespace GameWIP::Desktop::Types::Dialogs::NumberInput
+
+namespace GameWIP::Desktop::Dialogs
+{
+    /// @brief Shows a synchronous native prompt for a decimal value within an inclusive range.
+    /// @details The edit field uses a period as the decimal separator on every host.
+    /// @param description Owner, visible text, initial value, and accepted bounds.
+    /// @return Operation status and accepted value or cancellation outcome.
+    [[nodiscard]] DESKTOP_EXPORT GameWIP::Status::Types::Result<Types::Dialogs::NumberInput::Selection> showNumberInput(
+        const Types::Dialogs::NumberInput::Description &description) noexcept;
+} // namespace GameWIP::Desktop::Dialogs
+
 namespace GameWIP::Desktop::Types::Dialogs::Progress
 {
     /// @brief Visual mode of an operation-progress presentation.

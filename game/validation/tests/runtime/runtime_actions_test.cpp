@@ -35,6 +35,7 @@ namespace
         Input::Types::ElementId f2{};
         Input::Types::ElementId enter{};
         Input::Types::ElementId axis{};
+        Input::Types::ElementId axisY{};
         Input::Types::ElementId relativeAxis{};
 
         ~InputFixture()
@@ -89,11 +90,26 @@ namespace
                             .categories = Input::Types::ControlCategory::Axis,
                             .controlKind = Input::Types::ControlKind::Axis,
                             .kind = Input::Types::ValueKind::Float32,
+                            .reporting = Input::Types::ReportingMode::Absolute,
                             .components =
                                 {{.index = 0,
                                   .name = "Axis",
                                   .numeric =
                                       {.minimum = Input::Types::Scalar{0.0F},
+                                       .maximum = Input::Types::Scalar{1.0F},
+                                       .neutral = Input::Types::Scalar{0.0F}}}},
+                        },
+                        {
+                            .name = "Second axis",
+                            .persistentKey = "axis-y",
+                            .categories = Input::Types::ControlCategory::Axis,
+                            .controlKind = Input::Types::ControlKind::Axis,
+                            .kind = Input::Types::ValueKind::Float32,
+                            .components =
+                                {{.index = 0,
+                                  .name = "Axis",
+                                  .numeric =
+                                      {.minimum = Input::Types::Scalar{-1.0F},
                                        .maximum = Input::Types::Scalar{1.0F},
                                        .neutral = Input::Types::Scalar{0.0F}}}},
                         },
@@ -105,6 +121,7 @@ namespace
                             .reporting = Input::Types::ReportingMode::Relative,
                         },
                     },
+                .identityConfidence = Input::Types::IdentityConfidence::DeviceUnique,
             };
 
             const auto device = source.addDevice(description);
@@ -124,8 +141,9 @@ namespace
             const auto f2Element = source.findElement(device.value(), "key-f2");
             const auto enterElement = source.findElement(device.value(), "key-enter");
             const auto axisElement = source.findElement(device.value(), "axis");
+            const auto axisYElement = source.findElement(device.value(), "axis-y");
             const auto relativeAxisElement = source.findElement(device.value(), "relative-numeric-control");
-            if(!f2Element.ok() || !enterElement.ok() || !axisElement.ok() || !relativeAxisElement.ok())
+            if(!f2Element.ok() || !enterElement.ok() || !axisElement.ok() || !axisYElement.ok() || !relativeAxisElement.ok())
             {
                 return false;
             }
@@ -133,6 +151,7 @@ namespace
             f2 = f2Element.value();
             enter = enterElement.value();
             axis = axisElement.value();
+            axisY = axisYElement.value();
             relativeAxis = relativeAxisElement.value();
             return true;
         }
@@ -223,8 +242,13 @@ namespace
         Runtime::RebindTarget target,
         Runtime::BindingEditMode mode)
     {
-        const std::size_t initialBindingCount = bindingCount(actions, target == Runtime::RebindTarget::Exit ? "app.exit" : "app.test");
-        if(!context.expectTrue("binding capture starts from the current frame", actions.beginCapture(input.frame, target, mode).ok()))
+        const std::string_view actionKey = target == Runtime::RebindTarget::ButtonTest ? "test.button" : "test.vector2";
+        const std::size_t initialBindingCount = bindingCount(actions, actionKey);
+        Runtime::BindingCaptureSettings settings{
+            .source = Runtime::BindingSourceMode::Chord,
+            .target = target == Runtime::RebindTarget::Vector2Test ? Action::Types::ActionComponent::X : Action::Types::ActionComponent::Scalar,
+        };
+        if(!context.expectTrue("binding capture starts from the current frame", actions.beginCapture(input.frame, target, mode, settings).ok()))
         {
             return false;
         }
@@ -255,7 +279,7 @@ namespace
                 applied->removedBindingCount == (mode == Runtime::BindingEditMode::Replace ? initialBindingCount : 0U));
     }
 
-    void testExitStartsBoundAndCanBeRebound(TestSupport::Context &context)
+    void testFixedExitAndRebindableButtonAction(TestSupport::Context &context)
     {
         Runtime::RuntimeActions actions;
         if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
@@ -292,17 +316,18 @@ namespace
             return;
         }
 
-        // Reset the runtime map after verifying the default action before testing rebind.
+        // Verify edits affect the unbound test action while the Exit shortcut stays fixed.
         if(!context.expectTrue("runtime action map resets", actions.initialize().ok()))
         {
             return;
         }
 
-        if(!captureControl(context, input, actions, input.enter, Runtime::RebindTarget::Exit, Runtime::BindingEditMode::Replace))
+        if(!captureControl(context, input, actions, input.enter, Runtime::RebindTarget::ButtonTest, Runtime::BindingEditMode::Replace))
         {
             return;
         }
-        static_cast<void>(context.expectTrue("captured Enter is installed on Exit", bindingCount(actions, "app.exit") == 1));
+        static_cast<void>(context.expectTrue("captured Enter is installed on the button test", bindingCount(actions, "test.button") == 1));
+        static_cast<void>(context.expectEq("Exit remains bound to Escape", 1U, bindingCount(actions, "app.exit")));
         static_cast<void>(context.expectTrue(
             "semantic Enter capture is device-independent",
             actions.takeCaptureBindingStatus() == Action::Types::Binding::Status::Ready));
@@ -312,7 +337,9 @@ namespace
         {
             return;
         }
-        static_cast<void>(context.expectTrue("captured Enter triggers exit", actions.exitRequested()));
+        static_cast<void>(context.expectFalse("captured Enter does not change Exit", actions.exitRequested()));
+        const Action::Types::ActionState *buttonState = actions.buttonTestState();
+        static_cast<void>(context.expectTrue("captured Enter activates the button test", buttonState != nullptr && buttonState->active));
     }
 
     void testRuntimeShortcutActions(TestSupport::Context &context)
@@ -393,7 +420,7 @@ namespace
 
         if(!context.expectTrue(
                "capture starts for the unbound test action",
-               actions.beginCapture(input.frame, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add).ok()))
+               actions.beginCapture(input.frame, Runtime::RebindTarget::ButtonTest, Runtime::BindingEditMode::Add).ok()))
         {
             return;
         }
@@ -411,11 +438,11 @@ namespace
         }
         static_cast<void>(context.expectTrue(
             "captured F2 binding is applied to the unbound action",
-            actions.takeCaptureNotice() == Action::Types::Binding::CaptureState::Captured && bindingCount(actions, "app.test") == 1));
+            actions.takeCaptureNotice() == Action::Types::Binding::CaptureState::Captured && bindingCount(actions, "test.button") == 1));
 
         if(!context.expectTrue(
                "capture can start again after a completed capture",
-               actions.beginCapture(input.frame, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add).ok()) ||
+               actions.beginCapture(input.frame, Runtime::RebindTarget::ButtonTest, Runtime::BindingEditMode::Add).ok()) ||
            !context.expectTrue("Escape cancel press publishes", input.source.setAbsoluteValue(input.escape, true).ok()) ||
            !updateFrame(context, input, actions))
         {
@@ -423,7 +450,7 @@ namespace
         }
         static_cast<void>(context.expectTrue(
             "Escape cancels capture without adding a binding",
-            actions.takeCaptureNotice() == Action::Types::Binding::CaptureState::Cancelled && bindingCount(actions, "app.test") == 1));
+            actions.takeCaptureNotice() == Action::Types::Binding::CaptureState::Cancelled && bindingCount(actions, "test.button") == 1));
         static_cast<void>(context.expectFalse("Escape does not exit while cancelling capture", actions.exitRequested()));
 
         if(!context.expectTrue("Escape cancel release publishes", input.source.setAbsoluteValue(input.escape, false).ok()) ||
@@ -450,20 +477,21 @@ namespace
             return;
         }
 
-        if(!context.expectTrue("test action starts unbound", bindingCount(actions, "app.test") == 0) ||
+        if(!context.expectTrue("button test starts unbound", bindingCount(actions, "test.button") == 0) ||
+           !context.expectTrue("Vector2 test starts unbound", bindingCount(actions, "test.vector2") == 0) ||
            !context.expectTrue("initial button state publishes", input.source.setAbsoluteValue(input.escape, false).ok()) ||
            !updateFrame(context, input, actions))
         {
             return;
         }
 
-        if(!captureControl(context, input, actions, input.enter, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add))
+        if(!captureControl(context, input, actions, input.enter, Runtime::RebindTarget::ButtonTest, Runtime::BindingEditMode::Add))
         {
             return;
         }
-        static_cast<void>(context.expectTrue("first captured binding is added", bindingCount(actions, "app.test") == 1));
+        static_cast<void>(context.expectTrue("first captured binding is added", bindingCount(actions, "test.button") == 1));
 
-        if(!captureControl(context, input, actions, input.f2, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add))
+        if(!captureControl(context, input, actions, input.f2, Runtime::RebindTarget::ButtonTest, Runtime::BindingEditMode::Add))
         {
             return;
         }
@@ -472,7 +500,7 @@ namespace
         const Action::Types::Binding::Definition *secondTestBinding = nullptr;
         for(const Action::Types::Binding::Info &binding : addedBindings)
         {
-            if(binding.definition.actionKey != "app.test")
+            if(binding.definition.actionKey != "test.button")
             {
                 continue;
             }
@@ -487,14 +515,14 @@ namespace
         }
         static_cast<void>(context.expectTrue(
             "Add keeps both distinct controls as alternatives",
-            bindingCount(actions, "app.test") == 2 && firstTestBinding != nullptr && secondTestBinding != nullptr &&
+            bindingCount(actions, "test.button") == 2 && firstTestBinding != nullptr && secondTestBinding != nullptr &&
                 firstTestBinding->source != secondTestBinding->source));
 
-        if(!captureControl(context, input, actions, input.enter, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Replace))
+        if(!captureControl(context, input, actions, input.enter, Runtime::RebindTarget::ButtonTest, Runtime::BindingEditMode::Replace))
         {
             return;
         }
-        static_cast<void>(context.expectTrue("Replace leaves one binding", bindingCount(actions, "app.test") == 1));
+        static_cast<void>(context.expectTrue("Replace leaves one binding", bindingCount(actions, "test.button") == 1));
         static_cast<void>(context.expectTrue(
             "semantic Enter capture is device-independent",
             actions.takeCaptureBindingStatus() == Action::Types::Binding::Status::Ready));
@@ -504,8 +532,8 @@ namespace
         {
             return;
         }
-        const Action::Types::ActionState *testState = actions.testActionState();
-        static_cast<void>(context.expectTrue("captured Enter activates the test action", testState != nullptr && testState->active));
+        const Action::Types::ActionState *testState = actions.buttonTestState();
+        static_cast<void>(context.expectTrue("captured Enter activates the button test", testState != nullptr && testState->active));
         static_cast<void>(context.expectTrue("normal Enter shortcut resumes after capture", actions.takeBindingReportRequest()));
         static_cast<void>(context.expectFalse("resumed binding report request is consumed", actions.takeBindingReportRequest()));
     }
@@ -531,7 +559,17 @@ namespace
         }
         if(!context.expectTrue(
                "axis capture starts for the unbound test action",
-               actions.beginCapture(input.frame, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add).ok()))
+               actions
+                   .beginCapture(
+                       input.frame,
+                       Runtime::RebindTarget::Vector2Test,
+                       Runtime::BindingEditMode::Add,
+                       Runtime::BindingCaptureSettings{
+                           .source = Runtime::BindingSourceMode::ContinuousValue,
+                           .target = Action::Types::ActionComponent::X,
+                           .reporting = Input::Types::ReportingMode::Absolute,
+                       })
+                   .ok()))
         {
             return;
         }
@@ -571,7 +609,7 @@ namespace
             actions.bindings().end(),
             [](const Action::Types::Binding::Info &candidate)
             {
-                return candidate.definition.actionKey == "app.test";
+                return candidate.definition.actionKey == "test.vector2";
             });
         const auto *value = binding == actions.bindings().end() ? nullptr : std::get_if<Action::Types::Binding::Value>(&binding->definition.source);
         if(!context.expectTrue("captured axis becomes a numeric value binding", value != nullptr && value->sourceComponent == 0))
@@ -592,9 +630,9 @@ namespace
             return;
         }
 
-        const Action::Types::ActionState *state = actions.testActionState();
-        const float *actionValue = state == nullptr ? nullptr : std::get_if<float>(&state->value);
-        if(!context.expectTrue("bound axis updates the test action value", actionValue != nullptr && std::abs(*actionValue - 0.75F) < 0.001F))
+        const Action::Types::ActionState *state = actions.vector2TestState();
+        const auto *actionValue = state == nullptr ? nullptr : std::get_if<Action::Types::Vector2>(&state->value);
+        if(!context.expectTrue("bound axis updates the Vector2 X component", actionValue != nullptr && std::abs(actionValue->x - 0.75F) < 0.001F))
         {
             return;
         }
@@ -605,9 +643,200 @@ namespace
             return;
         }
 
-        state = actions.testActionState();
-        actionValue = state == nullptr ? nullptr : std::get_if<float>(&state->value);
-        static_cast<void>(context.expectTrue("bound axis clears the test action value", actionValue != nullptr && std::abs(*actionValue) < 0.001F));
+        state = actions.vector2TestState();
+        actionValue = state == nullptr ? nullptr : std::get_if<Action::Types::Vector2>(&state->value);
+        static_cast<void>(context.expectTrue(
+            "bound axis clears the Vector2 X component",
+            actionValue != nullptr && std::abs(actionValue->x) < 0.001F && std::abs(actionValue->y) < 0.001F));
+    }
+
+    void testButtonBindingContributesToVector2(TestSupport::Context &context)
+    {
+        Runtime::RuntimeActions actions;
+        if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
+        {
+            return;
+        }
+
+        InputFixture input;
+        if(!context.expectTrue("synthetic Input fixture starts", input.start()) ||
+           !context.expectTrue("button release baseline publishes", input.source.setAbsoluteValue(input.enter, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        Runtime::BindingCaptureSettings settings{
+            .source = Runtime::BindingSourceMode::Chord,
+            .target = Action::Types::ActionComponent::Y,
+            .scale = -1.0F,
+        };
+        if(!context.expectTrue(
+               "button-to-vector binding capture starts",
+               actions.beginCapture(input.frame, Runtime::RebindTarget::Vector2Test, Runtime::BindingEditMode::Add, settings).ok()) ||
+           !context.expectTrue("captured button presses", input.source.setAbsoluteValue(input.enter, true).ok()) ||
+           !updateFrame(context, input, actions) ||
+           !context.expectTrue("captured button releases", input.source.setAbsoluteValue(input.enter, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        if(!context.expectTrue(
+               "button-to-vector binding is installed",
+               actions.takeCaptureNotice() == Action::Types::Binding::CaptureState::Captured && bindingCount(actions, "test.vector2") == 1))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("mapped button presses", input.source.setAbsoluteValue(input.enter, true).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        const Action::Types::ActionState *state = actions.vector2TestState();
+        const auto *value = state == nullptr ? nullptr : std::get_if<Action::Types::Vector2>(&state->value);
+        if(!context.expectTrue(
+               "button contributes its signed value to the selected vector component",
+               value != nullptr && std::abs(value->x) < 0.001F && std::abs(value->y + 1.0F) < 0.001F))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("mapped button releases", input.source.setAbsoluteValue(input.enter, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        state = actions.vector2TestState();
+        value = state == nullptr ? nullptr : std::get_if<Action::Types::Vector2>(&state->value);
+        static_cast<void>(context.expectTrue(
+            "button release clears its vector contribution",
+            value != nullptr && std::abs(value->x) < 0.001F && std::abs(value->y) < 0.001F));
+    }
+
+    void testVector2AcceptsTwoAxisBindings(TestSupport::Context &context)
+    {
+        Runtime::RuntimeActions actions;
+        if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
+        {
+            return;
+        }
+
+        InputFixture input;
+        if(!context.expectTrue("synthetic Input fixture starts", input.start()) ||
+           !context.expectTrue("first-axis baseline publishes", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.0F}).ok()) ||
+           !context.expectTrue("second-axis baseline publishes", input.source.setAbsoluteValue(input.axisY, Input::Types::Value{0.0F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        const auto captureAxis = [&](Input::Types::ElementId axis, Action::Types::ActionComponent component, float movement)
+        {
+            Runtime::BindingCaptureSettings settings{
+                .source = Runtime::BindingSourceMode::ContinuousValue,
+                .target = component,
+                .reporting = Input::Types::ReportingMode::Absolute,
+            };
+            if(!context.expectTrue(
+                   "continuous axis capture starts",
+                   actions.beginCapture(input.frame, Runtime::RebindTarget::Vector2Test, Runtime::BindingEditMode::Add, settings).ok()) ||
+               !context.expectTrue("axis moves to the capture position", input.source.setAbsoluteValue(axis, Input::Types::Value{movement}).ok()) ||
+               !updateFrame(context, input, actions) ||
+               !context.expectTrue("axis returns to its neutral position", input.source.setAbsoluteValue(axis, Input::Types::Value{0.0F}).ok()) ||
+               !updateFrame(context, input, actions))
+            {
+                return false;
+            }
+
+            std::optional<Action::Types::Binding::CaptureState> notice{};
+            for(std::size_t tick = 0; tick < 12 && !notice.has_value(); ++tick)
+            {
+                if(!updateFrame(context, input, actions))
+                {
+                    return false;
+                }
+                notice = actions.takeCaptureNotice();
+            }
+            return context.expectTrue("axis binding capture completes", notice == Action::Types::Binding::CaptureState::Captured);
+        };
+
+        if(!captureAxis(input.axis, Action::Types::ActionComponent::X, 0.75F) ||
+           !captureAxis(input.axisY, Action::Types::ActionComponent::Y, -0.5F) ||
+           !context.expectTrue("each vector component has its own binding", bindingCount(actions, "test.vector2") == 2))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("first axis moves", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.75F}).ok()) ||
+           !context.expectTrue("second axis moves in the same frame", input.source.setAbsoluteValue(input.axisY, Input::Types::Value{-0.5F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        const Action::Types::ActionState *state = actions.vector2TestState();
+        const auto *value = state == nullptr ? nullptr : std::get_if<Action::Types::Vector2>(&state->value);
+        if(!context.expectTrue("independent axes produce a Vector2 action value", value != nullptr))
+        {
+            return;
+        }
+        static_cast<void>(context.expectNear("first axis updates Vector2 X", 0.75, static_cast<double>(value->x), 0.001));
+        static_cast<void>(context.expectNear("second axis updates Vector2 Y", -0.5, static_cast<double>(value->y), 0.001));
+    }
+
+    void testRuntimeCaptureResumesAfterInputDiscontinuity(TestSupport::Context &context)
+    {
+        Runtime::RuntimeActions actions;
+        if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
+        {
+            return;
+        }
+
+        InputFixture input;
+        if(!context.expectTrue("synthetic Input fixture starts", input.start()) ||
+           !context.expectTrue("capture baseline publishes", input.source.setAbsoluteValue(input.enter, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        Runtime::BindingCaptureSettings settings{.source = Runtime::BindingSourceMode::Chord};
+        if(!context.expectTrue(
+               "capture starts before an incomplete frame",
+               actions.beginCapture(input.frame, Runtime::RebindTarget::ButtonTest, Runtime::BindingEditMode::Add, settings).ok()) ||
+           !context.expectTrue("first candidate button presses", input.source.setAbsoluteValue(input.enter, true).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("Input marks its next frame incomplete", input.source.markDiscontinuity().ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue(
+            "capture reports that it paused for Input recovery",
+            actions.takeCaptureRecoveryNotice() == Runtime::CaptureRecoveryNotice::Paused));
+        static_cast<void>(context.expectFalse("capture remains open during recovery", actions.takeCaptureNotice().has_value()));
+
+        if(!context.expectTrue("a fresh button presses after recovery", input.source.setAbsoluteValue(input.f2, true).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue(
+            "capture reports that Input recovered",
+            actions.takeCaptureRecoveryNotice() == Runtime::CaptureRecoveryNotice::Resumed));
+        if(!context.expectTrue("fresh candidate button releases", input.source.setAbsoluteValue(input.f2, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue(
+            "capture completes from fresh input after the discontinuity",
+            actions.takeCaptureNotice() == Action::Types::Binding::CaptureState::Captured && bindingCount(actions, "test.button") == 1));
     }
 
     void testCaptureSettingsConfigureTrigger(TestSupport::Context &context)
@@ -632,7 +861,7 @@ namespace
         };
         if(!context.expectTrue(
                "capture starts with a selected release trigger",
-               actions.beginCapture(input.frame, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add, settings).ok()))
+               actions.beginCapture(input.frame, Runtime::RebindTarget::ButtonTest, Runtime::BindingEditMode::Add, settings).ok()))
         {
             return;
         }
@@ -650,7 +879,7 @@ namespace
             actions.bindings().end(),
             [](const Action::Types::Binding::Info &candidate)
             {
-                return candidate.definition.actionKey == "app.test";
+                return candidate.definition.actionKey == "test.button";
             });
         const auto *chord = binding == actions.bindings().end() ? nullptr : std::get_if<Action::Types::Binding::Chord>(&binding->definition.source);
         const auto *release = chord == nullptr ? nullptr : std::get_if<Action::Types::Binding::Release>(&chord->gesture);
@@ -680,7 +909,7 @@ namespace
         };
         if(!context.expectTrue(
                "numeric-threshold capture starts",
-               actions.beginCapture(input.frame, Runtime::RebindTarget::Test, Runtime::BindingEditMode::Add, settings).ok()))
+               actions.beginCapture(input.frame, Runtime::RebindTarget::ButtonTest, Runtime::BindingEditMode::Add, settings).ok()))
         {
             return;
         }
@@ -726,11 +955,29 @@ namespace
             actions.bindings().end(),
             [](const Action::Types::Binding::Info &candidate)
             {
-                return candidate.definition.actionKey == "app.test";
+                return candidate.definition.actionKey == "test.button";
             });
         const auto *threshold =
             binding == actions.bindings().end() ? nullptr : std::get_if<Action::Types::Binding::Threshold>(&binding->definition.source);
         static_cast<void>(context.expectTrue("captured numeric trigger becomes a threshold binding", threshold != nullptr));
+
+        if(!context.expectTrue("axis crosses the button threshold", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.8F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        const Action::Types::ActionState *buttonState = actions.buttonTestState();
+        if(!context.expectTrue("numeric threshold activates the Button action", buttonState != nullptr && buttonState->active))
+        {
+            return;
+        }
+        if(!context.expectTrue("axis leaves the threshold", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.0F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+        buttonState = actions.buttonTestState();
+        static_cast<void>(context.expectTrue("numeric threshold deactivates the Button action", buttonState != nullptr && !buttonState->active));
     }
 
     void testRuntimeCaptureUsesThirtySecondTimeout(TestSupport::Context &context)
@@ -751,7 +998,7 @@ namespace
 
         if(!context.expectTrue(
                "runtime capture starts",
-               actions.beginCapture(input.frame, Runtime::RebindTarget::Exit, Runtime::BindingEditMode::Replace).ok()))
+               actions.beginCapture(input.frame, Runtime::RebindTarget::ButtonTest, Runtime::BindingEditMode::Replace).ok()))
         {
             return;
         }
@@ -782,10 +1029,13 @@ namespace
         options.appendReport = invocation.appendReport;
 
         TestSupport::Runner runner(RunnerHelpers::makeReportingOptions(options));
-        runner.runSuite("Runtime action bindings", testExitStartsBoundAndCanBeRebound);
+        runner.runSuite("Runtime fixed Exit and button test", testFixedExitAndRebindableButtonAction);
         runner.runSuite("Runtime action shortcuts", testRuntimeShortcutActions);
         runner.runSuite("Runtime profile editing", testUnboundActionSupportsAddAndReplace);
-        runner.runSuite("Runtime axis binding", testUnboundActionCapturesAxis);
+        runner.runSuite("Runtime axis-to-Vector2 binding", testUnboundActionCapturesAxis);
+        runner.runSuite("Runtime button-to-Vector2 binding", testButtonBindingContributesToVector2);
+        runner.runSuite("Runtime two-axis Vector2 binding", testVector2AcceptsTwoAxisBindings);
+        runner.runSuite("Runtime capture recovery", testRuntimeCaptureResumesAfterInputDiscontinuity);
         runner.runSuite("Runtime capture trigger settings", testCaptureSettingsConfigureTrigger);
         runner.runSuite("Runtime numeric threshold capture", testThresholdCaptureUsesAbsoluteReporting);
         runner.runSuite("Runtime capture timeout", testRuntimeCaptureUsesThirtySecondTimeout);

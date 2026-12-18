@@ -175,11 +175,12 @@ near neutral and settles. A relative numeric capture selects the component
 with the greatest accumulated movement and completes after a quiet interval.
 Descriptor ranges are used to compare absolute controls with different native
 scales. Captures time out without a result if they remain incomplete, and an
-Input discontinuity interrupts the capture. Captured selectors preserve weak
-identity status when device or control descriptors cannot safely identify a
-control across reconnects. A first observed active Boolean report can begin
-capture even when Input has not yet established a prior released-state
-baseline.
+Input discontinuity discards the partial candidate and places capture in a
+resynchronizing state. Capture resumes from later complete frames; its timeout
+continues to elapse during recovery. Captured selectors preserve weak identity
+status when device or control descriptors cannot safely identify a control
+across reconnects. A first observed active Boolean report can begin capture
+even when Input has not yet established a prior released-state baseline.
 
 ## Related pages
 

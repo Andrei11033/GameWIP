@@ -235,9 +235,14 @@ Attach a `Synthetic::Source` before publishing values or text, and detach it
 before its `System` closes. `Source::setAbsoluteValue` replaces an absolute
 value, while `Source::addRelativeDelta` adds a delta for the current frame.
 `Source::setValue` uses the reporting mode in the element descriptor.
+Synthetic devices default to model-level identity; set
+`SyntheticDeviceDescription::identityConfidence` when a test needs to model a
+stronger device identity.
 Use `Source::findElement(device, persistentKey)` to retrieve an owned runtime
 element ID for value injection when a decoder has hidden that native element
-from the public device descriptor.
+from the public device descriptor. Tests can call `Source::markDiscontinuity()`
+to mark the next captured frame as potentially incomplete and verify how
+consumers recover from source loss.
 
 For text, use `attachment.surfaceId()` to target the attached Desktop window.
 Other synthetic surfaces may use any nonzero application-defined

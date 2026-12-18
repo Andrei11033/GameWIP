@@ -30,6 +30,8 @@ namespace
     thread_local Win32TestHooks::MessageDialogSnapshot messageDialogSnapshot;
     thread_local std::optional<Win32TestHooks::PromptDialogResponse> nextPromptDialogResponse;
     thread_local Win32TestHooks::PromptDialogSnapshot promptDialogSnapshot;
+    thread_local std::optional<Win32TestHooks::NumberInputResponse> nextNumberInputResponse;
+    thread_local Win32TestHooks::NumberInputSnapshot numberInputSnapshot;
 } // namespace
 
 namespace GameWIP::Desktop::Internal
@@ -88,6 +90,23 @@ namespace GameWIP::Desktop::Internal
     {
         promptDialogSnapshot = std::move(snapshot);
     }
+
+    bool consumeNumberInputResponse(Win32TestHooks::NumberInputResponse &response) noexcept
+    {
+        if(!nextNumberInputResponse)
+        {
+            return false;
+        }
+
+        response = *nextNumberInputResponse;
+        nextNumberInputResponse.reset();
+        return true;
+    }
+
+    void recordNumberInputSnapshot(Win32TestHooks::NumberInputSnapshot snapshot) noexcept
+    {
+        numberInputSnapshot = std::move(snapshot);
+    }
 } // namespace GameWIP::Desktop::Internal
 
 namespace GameWIP::Desktop::Internal::TestHooks::Win32
@@ -104,6 +123,8 @@ namespace GameWIP::Desktop::Internal::TestHooks::Win32
         messageDialogSnapshot = {};
         nextPromptDialogResponse.reset();
         promptDialogSnapshot = {};
+        nextNumberInputResponse.reset();
+        numberInputSnapshot = {};
     }
 
     void completeNextFileDialog(FileDialogOperation operation, FileDialogResponse response) noexcept
@@ -134,6 +155,16 @@ namespace GameWIP::Desktop::Internal::TestHooks::Win32
     const PromptDialogSnapshot &lastPromptDialogSnapshot() noexcept
     {
         return promptDialogSnapshot;
+    }
+
+    void completeNextNumberInput(NumberInputResponse response) noexcept
+    {
+        nextNumberInputResponse = response;
+    }
+
+    const NumberInputSnapshot &lastNumberInputSnapshot() noexcept
+    {
+        return numberInputSnapshot;
     }
 
     GameWIP::Status::Types::Status testDialogApartment() noexcept
