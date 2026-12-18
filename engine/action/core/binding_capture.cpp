@@ -516,30 +516,30 @@ namespace GameWIP::Action
         // Numeric control movement
         // ------------------------------------------------------------
 
-        [[nodiscard]] bool processAxisEvent(
+        void processAxisEvent(
             Internal::BindingCaptureState &state,
             const Input::Types::Event &event,
             const Input::Types::DeviceInfo &device,
             const Input::Types::ElementInfo &element,
             std::span<const Input::Types::DeviceInfo> devices,
-            bool &relativeMovement)
+            bool &meaningfulMovement)
         {
             const std::optional<ValueObservation> observation = valueObservation(event, element.reporting);
             if(!observation.has_value() || observation->value == nullptr)
             {
-                return false;
+                return;
             }
             if(observation->reporting == Input::Types::ReportingMode::Absolute &&
                (!observation->previousKnown || observation->previousValue == nullptr))
             {
-                return false;
+                return;
             }
 
             const CaptureMode requestedMode =
                 observation->reporting == Input::Types::ReportingMode::Relative ? CaptureMode::RelativeValue : CaptureMode::AbsoluteValue;
             if(state.mode != CaptureMode::Undetermined && state.mode != requestedMode)
             {
-                return false;
+                return;
             }
 
             const Types::Binding::ControlRef ref{.device = device.id, .element = element.id, .identity = element.identity};
@@ -577,6 +577,7 @@ namespace GameWIP::Action
                     }
 
                     candidate->movement += delta;
+                    meaningfulMovement = true;
                     observedMovement = true;
                     continue;
                 }
@@ -620,16 +621,23 @@ namespace GameWIP::Action
                         .center = scale.center,
                         .scale = scale.scale,
                         .movement = movement,
-                        .currentMovement = movement,
                         .calibrated = scale.calibrated,
                     });
+                    meaningfulMovement = true;
                     observedMovement = true;
                     continue;
                 }
 
                 candidate->movement = std::max(candidate->movement, movement);
-                candidate->currentMovement = movement;
-                observedMovement = true;
+                if(*current != *previous)
+                {
+                    if(!candidate->calibrated ||
+                       std::abs(*current - *previous) / candidate->scale >= static_cast<double>(state.options.axisSettleThreshold))
+                    {
+                        meaningfulMovement = true;
+                    }
+                    observedMovement = true;
+                }
             }
 
             if(observedMovement)
@@ -637,11 +645,6 @@ namespace GameWIP::Action
                 state.mode = requestedMode;
                 state.state = Types::Binding::CaptureState::Collecting;
             }
-            if(requestedMode == CaptureMode::RelativeValue && observedMovement)
-            {
-                relativeMovement = true;
-            }
-            return observedMovement;
         }
 
         // ------------------------------------------------------------
@@ -774,7 +777,7 @@ namespace GameWIP::Action
 
         try
         {
-            bool relativeMovement = false;
+            bool meaningfulMovement = false;
 
             // Collect the first input class observed after capture starts.
             for(const Input::Types::Event &event : frame.events())
@@ -831,29 +834,14 @@ namespace GameWIP::Action
                 }
                 if(captureNumeric)
                 {
-                    static_cast<void>(processAxisEvent(*state_, event, *device, *element, devices, relativeMovement));
+                    processAxisEvent(*state_, event, *device, *element, devices, meaningfulMovement);
                 }
             }
 
-            // Complete numeric capture after neutral or quiet input settles.
+            // Complete numeric capture after a quiet interval.
             if(state_->mode == CaptureMode::AbsoluteValue && !state_->axes.empty())
             {
-                const bool atRest = std::all_of(
-                    state_->axes.begin(),
-                    state_->axes.end(),
-                    [this](const CapturedAxis &candidate)
-                    {
-                        if(candidate.calibrated)
-                        {
-                            return candidate.currentMovement <= static_cast<double>(state_->options.axisReleaseThreshold);
-                        }
-                        const double releaseFraction = static_cast<double>(state_->options.axisReleaseThreshold);
-                        const double activationFraction = static_cast<double>(state_->options.axisActivationThreshold);
-                        const double tolerance =
-                            std::max(candidate.movement * releaseFraction / activationFraction, std::numeric_limits<double>::epsilon());
-                        return candidate.currentMovement <= tolerance;
-                    });
-                state_->axisSettleElapsed = atRest ? state_->axisSettleElapsed + elapsed.count() : 0.0F;
+                state_->axisSettleElapsed = meaningfulMovement ? 0.0F : state_->axisSettleElapsed + elapsed.count();
                 if(state_->axisSettleElapsed >= state_->options.axisSettleTime.count())
                 {
                     completeAxis(*state_);
@@ -861,7 +849,7 @@ namespace GameWIP::Action
             }
             else if(state_->mode == CaptureMode::RelativeValue && !state_->axes.empty())
             {
-                state_->axisSettleElapsed = relativeMovement ? 0.0F : state_->axisSettleElapsed + elapsed.count();
+                state_->axisSettleElapsed = meaningfulMovement ? 0.0F : state_->axisSettleElapsed + elapsed.count();
                 if(state_->axisSettleElapsed >= state_->options.axisSettleTime.count())
                 {
                     completeAxis(*state_);

@@ -36,6 +36,7 @@ namespace GameWIP::Game::Runtime::Internal
 
         struct CaptureRequest
         {
+            bool bind = true;
             RebindTarget target = RebindTarget::ButtonTest;
             BindingEditMode editMode = BindingEditMode::Replace;
             BindingCaptureSettings settings{};
@@ -111,28 +112,52 @@ namespace GameWIP::Game::Runtime::Internal
             return dialog.value().value;
         }
 
-        [[nodiscard]] std::optional<CaptureRequest> chooseTarget(GameWIP::Desktop::Window &window)
+        [[nodiscard]] std::optional<CaptureRequest> chooseTarget(GameWIP::Desktop::Window &window, const Action::Types::Binding::Captured &captured)
         {
+            constexpr Prompt::OptionId kButton{1};
+            constexpr Prompt::OptionId kScalar{2};
+            constexpr Prompt::OptionId kVector2{3};
+            constexpr Prompt::OptionId kKeepCaptured{4};
             constexpr std::array buttons{
                 Prompt::Button{.id = kContinue, .label = "Continue", .description = "Choose the binding behavior"},
-                Prompt::Button{.id = kCancel, .label = "Cancel", .description = "Keep the current bindings"},
+                Prompt::Button{.id = kCancel, .label = "Cancel", .description = "Discard this capture; keep the profile unchanged"},
             };
-            constexpr std::array options{
-                Prompt::Option{.id = kFirstOption, .label = "Button test"},
-                Prompt::Option{.id = kSecondOption, .label = "Vector2 test"},
+            constexpr std::array anyInputOptions{
+                Prompt::Option{.id = kButton, .label = "Button test"},
+                Prompt::Option{.id = kScalar, .label = "Scalar test"},
+                Prompt::Option{.id = kVector2, .label = "Vector2 test"},
+                Prompt::Option{.id = kKeepCaptured, .label = "Inspect only (do not bind)"},
             };
+            constexpr std::array numericInputOptions{
+                Prompt::Option{.id = kScalar, .label = "Scalar test"},
+                Prompt::Option{.id = kVector2, .label = "Vector2 test"},
+                Prompt::Option{.id = kKeepCaptured, .label = "Inspect only (do not bind)"},
+            };
+            const bool capturedRelativeValue = [&captured]
+            {
+                const auto *value = std::get_if<Action::Types::Binding::CapturedValue>(&captured.source);
+                return value != nullptr && value->reporting == GameWIP::Input::Types::ReportingMode::Relative;
+            }();
+            const bool capturedChord = std::holds_alternative<Action::Types::Binding::CapturedChord>(captured.source);
+            const std::span<const Prompt::Option> options =
+                capturedRelativeValue ? std::span<const Prompt::Option>{numericInputOptions} : std::span<const Prompt::Option>{anyInputOptions};
+            const std::string_view message = capturedChord ? "Captured a discrete control or chord. Choose an action or inspect it without binding."
+                                             : capturedRelativeValue
+                                                 ? "Captured a relative control. Choose a numeric action or inspect it without binding."
+                                                 : "Captured an absolute numeric control. Choose an action or inspect it without binding.";
+            const Prompt::OptionId defaultOption = capturedChord ? kButton : kScalar;
 
             const auto dialog = GameWIP::Desktop::Dialogs::showPrompt({
                 .owner = &window,
                 .title = "Configure binding",
-                .heading = "Choose an action",
-                .message = "Choose an unbound test action. Add keeps existing bindings; otherwise they are replaced.",
+                .heading = "Captured input",
+                .message = message,
                 .severity = Dialogs::Severity::Information,
                 .buttons = buttons,
                 .defaultButton = kContinue,
                 .cancelButton = kCancel,
                 .options = options,
-                .defaultOption = kFirstOption,
+                .defaultOption = defaultOption,
                 .checkBox = Prompt::CheckBox{.label = "Add as an alternative binding", .checked = false},
             });
             if(!dialog.ok())
@@ -147,8 +172,15 @@ namespace GameWIP::Game::Runtime::Internal
                 return std::nullopt;
             }
 
+            if(*selection.option == kKeepCaptured)
+            {
+                return CaptureRequest{.bind = false};
+            }
+
             return CaptureRequest{
-                .target = *selection.option == kFirstOption ? RebindTarget::ButtonTest : RebindTarget::Vector2Test,
+                .target = *selection.option == kButton   ? RebindTarget::ButtonTest
+                          : *selection.option == kScalar ? RebindTarget::ScalarTest
+                                                         : RebindTarget::Vector2Test,
                 .editMode = selection.checkBoxChecked.value_or(false) ? BindingEditMode::Add : BindingEditMode::Replace,
             };
         }
@@ -157,46 +189,43 @@ namespace GameWIP::Game::Runtime::Internal
         // Binding source and gesture selection
         // ------------------------------------------------------------
 
-        [[nodiscard]] std::optional<BindingSourceMode> chooseSourceMode(GameWIP::Desktop::Window &window, RebindTarget target)
+        [[nodiscard]] std::optional<BindingSourceMode> chooseSourceMode(
+            GameWIP::Desktop::Window &window,
+            RebindTarget target,
+            const Action::Types::Binding::Captured &captured)
         {
-            constexpr std::array buttonOptions{
-                Prompt::Option{.id = kFirstOption, .label = "Discrete control or chord trigger"},
-                Prompt::Option{.id = kSecondOption, .label = "Absolute numeric threshold"},
-            };
-            constexpr std::array vectorOptions{
-                Prompt::Option{.id = kFirstOption, .label = "Discrete control or chord trigger"},
-                Prompt::Option{.id = kSecondOption, .label = "Absolute numeric threshold"},
-                Prompt::Option{.id = kThirdOption, .label = "Continuous numeric value"},
-            };
-            const std::span<const Prompt::Option> buttonOptionSpan{buttonOptions};
-            const std::span<const Prompt::Option> vectorOptionSpan{vectorOptions};
-            const std::span<const Prompt::Option> options = target == RebindTarget::ButtonTest ? buttonOptionSpan : vectorOptionSpan;
+            if(std::holds_alternative<Action::Types::Binding::CapturedChord>(captured.source))
+            {
+                return BindingSourceMode::Chord;
+            }
 
-            const auto selected = chooseOption(
-                window,
-                "Choose the binding type",
-                target == RebindTarget::ButtonTest
-                    ? "A chord uses buttons. An absolute numeric threshold turns an axis into a button trigger."
-                    : "A chord maps buttons to a vector component. A threshold triggers from an axis; a continuous value maps numeric changes.",
-                options,
-                kFirstOption);
+            const auto *value = std::get_if<Action::Types::Binding::CapturedValue>(&captured.source);
+            if(value == nullptr)
+            {
+                return std::nullopt;
+            }
+            if(value->reporting == GameWIP::Input::Types::ReportingMode::Relative)
+            {
+                return BindingSourceMode::ContinuousValue;
+            }
+            if(target == RebindTarget::ButtonTest)
+            {
+                return BindingSourceMode::AxisThreshold;
+            }
+
+            constexpr std::array options{
+                Prompt::Option{.id = kFirstOption, .label = "Threshold trigger"},
+                Prompt::Option{.id = kSecondOption, .label = "Continuous value"},
+            };
+            const std::string_view message = target == RebindTarget::ScalarTest
+                                                 ? "Use this numeric control as a threshold trigger or as a continuous scalar value."
+                                                 : "Use this numeric control as a threshold trigger or as a continuous vector component.";
+            const auto selected = chooseOption(window, "Choose how to use the numeric control", message, options, kSecondOption);
             if(!selected.has_value())
             {
                 return std::nullopt;
             }
-            if(*selected == kFirstOption)
-            {
-                return BindingSourceMode::Chord;
-            }
-            if(*selected == kSecondOption)
-            {
-                return BindingSourceMode::AxisThreshold;
-            }
-            if(*selected == kThirdOption)
-            {
-                return BindingSourceMode::ContinuousValue;
-            }
-            return std::nullopt;
+            return *selected == kFirstOption ? BindingSourceMode::AxisThreshold : BindingSourceMode::ContinuousValue;
         }
 
         [[nodiscard]] std::optional<Action::Types::ActionComponent> chooseVectorComponent(GameWIP::Desktop::Window &window)
@@ -219,17 +248,19 @@ namespace GameWIP::Game::Runtime::Internal
             return scale.has_value() ? std::optional<float>{static_cast<float>(*scale)} : std::nullopt;
         }
 
-        [[nodiscard]] std::optional<std::optional<GameWIP::Input::Types::ReportingMode>> chooseReporting(GameWIP::Desktop::Window &window)
+        [[nodiscard]] std::optional<Action::Types::Binding::ValueSettings> chooseValueSettings(GameWIP::Desktop::Window &window)
         {
+            using DeadzoneMode = Action::Types::Binding::DeadzoneMode;
+            Action::Types::Binding::ValueSettings settings{};
+
             constexpr std::array options{
-                Prompt::Option{.id = kFirstOption, .label = "Absolute values"},
-                Prompt::Option{.id = kSecondOption, .label = "Relative deltas"},
-                Prompt::Option{.id = kThirdOption, .label = "Either reporting mode"},
+                Prompt::Option{.id = kFirstOption, .label = "Use defaults (linear, scale 1, no deadzone)"},
+                Prompt::Option{.id = kSecondOption, .label = "Customize value shaping"},
             };
             const auto selected = chooseOption(
                 window,
-                "Choose reporting mode",
-                "Absolute inputs report their current position. Relative inputs report movement for each frame.",
+                "Choose value settings",
+                "Defaults pass the numeric input through unchanged. Customize its scale, deadzone, curve, and direction if needed.",
                 options,
                 kFirstOption);
             if(!selected.has_value())
@@ -238,23 +269,8 @@ namespace GameWIP::Game::Runtime::Internal
             }
             if(*selected == kFirstOption)
             {
-                return std::optional<std::optional<GameWIP::Input::Types::ReportingMode>>{
-                    std::in_place,
-                    GameWIP::Input::Types::ReportingMode::Absolute};
+                return settings;
             }
-            if(*selected == kSecondOption)
-            {
-                return std::optional<std::optional<GameWIP::Input::Types::ReportingMode>>{
-                    std::in_place,
-                    GameWIP::Input::Types::ReportingMode::Relative};
-            }
-            return std::optional<std::optional<GameWIP::Input::Types::ReportingMode>>{std::in_place, std::nullopt};
-        }
-
-        [[nodiscard]] std::optional<Action::Types::Binding::ValueSettings> chooseValueSettings(GameWIP::Desktop::Window &window)
-        {
-            using DeadzoneMode = Action::Types::Binding::DeadzoneMode;
-            Action::Types::Binding::ValueSettings settings{};
 
             const auto scale = chooseScale(window, "Set value scale", "Enter a multiplier from -4 to 4.");
             if(!scale.has_value())
@@ -572,20 +588,32 @@ namespace GameWIP::Game::Runtime::Internal
         // Assemble capture settings
         // ------------------------------------------------------------
 
-        [[nodiscard]] std::optional<CaptureRequest> configureCapture(GameWIP::Desktop::Window &window)
+        [[nodiscard]] std::optional<CaptureRequest> configureCapturedBinding(
+            GameWIP::Desktop::Window &window,
+            const Action::Types::Binding::Captured &captured)
         {
-            std::optional<CaptureRequest> request = chooseTarget(window);
+            std::optional<CaptureRequest> request = chooseTarget(window, captured);
             if(!request.has_value())
             {
                 return std::nullopt;
             }
+            if(!request->bind)
+            {
+                return request;
+            }
 
-            const auto source = chooseSourceMode(window, request->target);
+            const auto source = chooseSourceMode(window, request->target, captured);
             if(!source.has_value())
             {
                 return std::nullopt;
             }
             request->settings.source = *source;
+
+            const auto *capturedValue = std::get_if<Action::Types::Binding::CapturedValue>(&captured.source);
+            if(capturedValue != nullptr)
+            {
+                request->settings.reporting = capturedValue->reporting;
+            }
 
             if(request->target == RebindTarget::Vector2Test)
             {
@@ -609,9 +637,9 @@ namespace GameWIP::Game::Runtime::Internal
 
             if(request->settings.source == BindingSourceMode::Chord || request->settings.source == BindingSourceMode::AxisThreshold)
             {
-                if(request->target == RebindTarget::Vector2Test)
+                if(request->target != RebindTarget::ButtonTest)
                 {
-                    const auto scale = chooseScale(window, "Set button scale", "Enter the signed contribution from -4 to 4.");
+                    const auto scale = chooseScale(window, "Set control scale", "Enter the signed contribution from -4 to 4.");
                     if(!scale.has_value())
                     {
                         return std::nullopt;
@@ -631,13 +659,6 @@ namespace GameWIP::Game::Runtime::Internal
             }
             else if(request->settings.source == BindingSourceMode::ContinuousValue)
             {
-                const auto reporting = chooseReporting(window);
-                if(!reporting.has_value())
-                {
-                    return std::nullopt;
-                }
-                request->settings.reporting = *reporting;
-
                 const auto valueSettings = chooseValueSettings(window);
                 if(!valueSettings.has_value())
                 {
@@ -688,80 +709,6 @@ namespace GameWIP::Game::Runtime::Internal
             return true;
         }
 
-        [[nodiscard]] std::string_view sourceName(BindingSourceMode source) noexcept
-        {
-            switch(source)
-            {
-            case BindingSourceMode::Automatic:
-                return "automatic";
-            case BindingSourceMode::Chord:
-                return "chord";
-            case BindingSourceMode::AxisThreshold:
-                return "numeric threshold";
-            case BindingSourceMode::ContinuousValue:
-                return "continuous value";
-            }
-            return "unknown source";
-        }
-
-        [[nodiscard]] std::string_view targetName(RebindTarget target) noexcept
-        {
-            return target == RebindTarget::ButtonTest ? "Button test" : "Vector2 test";
-        }
-
-        [[nodiscard]] std::string_view componentName(Action::Types::ActionComponent component) noexcept
-        {
-            switch(component)
-            {
-            case Action::Types::ActionComponent::Scalar:
-                return "Scalar";
-            case Action::Types::ActionComponent::X:
-                return "X";
-            case Action::Types::ActionComponent::Y:
-                return "Y";
-            }
-            return "unknown";
-        }
-
-        [[nodiscard]] std::string_view reportingName(std::optional<GameWIP::Input::Types::ReportingMode> reporting) noexcept
-        {
-            if(!reporting.has_value())
-            {
-                return "either reporting mode";
-            }
-            return *reporting == GameWIP::Input::Types::ReportingMode::Absolute ? "absolute" : "relative";
-        }
-
-        [[nodiscard]] std::string_view gestureName(const Action::Types::Binding::Gesture &gesture) noexcept
-        {
-            using namespace Action::Types::Binding;
-            return std::visit(
-                [](const auto &value) -> std::string_view
-                {
-                    using Gesture = std::decay_t<decltype(value)>;
-                    if constexpr(std::is_same_v<Gesture, Press>)
-                    {
-                        return "press";
-                    }
-                    else if constexpr(std::is_same_v<Gesture, Release>)
-                    {
-                        return "release";
-                    }
-                    else if constexpr(std::is_same_v<Gesture, Hold>)
-                    {
-                        return "hold";
-                    }
-                    else if constexpr(std::is_same_v<Gesture, Tap>)
-                    {
-                        return "tap";
-                    }
-                    else
-                    {
-                        return "repeat";
-                    }
-                },
-                gesture);
-        }
     } // namespace
 
     // ------------------------------------------------------------
@@ -776,57 +723,53 @@ namespace GameWIP::Game::Runtime::Internal
         EventLoopSummary &summary,
         std::chrono::steady_clock::time_point &previousActionUpdateAt)
     {
+        // Finish a captured-control decision before starting another capture.
+        if(const Action::Types::Binding::Captured *captured = actions.capturedControl(); captured != nullptr)
+        {
+            const auto request = configureCapturedBinding(window, *captured);
+            previousActionUpdateAt = std::chrono::steady_clock::now();
+            if(!consumePromptInput(input, frame, actions, summary))
+            {
+                actions.discardCapturedControl();
+                return;
+            }
+
+            if(!request.has_value())
+            {
+                actions.discardCapturedControl();
+                Logger::debug(LogArea::Runtime, "Binding setup cancelled; current bindings unchanged");
+                return;
+            }
+            if(!request->bind)
+            {
+                Logger::info(LogArea::Runtime, "Captured control reported; profile unchanged");
+                actions.discardCapturedControl();
+                return;
+            }
+
+            const auto bindStatus = actions.bindCapturedControl(request->target, request->editMode, request->settings);
+            if(!bindStatus.ok())
+            {
+                actions.discardCapturedControl();
+                Diagnostics::reportWarning(LogArea::Runtime, "Could not add the captured control to the Action profile", bindStatus.status());
+            }
+            return;
+        }
+
         if(!actions.takeRebindRequest())
         {
             return;
         }
 
-        const auto request = configureCapture(window);
-        previousActionUpdateAt = std::chrono::steady_clock::now();
-        if(!consumePromptInput(input, frame, actions, summary))
-        {
-            return;
-        }
-        if(!request.has_value())
-        {
-            Logger::debug(LogArea::Runtime, "Binding setup cancelled; current bindings unchanged");
-            return;
-        }
-
-        const auto captureStatus = actions.beginCapture(frame, request->target, request->editMode, request->settings);
+        const auto captureStatus = actions.beginControlCapture(frame);
         if(!captureStatus.ok())
         {
             Diagnostics::reportWarning(LogArea::Runtime, "Could not start binding capture", captureStatus.status());
             return;
         }
 
-        const std::string_view actionName = targetName(request->target);
-        const std::string_view editName = request->editMode == BindingEditMode::Add ? "add" : "replace";
-        const std::string_view source = sourceName(request->settings.source);
-        const std::string_view gesture = gestureName(request->settings.gesture);
-        if(request->settings.source == BindingSourceMode::ContinuousValue)
-        {
-            Logger::info(
-                LogArea::Runtime,
-                "Binding capture started (30 s): {} ({}; {}; {}; output={}, scale={})",
-                actionName,
-                editName,
-                source,
-                reportingName(request->settings.reporting),
-                componentName(request->settings.target),
-                request->settings.valueSettings.scale);
-        }
-        else
-        {
-            Logger::info(
-                LogArea::Runtime,
-                "Binding capture started (30 s): {} ({}; {}; {}; output={}, scale={})",
-                actionName,
-                editName,
-                source,
-                gesture,
-                componentName(request->settings.target),
-                request->settings.scale);
-        }
+        Logger::info(
+            LogArea::Runtime,
+            "Binding capture started (30 s): press/release controls for a chord; move a numeric control and hold still for 0.2 s; Escape cancels");
     }
 } // namespace GameWIP::Game::Runtime::Internal

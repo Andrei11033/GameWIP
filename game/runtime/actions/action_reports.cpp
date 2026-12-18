@@ -35,7 +35,7 @@ namespace GameWIP::Game::Runtime::Internal
         // Report capture progress, test values, and profile inspection requests.
         if(actions.takeCaptureProgressNotice())
         {
-            Logger::debug(LogArea::Runtime, "Binding capture detected input; waiting for release or axis settling");
+            Logger::debug(LogArea::Runtime, "Binding capture detected input; release chord controls or stop moving an axis");
         }
 
         if(const auto recovery = actions.takeCaptureRecoveryNotice(); recovery.has_value())
@@ -57,6 +57,14 @@ namespace GameWIP::Game::Runtime::Internal
             if(state != nullptr)
             {
                 Logger::trace(LogArea::Runtime, "Button test value: {}", Logger::code(InputFormat::value(state->value)));
+            }
+        }
+        if(changes.scalar)
+        {
+            const Action::Types::ActionState *state = actions.scalarTestState();
+            if(state != nullptr)
+            {
+                Logger::trace(LogArea::Runtime, "Scalar test value: {}", Logger::code(InputFormat::value(state->value)));
             }
         }
         if(changes.vector2)
@@ -84,7 +92,14 @@ namespace GameWIP::Game::Runtime::Internal
                 const std::optional<Runtime::AppliedBinding> applied = actions.takeAppliedBinding();
                 if(!applied.has_value())
                 {
-                    Logger::info(LogArea::Runtime, "Binding capture completed");
+                    if(const Action::Types::Binding::Captured *captured = actions.capturedControl(); captured != nullptr)
+                    {
+                        Diagnostics::logCapturedActionControl(*captured);
+                    }
+                    else
+                    {
+                        Logger::info(LogArea::Runtime, "Binding capture completed");
+                    }
                     break;
                 }
 
@@ -102,7 +117,8 @@ namespace GameWIP::Game::Runtime::Internal
                     break;
                 }
 
-                const bool isTestAction = binding->definition.actionKey == "test.button" || binding->definition.actionKey == "test.vector2";
+                const bool isTestAction = binding->definition.actionKey == "test.button" || binding->definition.actionKey == "test.scalar" ||
+                                          binding->definition.actionKey == "test.vector2";
                 if(isTestAction)
                 {
                     if(std::holds_alternative<Action::Types::Binding::Value>(binding->definition.source) ||

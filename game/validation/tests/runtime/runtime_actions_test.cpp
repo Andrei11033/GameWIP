@@ -234,6 +234,20 @@ namespace
         return count;
     }
 
+    [[nodiscard]] std::string_view testActionKey(Runtime::RebindTarget target)
+    {
+        switch(target)
+        {
+        case Runtime::RebindTarget::ButtonTest:
+            return "test.button";
+        case Runtime::RebindTarget::ScalarTest:
+            return "test.scalar";
+        case Runtime::RebindTarget::Vector2Test:
+            return "test.vector2";
+        }
+        return {};
+    }
+
     [[nodiscard]] bool captureControl(
         TestSupport::Context &context,
         InputFixture &input,
@@ -242,7 +256,7 @@ namespace
         Runtime::RebindTarget target,
         Runtime::BindingEditMode mode)
     {
-        const std::string_view actionKey = target == Runtime::RebindTarget::ButtonTest ? "test.button" : "test.vector2";
+        const std::string_view actionKey = testActionKey(target);
         const std::size_t initialBindingCount = bindingCount(actions, actionKey);
         Runtime::BindingCaptureSettings settings{
             .source = Runtime::BindingSourceMode::Chord,
@@ -478,6 +492,7 @@ namespace
         }
 
         if(!context.expectTrue("button test starts unbound", bindingCount(actions, "test.button") == 0) ||
+           !context.expectTrue("scalar test starts unbound", bindingCount(actions, "test.scalar") == 0) ||
            !context.expectTrue("Vector2 test starts unbound", bindingCount(actions, "test.vector2") == 0) ||
            !context.expectTrue("initial button state publishes", input.source.setAbsoluteValue(input.escape, false).ok()) ||
            !updateFrame(context, input, actions))
@@ -538,6 +553,64 @@ namespace
         static_cast<void>(context.expectFalse("resumed binding report request is consumed", actions.takeBindingReportRequest()));
     }
 
+    void testCapturedControlCanBeInspectedThenBound(TestSupport::Context &context)
+    {
+        Runtime::RuntimeActions actions;
+        if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
+        {
+            return;
+        }
+
+        InputFixture input;
+        if(!context.expectTrue("synthetic Input fixture starts", input.start()) ||
+           !context.expectTrue("capture baseline is released", input.source.setAbsoluteValue(input.enter, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("capture-only session starts", actions.beginControlCapture(input.frame).ok()) ||
+           !context.expectTrue("captured key presses", input.source.setAbsoluteValue(input.enter, true).ok()) ||
+           !updateFrame(context, input, actions) ||
+           !context.expectTrue("captured key releases", input.source.setAbsoluteValue(input.enter, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        const Action::Types::Binding::Captured *captured = actions.capturedControl();
+        const auto *chord = captured == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedChord>(&captured->source);
+        if(!context.expectTrue(
+               "capture returns the key without editing the profile",
+               actions.takeCaptureNotice() == Action::Types::Binding::CaptureState::Captured && chord != nullptr && chord->controls.size() == 1 &&
+                   bindingCount(actions, "test.button") == 0))
+        {
+            return;
+        }
+
+        actions.discardCapturedControl();
+        if(!context.expectTrue(
+               "discard leaves the profile unchanged",
+               actions.capturedControl() == nullptr && bindingCount(actions, "test.button") == 0) ||
+           !context.expectTrue("second capture-only session starts", actions.beginControlCapture(input.frame).ok()) ||
+           !context.expectTrue("second captured key presses", input.source.setAbsoluteValue(input.enter, true).ok()) ||
+           !updateFrame(context, input, actions) ||
+           !context.expectTrue("second captured key releases", input.source.setAbsoluteValue(input.enter, false).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        Runtime::BindingCaptureSettings settings{
+            .source = Runtime::BindingSourceMode::Chord,
+            .gesture = Action::Types::Binding::Press{},
+        };
+        const auto bindStatus = actions.bindCapturedControl(Runtime::RebindTarget::ButtonTest, Runtime::BindingEditMode::Replace, settings);
+        static_cast<void>(context.expectTrue(
+            "captured key can be bound later with explicit settings",
+            bindStatus.ok() && actions.capturedControl() == nullptr && bindingCount(actions, "test.button") == 1));
+    }
+
     void testUnboundActionCapturesAxis(TestSupport::Context &context)
     {
         Runtime::RuntimeActions actions;
@@ -586,7 +659,7 @@ namespace
         }
 
         std::optional<Action::Types::Binding::CaptureState> notice{};
-        for(std::size_t tick = 0; tick < 12 && !notice.has_value(); ++tick)
+        for(std::size_t tick = 0; tick < 14 && !notice.has_value(); ++tick)
         {
             if(!updateFrame(context, input, actions))
             {
@@ -648,6 +721,95 @@ namespace
         static_cast<void>(context.expectTrue(
             "bound axis clears the Vector2 X component",
             actionValue != nullptr && std::abs(actionValue->x) < 0.001F && std::abs(actionValue->y) < 0.001F));
+    }
+
+    void testScalarCapturesNonCenteringAbsoluteAxis(TestSupport::Context &context)
+    {
+        Runtime::RuntimeActions actions;
+        if(!context.expectTrue("runtime action map initializes", actions.initialize().ok()))
+        {
+            return;
+        }
+
+        InputFixture input;
+        if(!context.expectTrue("synthetic Input fixture starts", input.start()) ||
+           !context.expectTrue("scalar axis baseline publishes", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.0F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        Runtime::BindingCaptureSettings settings{
+            .source = Runtime::BindingSourceMode::ContinuousValue,
+            .reporting = Input::Types::ReportingMode::Absolute,
+        };
+        if(!context.expectTrue(
+               "Scalar axis capture starts",
+               actions.beginCapture(input.frame, Runtime::RebindTarget::ScalarTest, Runtime::BindingEditMode::Replace, settings).ok()) ||
+           !context.expectTrue(
+               "Scalar axis moves to a non-neutral position",
+               input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.8F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        std::optional<Action::Types::Binding::CaptureState> notice{};
+        for(std::size_t tick = 0; tick < 12; ++tick)
+        {
+            if(!updateFrame(context, input, actions))
+            {
+                return;
+            }
+            notice = actions.takeCaptureNotice();
+        }
+        if(!context.expectTrue(
+               "Scalar capture waits for 0.2 seconds without neutral return",
+               !notice.has_value() && bindingCount(actions, "test.scalar") == 0))
+        {
+            return;
+        }
+
+        if(!updateFrame(context, input, actions))
+        {
+            return;
+        }
+        notice = actions.takeCaptureNotice();
+        if(!context.expectTrue("Scalar capture completes after the quiet interval", notice == Action::Types::Binding::CaptureState::Captured))
+        {
+            return;
+        }
+        if(!updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        const auto binding = std::find_if(
+            actions.bindings().begin(),
+            actions.bindings().end(),
+            [](const Action::Types::Binding::Info &candidate)
+            {
+                return candidate.definition.actionKey == "test.scalar";
+            });
+        const auto *value = binding == actions.bindings().end() ? nullptr : std::get_if<Action::Types::Binding::Value>(&binding->definition.source);
+        if(!context.expectTrue(
+               "captured axis becomes a Scalar value binding",
+               value != nullptr && value->target == Action::Types::ActionComponent::Scalar && value->sourceComponent == 0))
+        {
+            return;
+        }
+
+        if(!context.expectTrue("Scalar binding resolves", actions.bindingStatus(binding->id) == Action::Types::Binding::Status::Ready) ||
+           !context.expectTrue("bound Scalar axis updates", input.source.setAbsoluteValue(input.axis, Input::Types::Value{0.65F}).ok()) ||
+           !updateFrame(context, input, actions))
+        {
+            return;
+        }
+
+        const Action::Types::ActionState *state = actions.scalarTestState();
+        const float *scalar = state == nullptr ? nullptr : std::get_if<float>(&state->value);
+        static_cast<void>(
+            context.expectTrue("Scalar action reports its absolute axis value", scalar != nullptr && std::abs(*scalar - 0.65F) < 0.001F));
     }
 
     void testButtonBindingContributesToVector2(TestSupport::Context &context)
@@ -750,7 +912,7 @@ namespace
             }
 
             std::optional<Action::Types::Binding::CaptureState> notice{};
-            for(std::size_t tick = 0; tick < 12 && !notice.has_value(); ++tick)
+            for(std::size_t tick = 0; tick < 14 && !notice.has_value(); ++tick)
             {
                 if(!updateFrame(context, input, actions))
                 {
@@ -937,7 +1099,7 @@ namespace
         }
 
         std::optional<Action::Types::Binding::CaptureState> notice{};
-        for(std::size_t tick = 0; tick < 12 && !notice.has_value(); ++tick)
+        for(std::size_t tick = 0; tick < 14 && !notice.has_value(); ++tick)
         {
             if(!updateFrame(context, input, actions))
             {
@@ -1032,7 +1194,9 @@ namespace
         runner.runSuite("Runtime fixed Exit and button test", testFixedExitAndRebindableButtonAction);
         runner.runSuite("Runtime action shortcuts", testRuntimeShortcutActions);
         runner.runSuite("Runtime profile editing", testUnboundActionSupportsAddAndReplace);
+        runner.runSuite("Runtime inspect then bind capture", testCapturedControlCanBeInspectedThenBound);
         runner.runSuite("Runtime axis-to-Vector2 binding", testUnboundActionCapturesAxis);
+        runner.runSuite("Runtime axis-to-Scalar binding", testScalarCapturesNonCenteringAbsoluteAxis);
         runner.runSuite("Runtime button-to-Vector2 binding", testButtonBindingContributesToVector2);
         runner.runSuite("Runtime two-axis Vector2 binding", testVector2AcceptsTwoAxisBindings);
         runner.runSuite("Runtime capture recovery", testRuntimeCaptureResumesAfterInputDiscontinuity);

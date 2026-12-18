@@ -357,6 +357,26 @@ namespace GameWIP::Game::RuntimeDiagnostics
                 source);
         }
 
+        [[nodiscard]] std::string capturedSummary(const Binding::Captured &captured)
+        {
+            if(const auto *chord = std::get_if<Binding::CapturedChord>(&captured.source); chord != nullptr)
+            {
+                std::string text;
+                for(const Binding::ControlSelector &control : chord->controls)
+                {
+                    if(!text.empty())
+                    {
+                        text.append(" + ");
+                    }
+                    text.append(controlLabel(control));
+                }
+                return text.empty() ? "no controls" : text;
+            }
+
+            const Binding::CapturedValue &value = std::get<Binding::CapturedValue>(captured.source);
+            return std::format("{} component {} ({})", controlLabel(value.control), value.component, Format::reportingMode(value.reporting));
+        }
+
         [[nodiscard]] std::string_view sourceKind(const Binding::Source &source) noexcept
         {
             if(std::holds_alternative<Binding::Chord>(source))
@@ -400,6 +420,17 @@ namespace GameWIP::Game::RuntimeDiagnostics
                 Logger::number(binding.id.value),
                 source);
         }
+    }
+
+    void logCapturedActionControl(const Action::Types::Binding::Captured &captured)
+    {
+        if(!Logger::shouldLog(Logger::Types::Level::Info, LogArea::Runtime))
+        {
+            return;
+        }
+
+        const std::string source = capturedSummary(captured);
+        Logger::info(LogArea::Runtime, "Captured input: {}", source);
     }
 
     void logAppliedActionBinding(const Action::Types::Binding::Info &binding, std::string_view editMode, std::size_t removedBindingCount)

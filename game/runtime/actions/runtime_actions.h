@@ -20,6 +20,7 @@ namespace GameWIP::Game::Runtime
     enum class RebindTarget : std::uint8_t
     {
         ButtonTest,
+        ScalarTest,
         Vector2Test
     };
 
@@ -50,10 +51,11 @@ namespace GameWIP::Game::Runtime
     struct TestValueChanges
     {
         bool button = false;  ///< The Button test action changed.
+        bool scalar = false;  ///< The Scalar test action changed.
         bool vector2 = false; ///< The Vector2 test action changed.
     };
 
-    /// @brief Source and trigger choices retained for one runtime binding capture.
+    /// @brief Source, trigger, and value choices for creating a runtime test binding.
     struct BindingCaptureSettings
     {
         BindingSourceMode source = BindingSourceMode::Automatic;                                          ///< Source class recorded by capture.
@@ -97,12 +99,27 @@ namespace GameWIP::Game::Runtime
             const GameWIP::Input::Types::Frame &frame,
             std::span<const GameWIP::Input::Types::DeviceInfo> devices);
 
-        /// @brief Starts a binding capture after the supplied baseline frame.
+        /// @brief Captures input and applies it with the supplied binding settings.
         [[nodiscard]] GameWIP::Status::Types::Result<void> beginCapture(
             const GameWIP::Input::Types::Frame &baseline,
             RebindTarget target,
             BindingEditMode editMode,
             BindingCaptureSettings settings = {});
+
+        /// @brief Captures a control for inspection without editing the profile.
+        [[nodiscard]] GameWIP::Status::Types::Result<void> beginControlCapture(const GameWIP::Input::Types::Frame &baseline);
+
+        /// @brief Returns a completed control capture before it is bound or discarded.
+        [[nodiscard]] const GameWIP::Action::Types::Binding::Captured *capturedControl() const noexcept;
+
+        /// @brief Applies a completed control capture to a test action.
+        [[nodiscard]] GameWIP::Status::Types::Result<void> bindCapturedControl(
+            RebindTarget target,
+            BindingEditMode editMode,
+            BindingCaptureSettings settings);
+
+        /// @brief Discards a completed control capture without editing the profile.
+        void discardCapturedControl() noexcept;
 
         /// @brief Consumes the request raised by the runtime rebind action.
         [[nodiscard]] bool takeRebindRequest() noexcept;
@@ -133,6 +150,7 @@ namespace GameWIP::Game::Runtime
 
         /// @brief Returns the latest aggregate value of the test action.
         [[nodiscard]] const GameWIP::Action::Types::ActionState *buttonTestState() const noexcept;
+        [[nodiscard]] const GameWIP::Action::Types::ActionState *scalarTestState() const noexcept;
         [[nodiscard]] const GameWIP::Action::Types::ActionState *vector2TestState() const noexcept;
 
         /// @brief Returns the current resolution status for one binding.
@@ -157,6 +175,13 @@ namespace GameWIP::Game::Runtime
             std::span<const GameWIP::Input::Types::DeviceInfo> devices,
             GameWIP::Action::Types::Seconds elapsed,
             bool dispatchCallbacks);
+        [[nodiscard]] GameWIP::Status::Types::Result<void> startCapture(
+            const GameWIP::Input::Types::Frame &baseline,
+            GameWIP::Action::Types::Binding::CaptureOptions options,
+            RebindTarget target,
+            BindingEditMode editMode,
+            BindingCaptureSettings settings,
+            bool deferBinding);
         [[nodiscard]] GameWIP::Status::Types::Result<void> applyCapturedBinding();
         [[nodiscard]] GameWIP::Status::Types::Result<void> setCaptureContextActive(bool active);
         [[nodiscard]] GameWIP::Status::Types::Result<void> finishCapture(GameWIP::Action::Types::Binding::CaptureState state);
@@ -173,6 +198,7 @@ namespace GameWIP::Game::Runtime
         GameWIP::Action::Processor processor_{};
         std::unique_ptr<GameWIP::Action::BindingCapture> capture_{};
         GameWIP::Action::Types::ActionId buttonTestAction_{};
+        GameWIP::Action::Types::ActionId scalarTestAction_{};
         GameWIP::Action::Types::ActionId vector2TestAction_{};
         GameWIP::Action::Types::ContextId primaryContext_{};
         GameWIP::Action::Types::ContextId captureContext_{};
@@ -185,5 +211,7 @@ namespace GameWIP::Game::Runtime
         std::optional<AppliedBinding> appliedBinding_{};
         bool captureProgressNotice_ = false;
         bool captureActive_ = false;
+        bool captureDeferredBinding_ = false;
+        bool capturedControlPending_ = false;
     };
 } // namespace GameWIP::Game::Runtime

@@ -458,10 +458,10 @@ namespace GameWIP::Action::Types
 
             // Capture timing and limits
             Seconds timeout{5.0F};                 ///< Maximum duration before an unfinished capture times out.
-            Seconds axisSettleTime{0.15F};         ///< Quiet time required after an axis returns to neutral.
+            Seconds axisSettleTime{0.2F};          ///< Quiet time required after an absolute or relative axis stops moving.
             std::size_t maximumChordControls = 8;  ///< Maximum controls retained in one chord.
             float axisActivationThreshold = 0.25F; ///< Normalized movement required to begin absolute-axis capture.
-            float axisReleaseThreshold = 0.10F;    ///< Normalized movement treated as neutral after axis capture.
+            float axisSettleThreshold = 0.01F;     ///< Smallest normalized change that restarts settling for calibrated axes.
 
             /// @brief Checks whether filters and timing limits are valid.
             [[nodiscard]] bool isValid() const noexcept
@@ -471,8 +471,8 @@ namespace GameWIP::Action::Types
                        (!reporting.has_value() || *reporting <= Input::Types::ReportingMode::Relative) && timeout.count() > 0.0F &&
                        std::isfinite(axisSettleTime.count()) && axisSettleTime.count() > 0.0F && axisSettleTime <= timeout &&
                        maximumChordControls > 0 && maximumChordControls <= 32 && std::isfinite(axisActivationThreshold) &&
-                       axisActivationThreshold > 0.0F && axisActivationThreshold <= 1.0F && std::isfinite(axisReleaseThreshold) &&
-                       axisReleaseThreshold >= 0.0F && axisReleaseThreshold < axisActivationThreshold;
+                       axisActivationThreshold > 0.0F && axisActivationThreshold <= 1.0F && std::isfinite(axisSettleThreshold) &&
+                       axisSettleThreshold >= 0.0F && axisSettleThreshold < 1.0F;
             }
         };
 

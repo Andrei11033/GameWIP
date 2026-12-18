@@ -170,9 +170,13 @@ unresolved because its ordinal is local to that device.
 Capture completes when all captured instances are released. An existing frame
 supplied when capture starts establishes the event boundary, so events already
 observed by the game are not replayed. An absolute numeric capture selects the
-component with the greatest normalized excursion and completes after it returns
-near neutral and settles. A relative numeric capture selects the component
-with the greatest accumulated movement and completes after a quiet interval.
+component with the greatest normalized excursion and completes after movement
+stays within the settle threshold for the settle interval; it does not need to
+return to neutral. Changes below the threshold do not reset settling for controls
+with known numeric ranges; the default threshold is 1% of the descriptor scale.
+Uncalibrated controls require an unchanged value. The default settle interval is
+0.2 seconds. Relative capture selects the component with the greatest accumulated
+absolute movement and completes after a quiet interval.
 Descriptor ranges are used to compare absolute controls with different native
 scales. Captures time out without a result if they remain incomplete, and an
 Input discontinuity discards the partial candidate and places capture in a
@@ -181,6 +185,37 @@ continues to elapse during recovery. Captured selectors preserve weak identity
 status when device or control descriptors cannot safely identify a control
 across reconnects. A first observed active Boolean report can begin capture
 even when Input has not yet established a prior released-state baseline.
+
+Capture and binding are separate operations. `BindingCapture` returns a
+`CapturedChord` or `CapturedValue`; it never changes a profile. Keep the capture
+object alive while the application displays the result or asks how to use it.
+Only commit a profile edit after the user or game accepts the choice:
+
+```cpp
+const Action::Types::Binding::Captured *captured = capture.result();
+if(captured == nullptr)
+{
+    return;
+}
+
+if(const auto *chord = std::get_if<Action::Types::Binding::CapturedChord>(&captured->source))
+{
+    auto binding = profile.bind("player.jump", "gameplay")
+                       .chord(chord->controls, Action::Types::Binding::Press{})
+                       .commit();
+}
+else if(const auto *value = std::get_if<Action::Types::Binding::CapturedValue>(&captured->source))
+{
+    auto binding = profile.bind("player.look", "gameplay")
+                       .value(value->control, value->component, Action::Types::ActionComponent::X)
+                       .commit();
+}
+```
+
+The caller can instead keep the captured control for display, offer threshold
+or value settings, or discard it without touching the profile. A numeric
+component's reporting mode is included in `CapturedValue`, so the caller does
+not need to ask the user to select absolute versus relative input again.
 
 ## Related pages
 

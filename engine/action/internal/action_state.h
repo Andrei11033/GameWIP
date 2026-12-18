@@ -129,7 +129,6 @@ namespace GameWIP::Action::Internal
         double center = 0.0;
         double scale = 0.0;
         double movement = 0.0;
-        double currentMovement = 0.0;
         bool calibrated = false;
     };
 

@@ -284,7 +284,7 @@ namespace GameWIP::Action
     // Binding capture
     // ------------------------------------------------------------
 
-    /// @brief Captures one discrete control, an unordered chord, or a numeric component for profile editing.
+    /// @brief Captures one discrete control, an unordered chord, or a numeric component without editing a profile.
     class ACTION_EXPORT BindingCapture final
     {
     public:

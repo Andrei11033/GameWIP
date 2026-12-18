@@ -65,6 +65,8 @@ void testBindingCapture(TestSupport::Context &context)
     numericModeState = numericModeCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.0F));
     static_cast<void>(fixture.capture());
+    numericModeState = numericModeCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(fixture.capture());
     numericModeState = numericModeCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.05F});
     static_cast<void>(context.expectTrue(
         "numeric-only capture accepts axis movement",
@@ -92,6 +94,8 @@ void testBindingCapture(TestSupport::Context &context)
     static_cast<void>(fixture.capture());
     absoluteAxisState = absoluteAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.0F));
+    static_cast<void>(fixture.capture());
+    absoluteAxisState = absoluteAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(fixture.capture());
     absoluteAxisState = absoluteAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.05F});
     const Action::Types::Binding::Captured *absoluteAxis = absoluteAxisCapture.result();
@@ -273,7 +277,6 @@ void testBindingCapture(TestSupport::Context &context)
         .timeout = Action::Types::Seconds{2.0F},
         .axisSettleTime = Action::Types::Seconds{0.05F},
         .axisActivationThreshold = 0.25F,
-        .axisReleaseThreshold = 0.10F,
     };
     auto axisCaptureResult = Action::BindingCapture::create(fixture.frame, axisOptions);
     if(!context.expectTrue("axis capture starts", axisCaptureResult.ok()))
@@ -295,7 +298,7 @@ void testBindingCapture(TestSupport::Context &context)
     static_cast<void>(fixture.capture());
     axisState = axisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
     static_cast<void>(context.expectTrue(
-        "axis movement starts capture and waits for neutral",
+        "axis movement starts capture and waits to settle",
         axisState.ok() && axisState.value() == Action::Types::Binding::CaptureState::Collecting && axisCapture.result() == nullptr));
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 0.0F));
@@ -306,15 +309,55 @@ void testBindingCapture(TestSupport::Context &context)
     static_cast<void>(axisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.02F}));
     static_cast<void>(fixture.capture());
     axisState = axisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.02F});
+    static_cast<void>(fixture.capture());
+    axisState = axisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.02F});
     const Action::Types::Binding::Captured *axisResult = axisCapture.result();
     const auto *axis = axisResult == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedValue>(&axisResult->source);
     static_cast<void>(context.expectTrue(
-        "axis capture completes after returning to neutral",
+        "axis capture completes after settling at neutral",
         axisState.ok() && axisState.value() == Action::Types::Binding::CaptureState::Captured && axis != nullptr));
     static_cast<void>(context.expectTrue(
         "greatest normalized component movement wins",
         axis != nullptr && axis->control.element.persistentKey == "axis-second" && axis->component == 0 &&
             axis->reporting == Input::Types::ReportingMode::Absolute));
+
+    // A non-centering absolute control completes after a quiet interval.
+    Action::Types::Binding::CaptureOptions heldAxisOptions = axisOptions;
+    heldAxisOptions.axisSettleTime = Action::Types::Seconds{0.2F};
+    auto heldAxisCaptureResult = Action::BindingCapture::create(fixture.frame, heldAxisOptions);
+    if(!context.expectTrue("non-centering axis capture starts", heldAxisCaptureResult.ok()))
+    {
+        return;
+    }
+    Action::BindingCapture heldAxisCapture = std::move(heldAxisCaptureResult).value();
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 50.0F));
+    static_cast<void>(fixture.capture());
+    auto heldAxisState = heldAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(context.expectTrue(
+        "non-centering axis movement starts capture",
+        heldAxisState.ok() && heldAxisState.value() == Action::Types::Binding::CaptureState::Collecting));
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.axis, 50.5F));
+    static_cast<void>(fixture.capture());
+    heldAxisState = heldAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.02F});
+    for(std::size_t tick = 0; tick < 8; ++tick)
+    {
+        static_cast<void>(fixture.capture());
+        heldAxisState = heldAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.02F});
+    }
+    static_cast<void>(context.expectTrue(
+        "absolute axis capture waits for the full quiet interval",
+        heldAxisState.ok() && heldAxisState.value() == Action::Types::Binding::CaptureState::Collecting));
+    for(std::size_t tick = 0; tick < 2; ++tick)
+    {
+        static_cast<void>(fixture.capture());
+        heldAxisState = heldAxisCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.02F});
+    }
+    const Action::Types::Binding::Captured *heldAxisResult = heldAxisCapture.result();
+    const auto *heldAxis = heldAxisResult == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedValue>(&heldAxisResult->source);
+    static_cast<void>(context.expectTrue(
+        "absolute axis capture completes after a quiet deflection",
+        heldAxisState.ok() && heldAxisState.value() == Action::Types::Binding::CaptureState::Captured && heldAxis != nullptr &&
+            heldAxis->control.element.persistentKey == "axis"));
 
     // Relative controls finish after movement stops instead of waiting for a neutral value.
     auto relativeCaptureResult = Action::BindingCapture::create(fixture.frame, axisOptions);

@@ -87,7 +87,9 @@ namespace GameWIP::Game::Runtime::Internal
             std::string_view actionKey,
             std::string_view controlName)
         {
-            const Action::Types::ActionState *state = actionKey == "test.button" ? actions.buttonTestState() : actions.vector2TestState();
+            const Action::Types::ActionState *state = actionKey == "test.button"   ? actions.buttonTestState()
+                                                      : actionKey == "test.scalar" ? actions.scalarTestState()
+                                                                                   : actions.vector2TestState();
             const std::string value = state == nullptr ? "unavailable" : InputFormat::value(state->value);
             return std::format(
                 "Control: {}\nBinding: {}\nAction value: {}\nClose or cancel this window to stop monitoring.",
