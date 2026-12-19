@@ -91,7 +91,7 @@ namespace GameWIP::Input::Platform::Win32
         }
     }
 
-    void resetAttachmentBackendStatuses(AttachmentState &attachment) noexcept
+    static void resetAttachmentBackendStatuses(AttachmentState &attachment) noexcept
     {
         if(attachment.state == nullptr)
         {
