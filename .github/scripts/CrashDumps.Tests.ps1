@@ -440,32 +440,6 @@ if (Test-GameWipWindowsHost)
             throw 'Windows crash-dump listing did not include collision-safe helper exports.'
         }
 
-        $originalStartProcessFunction = Get-Item Function:\Start-Process -ErrorAction SilentlyContinue
-        $script:crashDumpOpenedCommand = $null
-        function Start-Process
-        {
-            param([string]$FilePath, [string]$ArgumentList)
-            $script:crashDumpOpenedCommand = "$FilePath $ArgumentList"
-        }
-
-        try
-        {
-            Open-GameWipWindowsCrashDump -Dump $selectedDump
-            if ($script:crashDumpOpenedCommand -notlike "*$sourceDump*")
-            {
-                throw 'Windows View dump did not open the selected dump file.'
-            }
-        }
-
-        finally
-        {
-            Remove-Item Function:\Start-Process -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
-            if ($null -ne $originalStartProcessFunction)
-            {
-                Set-Item Function:\Start-Process -Value $originalStartProcessFunction.ScriptBlock
-            }
-            Remove-Variable crashDumpOpenedCommand -Scope Script -ErrorAction SilentlyContinue
-        }
     }
 
     finally

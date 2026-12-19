@@ -845,7 +845,7 @@ foreach ($compatibility in $expectedToolSemantics.Keys)
 
 $expectedMenuIds = @(
     'root', 'development', 'validation', 'quality', 'hygiene', 'tools', 'tool-updates',
-    'git-workspace', 'github-workflows', 'advanced', 'advanced-validation', 'dependencies',
+    'git-workspace', 'github-workflows', 'advanced', 'advanced-validation', 'dependencies', 'dependency-updates',
     'unicode-data', 'hid-usage-data', 'run-history', 'crash-dumps'
 )
 $actualMenuIds = @($CommandConfig.Menus | ForEach-Object { [string]$_.Id })
