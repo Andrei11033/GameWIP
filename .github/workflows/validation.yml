@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 env:
-  GAMEWIP_CLANG_FORMAT_VERSION: 23.1.5
+  GAMEWIP_CLANG_FORMAT_VERSION: 23.1.8
 
 concurrency:
   group: validation-${{ github.ref }}
