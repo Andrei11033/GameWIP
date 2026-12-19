@@ -11,7 +11,6 @@
 #include "input/platform/win32/internal/unicode.h"
 
 #include <algorithm>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -42,7 +41,21 @@ namespace GameWIP::Input::Platform::Win32
             {
                 address = GetProcAddress(module, MAKEINTRESOURCEA(ordinal));
             }
-            return std::bit_cast<Function>(address);
+            if(address == nullptr)
+            {
+                return nullptr;
+            }
+
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-function-type"
+#endif
+            // GetProcAddress returns FARPROC; callers provide the symbol's actual signature.
+            const Function function = reinterpret_cast<Function>(address); // NOLINT(bugprone-bitwise-pointer-cast)
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+            return function;
         }
 
         [[nodiscard]] bool isEnabled(const AttachmentState &attachment) noexcept
