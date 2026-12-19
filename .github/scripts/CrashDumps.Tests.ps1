@@ -306,11 +306,11 @@ if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropS
         }
 
         $script:linuxReportedExecutable = $script:linuxFixtureExecutable
-        $debugOutput = @(Invoke-GameWipLinuxCrashDumpDebug -ProcessId 4242)
-        $debugCall = $script:linuxNativeCalls | Where-Object Name -eq 'crash-dumps-debug' | Select-Object -Last 1
-        if ($debugOutput.Count -ne 0 -or $null -eq $debugCall -or $debugCall.Arguments -notcontains '4242')
+        $analysisOutput = @(Invoke-GameWipLinuxCrashDumpAnalysis -ProcessId 4242)
+        $analysisCall = $script:linuxNativeCalls | Where-Object Name -eq 'crash-dump-analysis' | Select-Object -Last 1
+        if ($analysisOutput.Count -ne 0 -or $null -eq $analysisCall -or $analysisCall.Arguments -notcontains '4242')
         {
-            throw 'Linux View dump emitted unexpected pipeline output or missed coredumpctl debug for the selected PID.'
+            throw 'Linux crash-dump analysis emitted unexpected pipeline output or missed coredumpctl analysis for the selected PID.'
         }
 
         $firstLinuxExportOutput = @(Export-GameWipLinuxCrashDump -ProcessId 4242)
