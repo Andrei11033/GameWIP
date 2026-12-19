@@ -5,6 +5,8 @@
 #include "input/backends/game_input/win32/backend_policy.h"
 #include "input/backends/game_input/win32/internal/provider.h"
 
+GameWIP::Input::Internal::Backends::Module gamewip_input_backend_game_input() noexcept;
+
 GameWIP::Input::Internal::Backends::Module gamewip_input_backend_game_input() noexcept
 {
     using namespace GameWIP::Input;
