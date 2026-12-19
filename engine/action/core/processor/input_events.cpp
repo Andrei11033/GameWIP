@@ -16,7 +16,7 @@ namespace GameWIP::Action::Internal
     // Control matching and state updates
     // ------------------------------------------------------------
 
-    [[nodiscard]] bool matchesEvent(const ResolvedControl &control, const Input::Types::Event &event) noexcept
+    [[nodiscard]] static bool matchesEvent(const ResolvedControl &control, const Input::Types::Event &event) noexcept
     {
         if(const auto *element = std::get_if<Input::Types::ElementEvent>(&event.data); element != nullptr)
         {
@@ -141,7 +141,7 @@ namespace GameWIP::Action::Internal
         }
     }
 
-    void updateControlFromEvent(ResolvedControl &control, const Input::Types::Event &event, bool contextEffective, bool &controlChanged)
+    static void updateControlFromEvent(ResolvedControl &control, const Input::Types::Event &event, bool contextEffective, bool &controlChanged)
     {
         controlChanged = false;
         const bool invalidated =
@@ -238,7 +238,7 @@ namespace GameWIP::Action::Internal
         controlChanged |= wasKnown != control.valueKnown || (control.valueKnown && previousValue != control.value);
     }
 
-    [[nodiscard]] bool isTextEvent(Input::Types::EventKind kind) noexcept
+    [[nodiscard]] static bool isTextEvent(Input::Types::EventKind kind) noexcept
     {
         return kind == Input::Types::EventKind::TextCommitted || kind == Input::Types::EventKind::CompositionStarted ||
                kind == Input::Types::EventKind::CompositionUpdated || kind == Input::Types::EventKind::CompositionFinished;
@@ -248,7 +248,7 @@ namespace GameWIP::Action::Internal
     // Text binding events
     // ------------------------------------------------------------
 
-    void processTextEvent(ProcessorState &state, const Input::Types::Event &event)
+    static void processTextEvent(ProcessorState &state, const Input::Types::Event &event)
     {
         if(!isTextEvent(event.kind))
         {
@@ -288,7 +288,7 @@ namespace GameWIP::Action::Internal
     // Control event dispatch
     // ------------------------------------------------------------
 
-    [[nodiscard]] bool eventDisconnectsDevice(const Input::Types::Event &event, Input::Types::DeviceId &device) noexcept
+    [[nodiscard]] static bool eventDisconnectsDevice(const Input::Types::Event &event, Input::Types::DeviceId &device) noexcept
     {
         if(event.kind != Input::Types::EventKind::DeviceDisconnected)
         {

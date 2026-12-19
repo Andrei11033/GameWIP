@@ -16,7 +16,7 @@ namespace GameWIP::Action::Internal
     // Trigger and control transitions
     // ------------------------------------------------------------
 
-    [[nodiscard]] bool thresholdEnter(const Types::Binding::AxisThreshold &threshold, float value) noexcept
+    [[nodiscard]] static bool thresholdEnter(const Types::Binding::AxisThreshold &threshold, float value) noexcept
     {
         switch(threshold.condition)
         {
@@ -32,7 +32,7 @@ namespace GameWIP::Action::Internal
         return false;
     }
 
-    [[nodiscard]] bool thresholdRemain(const Types::Binding::AxisThreshold &threshold, float value) noexcept
+    [[nodiscard]] static bool thresholdRemain(const Types::Binding::AxisThreshold &threshold, float value) noexcept
     {
         switch(threshold.condition)
         {
@@ -48,12 +48,15 @@ namespace GameWIP::Action::Internal
         return false;
     }
 
-    [[nodiscard]] bool thresholdReleased(const Types::Binding::AxisThreshold &threshold, float value) noexcept
+    [[nodiscard]] static bool thresholdReleased(const Types::Binding::AxisThreshold &threshold, float value) noexcept
     {
         return !thresholdRemain(threshold, value);
     }
 
-    [[nodiscard]] bool bindingRawActive(const Types::Binding::Definition &definition, const BindingRuntime &runtime, Input::Types::DeviceId device)
+    [[nodiscard]] static bool bindingRawActive(
+        const Types::Binding::Definition &definition,
+        const BindingRuntime &runtime,
+        Input::Types::DeviceId device)
     {
         if(const auto *chord = std::get_if<Types::Binding::Chord>(&definition.source); chord != nullptr)
         {
@@ -129,7 +132,10 @@ namespace GameWIP::Action::Internal
             });
     }
 
-    [[nodiscard]] bool anyChordControlHeld(const Types::Binding::Chord &chord, const BindingRuntime &runtime, Input::Types::DeviceId device) noexcept
+    [[nodiscard]] static bool anyChordControlHeld(
+        const Types::Binding::Chord &chord,
+        const BindingRuntime &runtime,
+        Input::Types::DeviceId device) noexcept
     {
         for(std::size_t selectorIndex = 0; selectorIndex < chord.controls.size(); ++selectorIndex)
         {
@@ -199,7 +205,7 @@ namespace GameWIP::Action::Internal
             });
     }
 
-    void setDeviceActive(
+    static void setDeviceActive(
         ProcessorState &state,
         std::size_t actionPosition,
         const Types::Binding::Info &info,
@@ -223,7 +229,7 @@ namespace GameWIP::Action::Internal
         refreshAction(state, actionPosition);
     }
 
-    void beginGesture(
+    static void beginGesture(
         ProcessorState &state,
         const Types::Binding::Info &info,
         BindingRuntime &binding,
@@ -273,7 +279,7 @@ namespace GameWIP::Action::Internal
         }
     }
 
-    void endGesture(
+    static void endGesture(
         ProcessorState &state,
         const Types::Binding::Info &info,
         BindingDeviceRuntime &device,
@@ -323,7 +329,7 @@ namespace GameWIP::Action::Internal
         device.triggerControl = {};
     }
 
-    void updateChordShadows(ProcessorState &state)
+    static void updateChordShadows(ProcessorState &state)
     {
         // Independent chords never shadow one another.
         if(state.map->definition.chordResolution != Types::Binding::ChordResolution::MostSpecific)
@@ -578,7 +584,7 @@ namespace GameWIP::Action::Internal
         }
     }
 
-    void resetActionBindings(ProcessorState &state, std::size_t actionIndex)
+    static void resetActionBindings(ProcessorState &state, std::size_t actionIndex)
     {
         const ActionDefinition &action = state.map->definition.actions[actionIndex];
         for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)

@@ -16,12 +16,12 @@ namespace GameWIP::Action::Internal
     // Selector matching and binding resolution
     // ------------------------------------------------------------
 
-    [[nodiscard]] bool numericKind(Input::Types::ValueKind kind) noexcept
+    [[nodiscard]] static bool numericKind(Input::Types::ValueKind kind) noexcept
     {
         return kind > Input::Types::ValueKind::Boolean && kind <= Input::Types::ValueKind::Spatial;
     }
 
-    [[nodiscard]] bool sourceAcceptsElement(
+    [[nodiscard]] static bool sourceAcceptsElement(
         const Types::Binding::Source &source,
         const ActionDefinition &action,
         const Input::Types::ElementInfo &element) noexcept
@@ -41,7 +41,7 @@ namespace GameWIP::Action::Internal
         return false;
     }
 
-    [[nodiscard]] std::size_t addDeviceRuntime(
+    [[nodiscard]] static std::size_t addDeviceRuntime(
         BindingRuntime &binding,
         Input::Types::DeviceId id,
         std::span<const BindingDeviceRuntime> previousDevices,
@@ -70,22 +70,22 @@ namespace GameWIP::Action::Internal
         return binding.devices.size() - 1;
     }
 
-    [[nodiscard]] bool selectorNeedsStrongDeviceIdentity(const Types::Binding::DeviceSelector &selector) noexcept
+    [[nodiscard]] static bool selectorNeedsStrongDeviceIdentity(const Types::Binding::DeviceSelector &selector) noexcept
     {
         return selector.singleDevice || selector.persistentKey.has_value();
     }
 
-    [[nodiscard]] bool hasStrongDeviceIdentity(const Input::Types::DeviceInfo &device) noexcept
+    [[nodiscard]] static bool hasStrongDeviceIdentity(const Input::Types::DeviceInfo &device) noexcept
     {
         return device.identityConfidence >= Input::Types::IdentityConfidence::ConnectionPath && !device.persistentKey.empty();
     }
 
-    [[nodiscard]] bool hasStrongControlIdentity(const Input::Types::ElementInfo &element) noexcept
+    [[nodiscard]] static bool hasStrongControlIdentity(const Input::Types::ElementInfo &element) noexcept
     {
         return !element.persistentKey.empty() || element.identity.isValid();
     }
 
-    [[nodiscard]] bool sameLogicalControl(
+    [[nodiscard]] static bool sameLogicalControl(
         const Input::Types::ControlIdentity &identity,
         Input::Types::ReportingMode reporting,
         const Input::Types::ElementInfo &candidate) noexcept
@@ -93,7 +93,7 @@ namespace GameWIP::Action::Internal
         return reporting == candidate.reporting && Helpers::sameIdentity(identity, candidate.identity);
     }
 
-    [[nodiscard]] bool alreadyResolved(
+    [[nodiscard]] static bool alreadyResolved(
         const BindingRuntime &runtime,
         std::uint32_t selectorIndex,
         Input::Types::DeviceId device,
@@ -109,7 +109,7 @@ namespace GameWIP::Action::Internal
             });
     }
 
-    void resolveBinding(
+    static void resolveBinding(
         const Types::Binding::Info &info,
         BindingRuntime &runtime,
         const MapState &map,
