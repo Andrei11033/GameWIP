@@ -97,13 +97,7 @@ namespace GameWIP::Action
     {
         if(this != &other)
         {
-            try
-            {
-                static_cast<void>(cancel());
-            }
-            catch(...)
-            {
-            }
+            static_cast<void>(cancel());
             state_ = std::move(other.state_);
         }
         return *this;
@@ -111,13 +105,7 @@ namespace GameWIP::Action
 
     BindingSession::~BindingSession()
     {
-        try
-        {
-            static_cast<void>(cancel());
-        }
-        catch(...)
-        {
-        }
+        static_cast<void>(cancel());
     }
 
     Result<BindingSession> BindingSession::createCaptureOnly(
@@ -126,7 +114,7 @@ namespace GameWIP::Action
         std::string_view actionKey,
         Types::Binding::CaptureOptions options)
     {
-        if(actionKey.empty() || actionKey.find('\0') != std::string_view::npos)
+        if(actionKey.empty() || actionKey.contains('\0'))
         {
             return Result<BindingSession>::failure(failure(Code::InvalidArgument));
         }

@@ -224,7 +224,7 @@ namespace GameWIP::Action
         Types::Binding::Gesture gesture,
         Types::Binding::ChordOrderPolicy orderPolicy)
     {
-        source_ = ChordView{.controls = controls, .gesture = std::move(gesture), .orderPolicy = orderPolicy};
+        source_ = ChordView{.controls = controls, .gesture = gesture, .orderPolicy = orderPolicy};
         return *this;
     }
 
@@ -236,7 +236,7 @@ namespace GameWIP::Action
         source_ = Types::Binding::Threshold{
             .control = std::move(control),
             .threshold = threshold,
-            .gesture = std::move(gesture),
+            .gesture = gesture,
         };
         return *this;
     }

@@ -40,7 +40,8 @@ void testChordResolution(TestSupport::Context &context)
     auto profileResult = map.makeDefaultProfile();
     if(!context.expectTrue(
            "chord map resolves",
-           singleAction.has_value() && chordAction.has_value() && fullChordAction.has_value() && profileResult.ok()))
+           singleAction.has_value() && chordAction.has_value() && fullChordAction.has_value() && profileResult.ok()) ||
+       !singleAction.has_value() || !chordAction.has_value() || !fullChordAction.has_value())
     {
         return;
     }
@@ -160,7 +161,8 @@ void testChordResolution(TestSupport::Context &context)
     const auto anyOrderAction = orderMap.findAction("any-order");
     const auto listedOrderAction = orderMap.findAction("listed-order");
     auto orderProfile = orderMap.makeDefaultProfile();
-    if(!context.expectTrue("chord order map resolves", anyOrderAction.has_value() && listedOrderAction.has_value() && orderProfile.ok()))
+    if(!context.expectTrue("chord order map resolves", anyOrderAction.has_value() && listedOrderAction.has_value() && orderProfile.ok()) ||
+       !anyOrderAction.has_value() || !listedOrderAction.has_value())
     {
         return;
     }

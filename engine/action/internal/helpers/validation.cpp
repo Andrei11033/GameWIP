@@ -19,7 +19,7 @@ namespace GameWIP::Action::Internal::Helpers
 
         [[nodiscard]] bool validKey(std::string_view key) noexcept
         {
-            return !key.empty() && key.find('\0') == std::string_view::npos;
+            return !key.empty() && !key.contains('\0');
         }
 
         [[nodiscard]] bool validDuration(Types::Seconds duration, bool allowZero = false) noexcept
@@ -97,12 +97,12 @@ namespace GameWIP::Action::Internal::Helpers
             const auto categories = static_cast<std::uint8_t>(selector.device.categories);
             const bool deviceValid =
                 (!selector.device.persistentKey.has_value() ||
-                 (!selector.device.persistentKey->empty() && selector.device.persistentKey->find('\0') == std::string::npos)) &&
+                 (!selector.device.persistentKey->empty() && !selector.device.persistentKey->contains('\0'))) &&
                 (!selector.device.origin.has_value() || *selector.device.origin <= Input::Types::DeviceOrigin::OperatingSystemService) &&
                 (categories & static_cast<std::uint8_t>(~knownDeviceCategories)) == 0;
             const bool elementValid =
                 (!selector.element.persistentKey.has_value() ||
-                 (!selector.element.persistentKey->empty() && selector.element.persistentKey->find('\0') == std::string::npos)) &&
+                 (!selector.element.persistentKey->empty() && !selector.element.persistentKey->contains('\0'))) &&
                 (!selector.element.standard.has_value() || selector.element.standard->isValid()) &&
                 (!selector.element.hid.has_value() || selector.element.hid->isValid()) &&
                 (!selector.element.controlKind.has_value() || Input::Types::validControlKind(*selector.element.controlKind)) &&

@@ -7,8 +7,8 @@
 
 namespace GameWIP::Input::Internal::Helpers
 {
-    using Status = GameWIP::Status::Types::Status;
-    using Code = GameWIP::Status::Types::Code;
+    using GameWIP::Status::Types::Code;
+    using GameWIP::Status::Types::Status;
 
     /// ------------------------------------------------------------
     /// Status and ownership checks

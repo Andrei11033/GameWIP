@@ -254,7 +254,9 @@ not need to ask the user to select absolute versus relative input again.
 `BindingSession` is the convenience workflow when capture should also activate
 the map's exclusive binding-capture context. Use `createCaptureOnly()` to
 review the control before binding, or `createAndBind()` to apply a binding
-recipe automatically.
+recipe automatically. Destruction and move assignment release the context on a
+best-effort basis; call `cancel()` explicitly when the caller must inspect a
+release failure.
 
 `BindingCapture::isChordComplete(expected)` checks whether the controls observed
 so far match every expected selector. Each expected selector must match a

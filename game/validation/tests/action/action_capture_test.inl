@@ -184,10 +184,11 @@ void testBindingCapture(TestSupport::Context &context)
         buttonState.ok() && buttonState.value() == Action::Types::Binding::CaptureState::Captured && chord != nullptr &&
             chord->controls.size() == 2));
     static_cast<void>(context.expectTrue("completed chord still matches its expected selectors", buttonCapture.isChordComplete(expectedChord)));
+    const auto firstChordHid = chord != nullptr && chord->controls.size() == 2 ? chord->controls[0].element.hid : std::nullopt;
     static_cast<void>(context.expectTrue(
         "captured chord keeps press order",
-        chord != nullptr && chord->controls[0].element.hid.has_value() && chord->controls[0].element.hid->usagePage == 0x07 &&
-            chord->controls[0].element.hid->usage == 0x04 && chord->controls[1].element.persistentKey == "key-b"));
+        chord != nullptr && chord->controls.size() == 2 && firstChordHid.has_value() && firstChordHid->usagePage == 0x07 &&
+            firstChordHid->usage == 0x04 && chord->controls[1].element.persistentKey == "key-b"));
     static_cast<void>(context.expectTrue(
         "weak device identity is reported instead of guessed",
         buttonResult != nullptr && buttonResult->status == Action::Types::Binding::Status::WeakIdentity));
@@ -782,11 +783,12 @@ void testBindingSession(TestSupport::Context &context)
 
     const auto *capturedChord =
         session.captured() == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedChord>(&session.captured()->source);
+    const auto capturedFirstHid =
+        capturedChord != nullptr && capturedChord->controls.size() == 2 ? capturedChord->controls[0].element.hid : std::nullopt;
     static_cast<void>(context.expectTrue(
         "captured chord keeps the controls in press order",
-        capturedChord != nullptr && capturedChord->controls.size() == 2 && capturedChord->controls[0].element.hid.has_value() &&
-            capturedChord->controls[0].element.hid->usagePage == 0x07 && capturedChord->controls[0].element.hid->usage == 0x04 &&
-            capturedChord->controls[1].element.persistentKey == "key-b"));
+        capturedChord != nullptr && capturedChord->controls.size() == 2 && capturedFirstHid.has_value() && capturedFirstHid->usagePage == 0x07 &&
+            capturedFirstHid->usage == 0x04 && capturedChord->controls[1].element.persistentKey == "key-b"));
 
     const auto edit = session.bindCaptured(
         Action::Types::Binding::Chord{
@@ -800,11 +802,11 @@ void testBindingSession(TestSupport::Context &context)
     const auto *storedChord = processor.profile().bindings().empty()
                                   ? nullptr
                                   : std::get_if<Action::Types::Binding::Chord>(&processor.profile().bindings().front().definition.source);
+    const auto storedFirstHid = storedChord != nullptr && storedChord->controls.size() == 2 ? storedChord->controls[0].element.hid : std::nullopt;
     static_cast<void>(context.expectTrue(
         "captured press order is retained by an opted-in ordered binding",
         storedChord != nullptr && storedChord->orderPolicy == Action::Types::Binding::ChordOrderPolicy::ListedOrder &&
-            storedChord->controls.size() == 2 && storedChord->controls[0].element.hid.has_value() &&
-            storedChord->controls[0].element.hid->usagePage == 0x07 && storedChord->controls[0].element.hid->usage == 0x04 &&
+            storedChord->controls.size() == 2 && storedFirstHid.has_value() && storedFirstHid->usagePage == 0x07 && storedFirstHid->usage == 0x04 &&
             storedChord->controls[1].element.persistentKey == "key-b"));
     static_cast<void>(context.expectEq(
         "captured binding reports its weak synthetic device identity",

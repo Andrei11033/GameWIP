@@ -251,7 +251,7 @@ namespace GameWIP::Desktop::Platform
             text += minimumText;
             text += L", ";
             text += maximumText;
-            text += L"]";
+            text += L']';
             return true;
         }
 

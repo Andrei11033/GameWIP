@@ -111,7 +111,8 @@ void testValuesAndText(TestSupport::Context &context)
     auto profileResult = map.makeDefaultProfile();
     if(!context.expectTrue(
            "value action IDs resolve",
-           moveAction.has_value() && lookAction.has_value() && genericAction.has_value() && profileResult.ok()))
+           moveAction.has_value() && lookAction.has_value() && genericAction.has_value() && profileResult.ok()) ||
+       !moveAction.has_value() || !lookAction.has_value() || !genericAction.has_value())
     {
         return;
     }
@@ -218,7 +219,8 @@ void testValuesAndText(TestSupport::Context &context)
     Action::Map ambiguousValueMap = std::move(ambiguousValueMapResult).value();
     const auto ambiguousValueAction = ambiguousValueMap.findAction("ambiguous.value");
     auto ambiguousValueProfile = ambiguousValueMap.makeDefaultProfile();
-    if(!context.expectTrue("ambiguous value profile is created", ambiguousValueAction.has_value() && ambiguousValueProfile.ok()))
+    if(!context.expectTrue("ambiguous value profile is created", ambiguousValueAction.has_value() && ambiguousValueProfile.ok()) ||
+       !ambiguousValueAction.has_value())
     {
         return;
     }
@@ -275,7 +277,8 @@ void testValuesAndText(TestSupport::Context &context)
     Action::Map sourceDetailMap = std::move(sourceDetailMapResult).value();
     const auto sourceDetailActionId = sourceDetailMap.findAction("camera.delta");
     auto sourceDetailProfile = sourceDetailMap.makeDefaultProfile();
-    if(!context.expectTrue("source-detail relative action and profile resolve", sourceDetailActionId.has_value() && sourceDetailProfile.ok()))
+    if(!context.expectTrue("source-detail relative action and profile resolve", sourceDetailActionId.has_value() && sourceDetailProfile.ok()) ||
+       !sourceDetailActionId.has_value())
     {
         return;
     }
@@ -345,7 +348,9 @@ void testAbsoluteStateResynchronization(TestSupport::Context &context)
     auto profileResult = map.makeDefaultProfile();
     if(!context.expectTrue(
            "state resynchronization actions and profile resolve",
-           buttonAction.has_value() && scalarAction.has_value() && rawButtonAction.has_value() && rawVectorAction.has_value() && profileResult.ok()))
+           buttonAction.has_value() && scalarAction.has_value() && rawButtonAction.has_value() && rawVectorAction.has_value() &&
+               profileResult.ok()) ||
+       !buttonAction.has_value() || !scalarAction.has_value() || !rawButtonAction.has_value() || !rawVectorAction.has_value())
     {
         return;
     }
@@ -396,7 +401,7 @@ void testAbsoluteStateResynchronization(TestSupport::Context &context)
         };
     };
 
-    using EditMode = Action::Types::Binding::EditMode;
+    using Action::Types::Binding::EditMode;
     static_cast<void>(context.expectTrue("button bind is accepted", processor.bind(buttonBinding(), EditMode::Replace).ok()));
     static_cast<void>(context.expectTrue("scalar bind is accepted", processor.bind(scalarBinding(), EditMode::Replace).ok()));
     static_cast<void>(context.expectTrue("raw Boolean bind is accepted", processor.bind(rawButtonBinding(), EditMode::Replace).ok()));
@@ -563,7 +568,8 @@ void testNumericMappingLimits(TestSupport::Context &context)
     const auto largeAction = map.findAction("numeric.large");
     const auto radialAction = map.findAction("numeric.radial");
     auto profileResult = map.makeDefaultProfile();
-    if(!context.expectTrue("numeric limit actions and profile resolve", largeAction.has_value() && radialAction.has_value() && profileResult.ok()))
+    if(!context.expectTrue("numeric limit actions and profile resolve", largeAction.has_value() && radialAction.has_value() && profileResult.ok()) ||
+       !largeAction.has_value() || !radialAction.has_value())
     {
         return;
     }

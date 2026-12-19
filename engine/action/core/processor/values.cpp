@@ -370,7 +370,7 @@ namespace GameWIP::Action::Internal
             nextValue = std::monostate{};
         }
         // Store the aggregate and publish its transitions.
-        current.value = std::move(nextValue);
+        current.value = nextValue;
         current.active = held;
         current.activated |= !previous.active && current.active;
         current.deactivated |= previous.active && !current.active;

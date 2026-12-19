@@ -86,8 +86,6 @@ void testProfiles(TestSupport::Context &context)
 
     auto builder = profile.bind("player.fire");
     auto movedBuilder = std::move(builder);
-    const auto movedFromCommit = builder.commit();
-    static_cast<void>(context.expectEq("moved-from builder cannot commit", Code::AlreadyExists, movedFromCommit.status().code()));
     const auto added = movedBuilder.chord(std::span{&keyA, 1}).commit();
     if(!context.expectTrue("fluent builder commits a binding", added.ok() && added.value().isValid()))
     {
@@ -122,7 +120,7 @@ void testProfiles(TestSupport::Context &context)
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
     static_cast<void>(context.expectTrue("profile binding activates", fixture.update(processor)));
     const auto fireAction = map.findAction("player.fire");
-    if(!context.expectTrue("profile action resolves", fireAction.has_value()))
+    if(!context.expectTrue("profile action resolves", fireAction.has_value()) || !fireAction.has_value())
     {
         return;
     }

@@ -350,7 +350,7 @@ namespace
     {
         Action::Types::Binding::Chord chord{};
         chord.controls.assign(controls.begin(), controls.end());
-        chord.gesture = std::move(gesture);
+        chord.gesture = gesture;
         return {
             .actionKey = std::string(actionKey),
             .source = std::move(chord),

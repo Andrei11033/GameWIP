@@ -64,7 +64,7 @@ namespace GameWIP::Action::Internal
     void processInputEvent(
         ProcessorState &state,
         const Input::Types::Event &event,
-        std::span<const Input::Types::DeviceInfo> devices,
-        bool emitTrigger);
+        std::span<const Input::Types::DeviceInfo> descriptors,
+        bool intervalContinuous);
     void updateEffectiveContexts(ProcessorState &state);
 } // namespace GameWIP::Action::Internal

@@ -372,8 +372,10 @@ namespace GameWIP::Action
         /// @brief Transfers the capture and profile-edit state from another session.
         BindingSession(BindingSession &&) noexcept;
         /// @brief Cancels the current session and takes another session's state.
+        /// @details Cleanup is best-effort; call cancel() first when its result must be inspected.
         BindingSession &operator=(BindingSession &&) noexcept;
         /// @brief Releases the capture context if the session is still active.
+        /// @details Cleanup is best-effort; call cancel() first when its result must be inspected.
         ~BindingSession();
 
         /// @brief Starts a filtered capture whose result can be bound or inspected later.

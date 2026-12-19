@@ -274,7 +274,7 @@ namespace GameWIP::Action::Internal
                         }
                     }
 
-                    runtime.controls.push_back(std::move(resolvedControl));
+                    runtime.controls.push_back(resolvedControl);
                     static_cast<void>(addDeviceRuntime(runtime, device.id, previousDevices, preserveState));
                     ++inserted;
                 }
@@ -290,29 +290,21 @@ namespace GameWIP::Action::Internal
             }
         }
 
-        if(selectorCount == 0)
+        runtime.status = Types::Binding::Status::Ready;
+        if(selectorCount != 0)
         {
-            runtime.status = Types::Binding::Status::Ready;
-        }
-        else if(anySelectorAmbiguous)
-        {
-            runtime.status = Types::Binding::Status::Ambiguous;
-        }
-        else if(unscopedGenericSelector)
-        {
-            runtime.status = Types::Binding::Status::WeakIdentity;
-        }
-        else if(runtime.controls.empty() && anySelectorWeak)
-        {
-            runtime.status = Types::Binding::Status::WeakIdentity;
-        }
-        else if(!everySelectorMatched)
-        {
-            runtime.status = anyDeviceMatched ? Types::Binding::Status::ControlUnavailable : Types::Binding::Status::DeviceUnavailable;
-        }
-        else
-        {
-            runtime.status = Types::Binding::Status::Ready;
+            if(anySelectorAmbiguous)
+            {
+                runtime.status = Types::Binding::Status::Ambiguous;
+            }
+            else if(unscopedGenericSelector || (runtime.controls.empty() && anySelectorWeak))
+            {
+                runtime.status = Types::Binding::Status::WeakIdentity;
+            }
+            else if(!everySelectorMatched)
+            {
+                runtime.status = anyDeviceMatched ? Types::Binding::Status::ControlUnavailable : Types::Binding::Status::DeviceUnavailable;
+            }
         }
 
         // A chord cannot use the same physical control for separate selectors.

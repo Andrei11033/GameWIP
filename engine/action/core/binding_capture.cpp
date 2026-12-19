@@ -511,7 +511,7 @@ namespace GameWIP::Action
             }
             state.controls.push_back({
                 .ref = ref,
-                .releaseValue = std::move(releaseValue),
+                .releaseValue = releaseValue,
                 .active = true,
             });
             state.result.status = mergeStatus(state.result.status, bindingStatus);

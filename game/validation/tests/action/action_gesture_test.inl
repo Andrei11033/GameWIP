@@ -38,7 +38,8 @@ void testGesturesAndContexts(TestSupport::Context &context)
     auto profileResult = map.makeDefaultProfile();
     if(!context.expectTrue(
            "gesture map resolves and has a profile",
-           fireAction.has_value() && menuAction.has_value() && menuContext.has_value() && profileResult.ok()))
+           fireAction.has_value() && menuAction.has_value() && menuContext.has_value() && profileResult.ok()) ||
+       !fireAction.has_value() || !menuAction.has_value() || !menuContext.has_value())
     {
         return;
     }
@@ -120,7 +121,7 @@ void testDescriptorRefreshKeepsHeldControls(TestSupport::Context &context)
     Action::Map map = std::move(mapResult).value();
     const auto action = map.findAction("player.fire");
     auto profileResult = map.makeDefaultProfile();
-    if(!context.expectTrue("action and profile resolve", action.has_value() && profileResult.ok()))
+    if(!context.expectTrue("action and profile resolve", action.has_value() && profileResult.ok()) || !action.has_value())
     {
         return;
     }
@@ -200,7 +201,8 @@ void testUnknownInputBaseline(TestSupport::Context &context)
     const auto keyAction = map.findAction("key.press");
     const auto axisAction = map.findAction("axis.high");
     auto profileResult = map.makeDefaultProfile();
-    if(!context.expectTrue("baseline actions and profile resolve", keyAction.has_value() && axisAction.has_value() && profileResult.ok()))
+    if(!context.expectTrue("baseline actions and profile resolve", keyAction.has_value() && axisAction.has_value() && profileResult.ok()) ||
+       !keyAction.has_value() || !axisAction.has_value())
     {
         return;
     }
@@ -257,7 +259,7 @@ void testProfileApplyDuringContextChange(TestSupport::Context &context)
     Action::Map map = std::move(mapResult).value();
     const auto menu = map.findContext("menu");
     auto profileResult = map.makeDefaultProfile();
-    if(!context.expectTrue("context and profile resolve", menu.has_value() && profileResult.ok()))
+    if(!context.expectTrue("context and profile resolve", menu.has_value() && profileResult.ok()) || !menu.has_value())
     {
         return;
     }
@@ -342,7 +344,8 @@ void testGestureTiming(TestSupport::Context &context)
     auto profileResult = map.makeDefaultProfile();
     if(!context.expectTrue(
            "timed gesture actions resolve",
-           holdAction.has_value() && tapAction.has_value() && repeatAction.has_value() && zeroDelayRepeatAction.has_value() && profileResult.ok()))
+           holdAction.has_value() && tapAction.has_value() && repeatAction.has_value() && zeroDelayRepeatAction.has_value() && profileResult.ok()) ||
+       !holdAction.has_value() || !tapAction.has_value() || !repeatAction.has_value() || !zeroDelayRepeatAction.has_value())
     {
         return;
     }
@@ -425,7 +428,7 @@ void testThresholdHysteresis(TestSupport::Context &context)
     Action::Map map = std::move(mapResult).value();
     const auto action = map.findAction("throttle.active");
     auto profileResult = map.makeDefaultProfile();
-    if(!context.expectTrue("threshold action and profile resolve", action.has_value() && profileResult.ok()))
+    if(!context.expectTrue("threshold action and profile resolve", action.has_value() && profileResult.ok()) || !action.has_value())
     {
         return;
     }

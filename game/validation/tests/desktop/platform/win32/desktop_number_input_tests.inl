@@ -41,7 +41,7 @@ void testNumberInputDialog(TestSupport::Context &context)
                                           })
             .status()
             .code()));
-    description.message = std::string_view{"bad\0message", 12};
+    description.message = std::string_view{"bad\0message", 11};
     static_cast<void>(context.expectEq(
         "number prompt rejects embedded NUL",
         StatusCode::InvalidArgument,

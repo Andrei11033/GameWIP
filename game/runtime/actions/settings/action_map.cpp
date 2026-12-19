@@ -6,7 +6,7 @@
 namespace GameWIP::Game::Runtime::Settings
 {
     namespace Action = GameWIP::Action;
-    using ActionKind = Action::Types::ActionKind;
+    using Action::Types::ActionKind;
     namespace Binding = Action::Types::Binding;
 
     Action::MapDefinition actionMap(const ActionMapCallbacks &callbacks)

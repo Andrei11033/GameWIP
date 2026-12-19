@@ -192,7 +192,7 @@ namespace GameWIP::Action::Types
             {
                 constexpr std::uint8_t knownCategories = (1U << 7U) - 1U;
                 const auto categoryBits = static_cast<std::uint8_t>(categories);
-                return (!persistentKey.has_value() || (!persistentKey->empty() && persistentKey->find('\0') == std::string::npos)) &&
+                return (!persistentKey.has_value() || (!persistentKey->empty() && !persistentKey->contains('\0'))) &&
                        (!origin.has_value() || *origin <= Input::Types::DeviceOrigin::OperatingSystemService) &&
                        (categoryBits & static_cast<std::uint8_t>(~knownCategories)) == 0;
             }
@@ -220,7 +220,7 @@ namespace GameWIP::Action::Types
             {
                 const bool hasCriterion = persistentKey.has_value() || standard.has_value() || hid.has_value() || controlKind.has_value() ||
                                           valueKind.has_value() || reporting.has_value();
-                return hasCriterion && (!persistentKey.has_value() || (!persistentKey->empty() && persistentKey->find('\0') == std::string::npos)) &&
+                return hasCriterion && (!persistentKey.has_value() || (!persistentKey->empty() && !persistentKey->contains('\0'))) &&
                        (!standard.has_value() || standard->isValid()) && (!hid.has_value() || hid->isValid()) &&
                        (!controlKind.has_value() || Input::Types::validControlKind(*controlKind)) &&
                        (!valueKind.has_value() || *valueKind <= Input::Types::ValueKind::Spatial) &&
