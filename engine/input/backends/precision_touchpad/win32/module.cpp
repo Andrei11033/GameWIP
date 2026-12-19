@@ -10,6 +10,8 @@
 
 #include <dbt.h>
 
+GameWIP::Input::Internal::Backends::Module gamewip_input_backend_precision_touchpad() noexcept;
+
 namespace
 {
     using GameWIP::Input::Internal::SystemState;

@@ -10,6 +10,8 @@
 
 #include <new>
 
+GameWIP::Input::Internal::Backends::Module gamewip_input_backend_window_message() noexcept;
+
 namespace
 {
     using GameWIP::Input::Internal::SystemState;

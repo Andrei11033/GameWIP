@@ -5,6 +5,8 @@
 #include "input/backends/hid/win32/backend_policy.h"
 #include "input/backends/hid/win32/internal/provider.h"
 
+GameWIP::Input::Internal::Backends::Module gamewip_input_backend_hid() noexcept;
+
 namespace
 {
     using GameWIP::Input::Internal::SystemState;

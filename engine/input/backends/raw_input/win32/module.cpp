@@ -15,6 +15,8 @@
 #include <hidusage.h>
 #include <dbt.h>
 
+GameWIP::Input::Internal::Backends::Module gamewip_input_backend_raw_input() noexcept;
+
 namespace
 {
     using GameWIP::Input::Internal::SystemState;
