@@ -11,6 +11,7 @@
 #include "input/platform/win32/internal/unicode.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -41,7 +42,7 @@ namespace GameWIP::Input::Platform::Win32
             {
                 address = GetProcAddress(module, MAKEINTRESOURCEA(ordinal));
             }
-            return reinterpret_cast<Function>(address);
+            return std::bit_cast<Function>(address);
         }
 
         [[nodiscard]] bool isEnabled(const AttachmentState &attachment) noexcept
