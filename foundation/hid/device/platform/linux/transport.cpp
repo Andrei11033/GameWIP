@@ -453,6 +453,54 @@ namespace GameWIP::HID::Platform
                 return {};
             }
 
+            [[nodiscard]] Status setFeature(std::span<const std::byte> report) noexcept override
+            {
+                if(report.empty())
+                {
+                    return failure(Code::InvalidArgument);
+                }
+
+                std::span<const std::byte> request = report;
+                if(!usesReportIds_)
+                {
+                    if(report.size() + 1U > featureBuffer_.size())
+                    {
+                        return failure(Code::SizeLimitExceeded);
+                    }
+                    featureBuffer_.front() = std::byte{0};
+                    std::copy(report.begin(), report.end(), featureBuffer_.begin() + 1);
+                    request = std::span<const std::byte>(featureBuffer_).first(report.size() + 1U);
+                }
+                else
+                {
+                    if(std::to_integer<std::uint8_t>(report.front()) == 0)
+                    {
+                        return failure(Code::InvalidData, "A numbered Feature report requires a nonzero report ID.");
+                    }
+                    if(report.size() > featureBuffer_.size())
+                    {
+                        return failure(Code::SizeLimitExceeded);
+                    }
+                    std::copy(report.begin(), report.end(), featureBuffer_.begin());
+                    request = std::span<const std::byte>(featureBuffer_).first(report.size());
+                }
+                if(request.size() > 16383U)
+                {
+                    return failure(Code::SizeLimitExceeded, "The Linux HID Feature-report ioctl size limit was exceeded.");
+                }
+
+                const ssize_t written = ioctl(descriptor_.get(), HIDIOCSFEATURE(request.size()), request.data());
+                if(written < 0)
+                {
+                    return nativeFailure(Code::WriteFailed, "Writing a HID Feature report failed.");
+                }
+                if(static_cast<std::size_t>(written) != request.size())
+                {
+                    return failure(Code::PartialWrite, "The HID Feature report was only partially written.");
+                }
+                return {};
+            }
+
         private:
             UniqueFileDescriptor descriptor_{};
             bool usesReportIds_ = false;

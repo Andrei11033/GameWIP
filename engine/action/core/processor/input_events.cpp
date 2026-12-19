@@ -37,10 +37,12 @@ namespace GameWIP::Action::Internal
     // Absolute state resynchronization
     // ------------------------------------------------------------
 
-    void synchronizeAbsoluteControlStates(ProcessorState &state, const Input::Types::Frame &frame, bool force)
+    void synchronizeAbsoluteControlStates(
+        ProcessorState &state,
+        std::span<const Input::Types::ElementState> elementStates,
+        std::span<const Input::Types::ControlState> controlStates,
+        bool force)
     {
-        const std::span<const Input::Types::ControlState> aggregateStates = frame.controlStates();
-
         for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
         {
             BindingRuntime &binding = state.bindings[bindingIndex];
@@ -62,15 +64,28 @@ namespace GameWIP::Action::Internal
                 const Input::Types::ControlState *aggregate = nullptr;
                 if(control.identity.isValid())
                 {
-                    const auto found = std::find_if(
-                        aggregateStates.begin(),
-                        aggregateStates.end(),
+                    auto found = std::find_if(
+                        controlStates.begin(),
+                        controlStates.end(),
                         [&control](const Input::Types::ControlState &candidate)
                         {
                             return candidate.device == control.ref.device && candidate.kind == control.valueKind &&
                                    candidate.reporting == control.reporting && Helpers::sameIdentity(candidate.identity, control.identity);
                         });
-                    if(found != aggregateStates.end())
+                    if(found == controlStates.end())
+                    {
+                        // Invalid logical snapshots may carry no value kind; still find them so stale action values are cleared.
+                        found = std::find_if(
+                            controlStates.begin(),
+                            controlStates.end(),
+                            [&control](const Input::Types::ControlState &candidate)
+                            {
+                                return candidate.device == control.ref.device && candidate.reporting == control.reporting &&
+                                       candidate.validity != Input::Types::ValueValidity::Valid &&
+                                       Helpers::sameIdentity(candidate.identity, control.identity);
+                            });
+                    }
+                    if(found != controlStates.end())
                     {
                         aggregate = &*found;
                     }
@@ -85,8 +100,14 @@ namespace GameWIP::Action::Internal
                 }
                 else if(!control.identity.isValid())
                 {
-                    const Input::Types::ElementState *sourceState = frame.state(control.ref.element);
-                    if(sourceState != nullptr && sourceState->reporting == Input::Types::ReportingMode::Absolute)
+                    const auto sourceState = std::find_if(
+                        elementStates.begin(),
+                        elementStates.end(),
+                        [&control](const Input::Types::ElementState &candidate)
+                        {
+                            return candidate.id == control.ref.element;
+                        });
+                    if(sourceState != elementStates.end() && sourceState->reporting == Input::Types::ReportingMode::Absolute)
                     {
                         currentValue = &sourceState->value;
                         validity = sourceState->validity;
@@ -173,7 +194,8 @@ namespace GameWIP::Action::Internal
             }
             else if(!wasActive)
             {
-                control.armed = contextEffective && button->previousKnown && event.cause != Input::Types::EventCause::Resynchronized;
+                control.armed = contextEffective && (button->previousKnown || event.cause == Input::Types::EventCause::Reported) &&
+                                event.cause != Input::Types::EventCause::Resynchronized;
             }
             control.lastSequence = event.sequence;
             controlChanged = wasActive != control.active || !wasKnown || previousValue != control.value;
@@ -224,7 +246,8 @@ namespace GameWIP::Action::Internal
             }
             else if(!wasActive)
             {
-                control.armed = contextEffective && previousKnown && event.cause != Input::Types::EventCause::Resynchronized;
+                control.armed = contextEffective && (previousKnown || event.cause == Input::Types::EventCause::Reported) &&
+                                event.cause != Input::Types::EventCause::Resynchronized;
             }
             controlChanged |= wasActive != control.active;
         }
@@ -320,7 +343,11 @@ namespace GameWIP::Action::Internal
             return;
         }
 
-        for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
+        const auto processBindingRoutes = [&state, &event, intervalContinuous, disconnect, disconnectedDevice](
+                                              std::size_t bindingIndex,
+                                              const std::vector<EventControlRoute> *routes,
+                                              std::size_t routeBegin,
+                                              std::size_t routeEnd)
         {
             BindingRuntime &binding = state.bindings[bindingIndex];
             const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
@@ -329,18 +356,18 @@ namespace GameWIP::Action::Internal
             const auto action = Helpers::actionIndex(*state.map, info.definition.actionKey);
             if(!action.has_value())
             {
-                continue;
+                return;
             }
             const bool contextEffective = Helpers::actionContextEffective(state, *action);
 
             bool changed = false;
-            for(ResolvedControl &control : binding.controls)
+            const auto updateControl = [&](ResolvedControl &control)
             {
                 if(disconnect)
                 {
                     if(control.ref.device != disconnectedDevice)
                     {
-                        continue;
+                        return;
                     }
                     control.active = false;
                     control.thresholdActive = false;
@@ -349,12 +376,12 @@ namespace GameWIP::Action::Internal
                     control.value = std::monostate{};
                     control.lastSequence = event.sequence;
                     changed = true;
-                    continue;
+                    return;
                 }
 
                 if(!matchesEvent(control, event))
                 {
-                    continue;
+                    return;
                 }
 
                 const bool selectorWasActive = orderedChord && chordSelectorHeld(binding, control.ref.device, control.selectorIndex);
@@ -371,6 +398,25 @@ namespace GameWIP::Action::Internal
                     {
                         device->lastSequence = event.sequence;
                         device->triggerControl = control.ref;
+                    }
+                }
+            };
+
+            if(routes == nullptr)
+            {
+                for(ResolvedControl &control : binding.controls)
+                {
+                    updateControl(control);
+                }
+            }
+            else
+            {
+                for(std::size_t routeIndex = routeBegin; routeIndex < routeEnd; ++routeIndex)
+                {
+                    const EventControlRoute &route = (*routes)[routeIndex];
+                    if(route.controlIndex < binding.controls.size())
+                    {
+                        updateControl(binding.controls[route.controlIndex]);
                     }
                 }
             }
@@ -415,6 +461,58 @@ namespace GameWIP::Action::Internal
                         };
                         refreshAction(state, *action, &cause);
                     }
+                }
+            }
+        };
+
+        if(disconnect)
+        {
+            for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
+            {
+                processBindingRoutes(bindingIndex, nullptr, 0, 0);
+            }
+        }
+        else
+        {
+            const std::vector<EventControlRoute> *routes = nullptr;
+            if(const auto *element = std::get_if<Input::Types::ElementEvent>(&event.data))
+            {
+                const auto found = state.routesByElement.find(element->id);
+                if(found != state.routesByElement.end())
+                {
+                    routes = &found->second;
+                }
+            }
+            else if(const auto *control = std::get_if<Input::Types::ControlEvent>(&event.data))
+            {
+                const auto found = state.routesByDevice.find(control->device);
+                if(found != state.routesByDevice.end())
+                {
+                    routes = &found->second;
+                }
+            }
+            else if(const auto *controlValue = std::get_if<Input::Types::ControlValueEvent>(&event.data))
+            {
+                const auto found = state.routesByDevice.find(controlValue->device);
+                if(found != state.routesByDevice.end())
+                {
+                    routes = &found->second;
+                }
+            }
+
+            if(routes != nullptr)
+            {
+                std::size_t routeBegin = 0;
+                while(routeBegin < routes->size())
+                {
+                    const std::size_t bindingIndex = (*routes)[routeBegin].bindingIndex;
+                    std::size_t routeEnd = routeBegin + 1U;
+                    while(routeEnd < routes->size() && (*routes)[routeEnd].bindingIndex == bindingIndex)
+                    {
+                        ++routeEnd;
+                    }
+                    processBindingRoutes(bindingIndex, routes, routeBegin, routeEnd);
+                    routeBegin = routeEnd;
                 }
             }
         }
@@ -467,35 +565,50 @@ namespace GameWIP::Action::Internal
         };
 
         // Notify only value bindings that selected this control.
-        for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
+        const auto routes = state.routesByElement.find(cause.control.element);
+        if(routes == state.routesByElement.end())
         {
+            return;
+        }
+
+        std::size_t routeBegin = 0;
+        while(routeBegin < routes->second.size())
+        {
+            const std::size_t bindingIndex = routes->second[routeBegin].bindingIndex;
+            std::size_t routeEnd = routeBegin + 1U;
+            while(routeEnd < routes->second.size() && routes->second[routeEnd].bindingIndex == bindingIndex)
+            {
+                ++routeEnd;
+            }
+
             const Types::Binding::Info &binding = state.profileState->bindings[bindingIndex];
-            if(!binding.enabled || state.bindings[bindingIndex].status != Types::Binding::Status::Ready ||
-               !std::holds_alternative<Types::Binding::Value>(binding.definition.source))
+            if(binding.enabled && state.bindings[bindingIndex].status == Types::Binding::Status::Ready &&
+               std::holds_alternative<Types::Binding::Value>(binding.definition.source))
             {
-                continue;
-            }
-            const auto action = Helpers::actionIndex(*state.map, binding.definition.actionKey);
-            if(!action.has_value())
-            {
-                continue;
-            }
-
-            const bool isSelected = std::any_of(
-                state.bindings[bindingIndex].controls.begin(),
-                state.bindings[bindingIndex].controls.end(),
-                [&cause](const ResolvedControl &control)
+                const auto action = Helpers::actionIndex(*state.map, binding.definition.actionKey);
+                if(action.has_value())
                 {
-                    return control.ref == cause.control;
-                });
-            if(!isSelected)
-            {
-                continue;
+                    bool selected = false;
+                    for(std::size_t routeIndex = routeBegin; routeIndex < routeEnd; ++routeIndex)
+                    {
+                        const EventControlRoute &route = routes->second[routeIndex];
+                        if(route.controlIndex < state.bindings[bindingIndex].controls.size() &&
+                           state.bindings[bindingIndex].controls[route.controlIndex].ref == cause.control)
+                        {
+                            selected = true;
+                            break;
+                        }
+                    }
+                    if(selected)
+                    {
+                        ValueCause bindingCause = cause;
+                        bindingCause.binding = binding.id;
+                        refreshAction(state, *action, &bindingCause);
+                    }
+                }
             }
 
-            ValueCause bindingCause = cause;
-            bindingCause.binding = binding.id;
-            refreshAction(state, *action, &bindingCause);
+            routeBegin = routeEnd;
         }
     }
 

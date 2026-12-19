@@ -456,6 +456,52 @@ void testBindingCapture(TestSupport::Context &context)
         relativeState.ok() && relativeState.value() == Action::Types::Binding::CaptureState::Captured && relative != nullptr &&
             relative->control.element.persistentKey == "relative-axis" && relative->reporting == Input::Types::ReportingMode::Relative));
 
+    auto vectorWheelCaptureResult = Action::BindingCapture::create(fixture.frame, axisOptions);
+    if(!context.expectTrue("Vector2 wheel capture starts", vectorWheelCaptureResult.ok()))
+    {
+        return;
+    }
+    Action::BindingCapture vectorWheelCapture = std::move(vectorWheelCaptureResult).value();
+    static_cast<void>(fixture.source.addRelativeDelta(fixture.vector2Axis, Input::Types::Vector2F32{3.0F, -8.0F}));
+    static_cast<void>(fixture.capture());
+    auto vectorWheelState = vectorWheelCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(fixture.capture());
+    vectorWheelState = vectorWheelCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.05F});
+    const Action::Types::Binding::Captured *vectorWheelResult = vectorWheelCapture.result();
+    const auto *vectorWheel = vectorWheelResult == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedValue>(&vectorWheelResult->source);
+    static_cast<void>(context.expectTrue(
+        "relative Vector2 wheel compares both components and captures the larger movement",
+        vectorWheelState.ok() && vectorWheelState.value() == Action::Types::Binding::CaptureState::Captured && vectorWheel != nullptr &&
+            vectorWheel->control.element.persistentKey == "vector2-axis" && vectorWheel->component == 1 &&
+            vectorWheel->reporting == Input::Types::ReportingMode::Relative));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.vectorValue, Input::Types::Vector3F32{0.0F, 0.0F, 0.0F}));
+    static_cast<void>(fixture.capture());
+    Action::Types::Binding::CaptureOptions sensorOptions{};
+    sensorOptions.mode = Action::Types::Binding::CaptureMode::Numeric;
+    sensorOptions.axisSelectionWindow = Action::Types::Seconds{0.05F};
+    auto sensorCaptureResult = Action::BindingCapture::create(fixture.frame, sensorOptions);
+    if(!context.expectTrue("sensor capture starts when no categories are excluded", sensorCaptureResult.ok()))
+    {
+        return;
+    }
+    Action::BindingCapture sensorCapture = std::move(sensorCaptureResult).value();
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.vectorValue, Input::Types::Vector3F32{0.1F, 0.2F, 0.8F}));
+    static_cast<void>(fixture.capture());
+    auto sensorState = sensorCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F});
+    static_cast<void>(fixture.capture());
+    sensorState = sensorCapture.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.05F});
+    const Action::Types::Binding::Captured *sensorResult = sensorCapture.result();
+    const auto *sensor = sensorResult == nullptr ? nullptr : std::get_if<Action::Types::Binding::CapturedValue>(&sensorResult->source);
+    static_cast<void>(context.expectTrue(
+        "general Numeric capture recognizes movement on an included sensor",
+        sensorState.ok() && sensorState.value() == Action::Types::Binding::CaptureState::Captured && sensor != nullptr));
+    static_cast<void>(context.expectTrue(
+        "general Numeric capture binds the included sensor control",
+        sensor != nullptr && sensor->control.element.hid.has_value() && sensor->control.element.hid->usagePage == 0x20 &&
+            sensor->control.element.hid->usage == 0x73));
+    static_cast<void>(context.expectTrue("Numeric capture selects the sensor's strongest component", sensor != nullptr && sensor->component == 2));
+
     // Capture one aggregate control when Input exposes duplicate identities.
     {
         Input::System identitySystem;

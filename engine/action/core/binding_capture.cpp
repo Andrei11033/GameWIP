@@ -37,6 +37,8 @@ namespace GameWIP::Action
             return Status(code);
         }
 
+        void releaseCandidateStorage(Internal::BindingCaptureState &state) noexcept;
+
         // ------------------------------------------------------------
         // Value observation and normalization
         // ------------------------------------------------------------
@@ -647,8 +649,15 @@ namespace GameWIP::Action
         // Capture completion
         // ------------------------------------------------------------
 
+        void releaseCandidateStorage(Internal::BindingCaptureState &state) noexcept
+        {
+            std::vector<Internal::CapturedControlRuntime>{}.swap(state.controls);
+            std::vector<Internal::CapturedAxisRuntime>{}.swap(state.axes);
+        }
+
         void completeChord(Internal::BindingCaptureState &state) noexcept
         {
+            releaseCandidateStorage(state);
             state.state = Types::Binding::CaptureState::Captured;
             state.hasResult = true;
         }
@@ -673,6 +682,7 @@ namespace GameWIP::Action
                 .reporting = selected->reporting,
             };
             state.result.status = selected->status;
+            releaseCandidateStorage(state);
             state.state = Types::Binding::CaptureState::Captured;
             state.hasResult = true;
         }
@@ -818,6 +828,10 @@ namespace GameWIP::Action
             }
             state_->state = state_->elapsed >= state_->options.timeout.count() ? Types::Binding::CaptureState::TimedOut
                                                                                : Types::Binding::CaptureState::Resynchronizing;
+            if(state_->state == Types::Binding::CaptureState::TimedOut)
+            {
+                releaseCandidateStorage(*state_);
+            }
             return Result<Types::Binding::CaptureState>::success(state_->state);
         }
 
@@ -867,6 +881,7 @@ namespace GameWIP::Action
                 }
                 if(state_->state == Types::Binding::CaptureState::LimitReached)
                 {
+                    releaseCandidateStorage(*state_);
                     break;
                 }
                 if(state_->mode == CaptureMode::Chord && !state_->controls.empty() &&
@@ -909,6 +924,7 @@ namespace GameWIP::Action
             {
                 state_->state = Types::Binding::CaptureState::TimedOut;
                 state_->hasResult = false;
+                releaseCandidateStorage(*state_);
             }
 
             return Result<Types::Binding::CaptureState>::success(state_->state);
@@ -927,6 +943,7 @@ namespace GameWIP::Action
         {
             state_->state = Types::Binding::CaptureState::Cancelled;
             state_->hasResult = false;
+            releaseCandidateStorage(*state_);
         }
     }
 

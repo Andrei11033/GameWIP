@@ -157,6 +157,16 @@ void testDescriptorRefreshKeepsHeldControls(TestSupport::Context &context)
     state = processor.state(*action);
     static_cast<void>(context.expectTrue("preserved action deactivates on its real release", state != nullptr && !state->active));
     static_cast<void>(context.expectEq("real release emits one deactivation", 1, counts.deactivated));
+
+    static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
+    static_cast<void>(context.expectTrue("key can activate before disconnect", fixture.update(processor)));
+    static_cast<void>(context.expectTrue("active device disconnects", fixture.source.removeDevice(fixture.primaryDevice).ok()));
+    static_cast<void>(context.expectTrue("device disconnect is processed", fixture.update(processor)));
+    state = processor.state(*action);
+    static_cast<void>(context.expectTrue("disconnected control does not leave a stale active action", state != nullptr && !state->active));
+    static_cast<void>(context.expectFalse(
+        "disconnected device no longer resolves the binding",
+        processor.bindingStatus(binding) == Action::Types::Binding::Status::Ready));
 }
 
 /// @brief Avoids synthesizing edges from unknown initial absolute values.

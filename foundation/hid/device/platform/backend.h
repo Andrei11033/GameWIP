@@ -48,6 +48,9 @@ namespace GameWIP::HID::Platform
 
         /// @brief Reads one requested Feature report into its prepared report buffer.
         [[nodiscard]] virtual GameWIP::Status::Types::Status getFeature(std::span<std::byte> report) noexcept = 0;
+
+        /// @brief Writes one complete Feature report from its prepared report buffer.
+        [[nodiscard]] virtual GameWIP::Status::Types::Status setFeature(std::span<const std::byte> report) noexcept = 0;
     };
 
     /// @brief Waits for native HID interface changes without polling the caller thread.

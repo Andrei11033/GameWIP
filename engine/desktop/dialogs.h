@@ -366,6 +366,7 @@ namespace GameWIP::Desktop::Types::Dialogs::Progress
         // Progress and cancellation policy
         Mode presentationMode = Mode::Indeterminate; ///< Initial visual progress mode.
         double progress = 0.0;                       ///< Initial normalized value in [0, 1].
+        bool showProgressIndicator = true;           ///< Whether to display the native progress indicator.
         bool cancelable = false;                     ///< Whether user cancellation requests are exposed.
         bool blocksOwner = true;                     ///< Whether a supplied owner is interaction-blocked while open.
     };

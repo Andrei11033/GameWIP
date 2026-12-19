@@ -1091,6 +1091,54 @@ namespace GameWIP::HID::Platform
                 return {};
             }
 
+            [[nodiscard]] Status setFeature(std::span<const std::byte> report) noexcept override
+            {
+                if(decodeOnly_)
+                {
+                    return failure(Code::Unsupported);
+                }
+                if(report.empty())
+                {
+                    return failure(Code::InvalidArgument);
+                }
+                if(report.size() > nativeFeatureBuffer_.size())
+                {
+                    return failure(Code::SizeLimitExceeded);
+                }
+
+                std::span<const std::byte> request = nativeFeatureBuffer_;
+                if(!usesReportIds_)
+                {
+                    if(report.size() + 1U > nativeFeatureBuffer_.size())
+                    {
+                        return failure(Code::SizeLimitExceeded);
+                    }
+                    nativeFeatureBuffer_.front() = std::byte{0};
+                    std::copy(report.begin(), report.end(), nativeFeatureBuffer_.begin() + 1);
+                    request = std::span<const std::byte>(nativeFeatureBuffer_).first(report.size() + 1U);
+                }
+                else if(std::to_integer<std::uint8_t>(report.front()) == 0)
+                {
+                    return failure(Code::InvalidData, "A numbered Feature report requires a nonzero report ID.");
+                }
+                else
+                {
+                    std::copy(report.begin(), report.end(), nativeFeatureBuffer_.begin());
+                    request = std::span<const std::byte>(nativeFeatureBuffer_).first(report.size());
+                }
+
+                const Status inputStatus = cancelPendingInput();
+                if(!inputStatus.ok())
+                {
+                    return inputStatus;
+                }
+                if(!HidD_SetFeature(device_.get(), const_cast<std::byte *>(request.data()), static_cast<ULONG>(request.size())))
+                {
+                    return nativeFailure(Code::WriteFailed, "Writing a Windows HID Feature report failed.");
+                }
+                return {};
+            }
+
         private:
             [[nodiscard]] Status cancelPendingInput() noexcept
             {

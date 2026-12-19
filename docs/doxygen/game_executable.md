@@ -61,12 +61,12 @@ integration code and reusable libraries.
 | `game/runtime/settings/defaults.h` | Build-selected default log level and event-loop cadence. |
 | `game/runtime/settings/window.h` | Default runtime window title, mode label, and presentation options. |
 | `game/runtime/settings/window.cpp` | Builds the initial window description from those settings. |
-| `game/runtime/actions/runtime_actions.h` | Runtime facade for application Action callbacks, evaluation, and profile reporting. |
-| `game/runtime/actions/runtime_actions.cpp` | Builds the fixed application Action map and evaluates captured Input frames. |
+| `game/runtime/actions/runtime_actions.h` | Runtime facade for application Action callbacks, evaluation, rebinding, and the live input monitor. |
+| `game/runtime/actions/runtime_actions.cpp` | Builds the fixed application Action map, applies runtime capture choices, and evaluates captured Input frames. |
 | `game/runtime/actions/settings/action_map.h` | Runtime Action callback groups and map factory declaration. |
-| `game/runtime/actions/settings/action_map.cpp` | Application context, actions, and Escape/Enter bindings. |
-| `game/runtime/actions/action_reports.h` | Internal dispatch for requested Action profile reports. |
-| `game/runtime/actions/action_reports.cpp` | Logs the current profile when its report action fires. |
+| `game/runtime/actions/settings/action_map.cpp` | Application context, actions, and default keyboard and mouse bindings. |
+| `game/runtime/actions/action_reports.h` | Internal dispatch for requested Action profile reports and test input monitoring. |
+| `game/runtime/actions/action_reports.cpp` | Logs the current profile and maintains the live input monitor when requested. |
 | `game/runtime/window/window_loop.h` | Event-pump summary and runtime loop interface. |
 | `game/runtime/window/window_loop.cpp` | Window event draining, Input-frame capture, pump failures, and aggregate loop telemetry. |
 | `game/runtime/logging.h` | Typed runtime log areas and their compile-time names and colors. |
@@ -157,8 +157,16 @@ ordinary game runtime begins.
 When the selected platform has a window-input adapter, it uses
 `GameWIP::Input::Attachment` to connect Input to the window. The runtime captures
 Input frames for device diagnostics and passes them to the executable's Action
-processor. Its fixed application map binds Escape to exit and Enter to log the
-current profile. Runtime-wide defaults and window presentation settings live
+processor. Its fixed application map binds Escape to exit, Enter to log the
+current profile, F1 to rebind a Boolean test action, F2 to rebind a Scalar test
+action, and F3 to toggle a live input monitor. Scalar capture excludes controls
+categorized as sensors through Action's caller-selected capture filter. That
+choice belongs to this runtime test workflow. Action capture defaults to no
+category exclusions, and Input categories remain descriptive metadata.
+The monitor shows the current Scalar and Boolean values, the last Boolean
+trigger, and both test bindings. It stays live while open, remains modeless so
+the game window stays interactive, and closes from its close button or F3.
+Runtime-wide defaults and window presentation settings live
 under `game/runtime/settings/`; Action map settings live under
 `game/runtime/actions/settings/`. Command-line and environment overrides remain
 under `game/runtime/options/`. See @ref input_library for the Input contract and
@@ -235,9 +243,13 @@ startup wiring into runtime composition.
 4. The Runtime area reports when the session is ready and logs the loop rate,
    display, and enabled diagnostic switches at Debug. In the runtime sample,
    `Escape` triggers Exit by default, and `Enter` logs the current Action
-   bindings at Debug. `Alt+F4` also closes the window. Action trigger details
-   appear at Trace. The Window area logs close requests at Info with their source and
-   event sequence, then logs when the window closes successfully. Debug also
+   bindings at Debug. `F1` starts Boolean rebinding and `F2` starts Scalar
+   rebinding. Runtime Scalar capture skips controls tagged with the Input
+   `Sensor` category. The monitor toggled by `F3` shows live test values and
+   binding labels while leaving the game interactive. `Alt+F4` also closes the
+   window. Action trigger details appear at Trace. The Window area logs each
+   close request at Info with its source and event sequence, then confirms
+   successful closure. Debug also
    adds the window's actual mode, monitor, visibility, focus, client size, and
    framebuffer size. A `user` close source identifies a user-originated
    request, but does not distinguish Alt+F4 from other user close actions.

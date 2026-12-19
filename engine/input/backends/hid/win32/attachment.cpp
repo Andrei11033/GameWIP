@@ -40,13 +40,21 @@ namespace GameWIP::Input::Platform::Win32
 
         [[nodiscard]] Status registerCollection(HidAttachmentState &attachment, USHORT usagePage, USHORT usage) noexcept
         {
-            const auto registrations = std::span{attachment.registeredCollections}.first(attachment.registeredCollectionCount);
             const std::pair<USHORT, USHORT> collection{usagePage, usage};
-            if(std::ranges::find(registrations, collection) != registrations.end())
+            if(std::ranges::find(attachment.registeredCollections, collection) != attachment.registeredCollections.end())
             {
                 return {};
             }
-            if(attachment.registeredCollectionCount >= attachment.registeredCollections.size())
+
+            try
+            {
+                attachment.registeredCollections.push_back(collection);
+            }
+            catch(const std::bad_alloc &)
+            {
+                return Status(Code::OutOfMemory);
+            }
+            catch(...)
             {
                 return Status(Code::SizeLimitExceeded);
             }
@@ -59,10 +67,11 @@ namespace GameWIP::Input::Platform::Win32
             };
             if(!RegisterRawInputDevices(&device, 1, sizeof(device)))
             {
-                return nativeStatus(GetLastError());
+                const DWORD error = GetLastError();
+                attachment.registeredCollections.pop_back();
+                return nativeStatus(error);
             }
 
-            attachment.registeredCollections[attachment.registeredCollectionCount++] = collection;
             return {};
         }
 
@@ -170,10 +179,6 @@ namespace GameWIP::Input::Platform::Win32
 
                 if(existing == nullptr)
                 {
-                    if(attachment.devices.size() >= HidAttachmentState::kMaximumDevices)
-                    {
-                        return Status(Code::SizeLimitExceeded);
-                    }
                     attachment.devices.push_back(std::move(device));
                     return {};
                 }
@@ -276,7 +281,7 @@ namespace GameWIP::Input::Platform::Win32
                         state.recordBackendFailure(
                             Types::BackendKind::Win32Hid,
                             std::nullopt,
-                            "Raw Input HID device cache limit was reached",
+                            "Raw Input HID device cache could not be updated",
                             cacheStatus);
                     }
                 }
@@ -354,7 +359,7 @@ namespace GameWIP::Input::Platform::Win32
         [[nodiscard]] Status unregisterCollections(HidAttachmentState &attachment) noexcept
         {
             Status firstFailure{};
-            for(std::size_t index = 0; index < attachment.registeredCollectionCount;)
+            for(std::size_t index = 0; index < attachment.registeredCollections.size();)
             {
                 const auto [usagePage, usage] = attachment.registeredCollections[index];
                 RAWINPUTDEVICE device{
@@ -373,11 +378,7 @@ namespace GameWIP::Input::Platform::Win32
                     continue;
                 }
 
-                for(std::size_t moveIndex = index + 1; moveIndex < attachment.registeredCollectionCount; ++moveIndex)
-                {
-                    attachment.registeredCollections[moveIndex - 1] = attachment.registeredCollections[moveIndex];
-                }
-                --attachment.registeredCollectionCount;
+                attachment.registeredCollections.erase(attachment.registeredCollections.begin() + static_cast<std::ptrdiff_t>(index));
             }
             return firstFailure;
         }
@@ -594,7 +595,8 @@ namespace GameWIP::Input::Platform::Win32
         hid.enabled = false;
         hid.provider = nullptr;
         hid.enumerationGeneration = 0;
-        hid.devices.clear();
+        std::vector<std::pair<USHORT, USHORT>>{}.swap(hid.registeredCollections);
+        std::vector<RawInputDevice>{}.swap(hid.devices);
         return {};
     }
 } // namespace GameWIP::Input::Platform::Win32

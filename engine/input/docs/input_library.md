@@ -52,6 +52,13 @@ rejected. Call `close()` again to retry native cleanup. `isOpen()` remains true
 until all provider resources are released; `ownedByCurrentThread()` is false
 while cleanup is pending.
 
+When a session closes successfully, Input releases its session-owned device,
+event, descriptor, decoder-scratch, and diagnostic storage. Decoder registrations
+remain attached to the `System` so it can be opened again. Enabled frame channels
+reuse their buffers across captures for runtime efficiency, while disabled
+optional channels release their storage. Frames are caller-owned, so their enabled
+channel buffers live as long as each `Frame` object.
+
 ## Consumer manual
 
 - @subpage input_quick_start - Open a session, attach a platform source,
@@ -69,6 +76,11 @@ control values. Standard identifiers and lookup helpers live under
 
 - Input reports device observations and control values; it does not create
   actions, bindings, or user settings.
+- Input does not impose a fixed maximum number of devices or descriptor
+  controls. GameInput, HID, Raw Input, and Precision Touchpad storage grows to
+  match native discovery and descriptor data. Native API capabilities still
+  apply, including XInput's four controller slots. HID report-size and pending
+  work-queue bounds remain in place to limit transient memory use.
 - `DeviceInfo::name` preserves the backend-reported name and may be empty when
   it is unknown. Applications can choose their own presentation fallback.
 - Device and element identities are scoped to the current open session.
@@ -114,9 +126,11 @@ control values. Standard identifiers and lookup helpers live under
   source; a device can report both. Input does not infer a category when
   backends and decoders leave it unknown.
 - Control categories are optional binding hints such as `Key`, `Button`,
-  `Axis`, `Hat`, `Touch`, and `Sensor`. They may be combined and do not change
-  control identity or value semantics. Backends and decoders supply the
-  categories they know. The optional HID Controls decoder assigns device-local
+  `Axis`, `Hat`, `Touch`, `Wheel`, and `Sensor`. They may be combined and do not
+  change control identity or value semantics. Backends and decoders supply the
+  categories they know; Input does not drop or filter controls based on these
+  categories. An Action capture or runtime can use them as an explicit filter.
+  The optional HID Controls decoder assigns device-local
   numbered controls through the existing `StandardId` field, for example
   `Standard::Generic::axis(1)` or `Standard::Generic::button(2)`. Resolve them
   with `Query::findStandard` scoped to a device. Use
@@ -159,12 +173,13 @@ control values. Standard identifiers and lookup helpers live under
   path applies ready descriptors and reads available reports. When selected, its
   attached-window Raw Input route supplies reports for interfaces Windows will
   not open directly; the HID library parses the descriptor and report bytes for
-  either route. While that route is being prepared, Input retains up to 64
-  reports of up to 64 KiB each, preserving their arrival order across devices;
-  overflow marks the capture interval incomplete. One attached-window
-  Raw Input packet is limited to 8 MiB; larger packets are rejected and mark the
-  capture interval incomplete. This does not enable the separate Raw Input
-  keyboard/mouse backend.
+  either route. While that route is being prepared, Input retains up to 2048
+  reports with a combined payload limit of 16 MiB and a per-report limit of
+  64 KiB, preserving their arrival order across devices; overflow marks the
+  capture interval incomplete. Each attached-window Raw Input packet is
+  limited to 8 MiB; larger packets are rejected and mark the capture interval
+  incomplete. This does not enable the separate Raw Input keyboard/mouse
+  backend.
 - The optional Win32 Precision Touchpad backend receives the two-finger gesture
   pointer messages Windows exposes to touchpad-capable windows. It reports the
   contacts and positions carried by those messages, and leaves them available

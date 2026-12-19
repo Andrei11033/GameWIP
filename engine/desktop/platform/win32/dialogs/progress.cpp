@@ -118,11 +118,15 @@ namespace GameWIP::Desktop::Platform
             {
                 return statusFromWin32(GameWIP::Status::Types::Code::NativeFailure, GetLastError(), "MoveWindow ProgressDialog message");
             }
-            top += messageHeight + gap;
+            top += messageHeight;
 
-            if(MoveWindow(data.progress, margin, top, width, progressHeight, TRUE) == FALSE)
+            if(data.progress != nullptr)
             {
-                return statusFromWin32(GameWIP::Status::Types::Code::NativeFailure, GetLastError(), "MoveWindow ProgressDialog progress");
+                top += gap;
+                if(MoveWindow(data.progress, margin, top, width, progressHeight, TRUE) == FALSE)
+                {
+                    return statusFromWin32(GameWIP::Status::Types::Code::NativeFailure, GetLastError(), "MoveWindow ProgressDialog progress");
+                }
             }
 
             if(data.cancel != nullptr)
@@ -431,6 +435,10 @@ namespace GameWIP::Desktop::Platform
 
 #endif
             ProgressDialogData &data = *state.platform;
+            if(data.progress == nullptr)
+            {
+                return GameWIP::Status::Types::Status{};
+            }
             LONG_PTR style = 0;
             const GameWIP::Status::Types::Status queryStatus =
                 queryWindowLong(data.progress, GWL_STYLE, style, "GetWindowLongPtrW ProgressDialog mode");
@@ -860,15 +868,16 @@ namespace GameWIP::Desktop::Platform
             state.platform = std::move(data);
             ProgressDialogData &native = *state.platform;
 
-            // Initialize common controls and calculate the native window bounds.
+            // Initialize common controls only when the optional progress indicator is shown.
             INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_PROGRESS_CLASS};
 
-            if(InitCommonControlsEx(&controls) == FALSE)
+            if(description.showProgressIndicator && InitCommonControlsEx(&controls) == FALSE)
             {
                 return statusFromWin32(GameWIP::Status::Types::Code::OpenFailed, GetLastError(), "InitCommonControlsEx");
             }
             const UINT dpi = native.nativeOwner != nullptr ? dpiForWindow(native.nativeOwner) : dpiForWindow(nullptr);
-            RECT bounds{0, 0, scaled(460, dpi), scaled(description.cancelable ? 190 : 160, dpi)};
+            const int height = description.showProgressIndicator ? (description.cancelable ? 190 : 160) : (description.cancelable ? 150 : 120);
+            RECT bounds{0, 0, scaled(460, dpi), scaled(height, dpi)};
 
             if(AdjustWindowRectExForDpi(&bounds, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, FALSE, 0, dpi) == FALSE)
             {
@@ -956,16 +965,19 @@ namespace GameWIP::Desktop::Platform
                     controlCreationError = ERROR_FUNCTION_FAILED;
                 }
             }
-            native.progress =
-                CreateWindowExW(0, PROGRESS_CLASSW, L"", WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, native.handle, nullptr, native.instance, nullptr);
-
-            if(native.progress == nullptr && controlCreationError == ERROR_SUCCESS)
+            if(description.showProgressIndicator)
             {
-                controlCreationError = GetLastError();
+                native.progress =
+                    CreateWindowExW(0, PROGRESS_CLASSW, L"", WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, native.handle, nullptr, native.instance, nullptr);
 
-                if(controlCreationError == ERROR_SUCCESS)
+                if(native.progress == nullptr && controlCreationError == ERROR_SUCCESS)
                 {
-                    controlCreationError = ERROR_FUNCTION_FAILED;
+                    controlCreationError = GetLastError();
+
+                    if(controlCreationError == ERROR_SUCCESS)
+                    {
+                        controlCreationError = ERROR_FUNCTION_FAILED;
+                    }
                 }
             }
 
@@ -996,7 +1008,7 @@ namespace GameWIP::Desktop::Platform
                 }
             }
 
-            if(native.heading == nullptr || native.message == nullptr || native.progress == nullptr ||
+            if(native.heading == nullptr || native.message == nullptr || (description.showProgressIndicator && native.progress == nullptr) ||
                (description.cancelable && native.cancel == nullptr))
             {
                 return statusFromWin32(
@@ -1014,7 +1026,10 @@ namespace GameWIP::Desktop::Platform
             {
                 SendMessageW(native.cancel, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
             }
-            SendMessageW(native.progress, PBM_SETRANGE32, 0, kProgressRange);
+            if(native.progress != nullptr)
+            {
+                SendMessageW(native.progress, PBM_SETRANGE32, 0, kProgressRange);
+            }
 
             // Apply the initial mode and layout.
             status = applyProgressMode(state, state.mode);
@@ -1268,7 +1283,7 @@ namespace GameWIP::Desktop::Platform
         }
 
 #endif
-        if(state.mode == Types::Dialogs::Progress::Mode::Determinate)
+        if(state.platform->progress != nullptr && state.mode == Types::Dialogs::Progress::Mode::Determinate)
         {
             const int position = static_cast<int>(std::lround(progress * kProgressRange));
             SendMessageW(state.platform->progress, PBM_SETPOS, static_cast<WPARAM>(position), 0);

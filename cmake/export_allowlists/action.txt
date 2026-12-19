@@ -35,6 +35,7 @@ GameWIP::Action::Map::makeProfile
 GameWIP::Action::Processor::Processor
 GameWIP::Action::Processor::applyProfile
 GameWIP::Action::Processor::bindingStatus
+GameWIP::Action::Processor::bindingState
 GameWIP::Action::Processor::bind
 GameWIP::Action::Processor::create
 GameWIP::Action::Processor::operator=

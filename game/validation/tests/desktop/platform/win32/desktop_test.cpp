@@ -51,6 +51,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <exception>
 #include <filesystem>
@@ -91,6 +92,14 @@ namespace
                 : "<none>";
         const std::string message = diagnostic != nullptr && !diagnostic->message.empty() ? diagnostic->message : "<none>";
         return std::format("code={} native={} message={}", GameWIP::Status::Types::codeName(status.code()), nativeCode, message);
+    }
+
+    [[nodiscard]] bool isHostWin32AccessDenied(const OperationStatus &status) noexcept
+    {
+        const GameWIP::Status::Types::Diagnostic *diagnostic = status.diagnostic();
+        return status.code() == ErrorCode::PermissionDenied && diagnostic != nullptr && diagnostic->nativeCode.has_value() &&
+               diagnostic->nativeCode->domain == GameWIP::Status::Types::NativeCodeDomain::Win32Error &&
+               diagnostic->nativeCode->value == ERROR_ACCESS_DENIED;
     }
 
 #include "validation/tests/desktop/platform/win32/desktop_process_tests.inl"

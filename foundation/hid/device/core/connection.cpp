@@ -71,6 +71,10 @@ namespace GameWIP::HID
                     {
                         operationStatus = failure(Code::NotOpen);
                     }
+                    else if(request.write)
+                    {
+                        operationStatus = state.native->setFeature(request.bytes);
+                    }
                     else
                     {
                         operationStatus = state.native->getFeature(request.bytes);
@@ -85,6 +89,7 @@ namespace GameWIP::HID
                         .id = request.id,
                         .status = std::move(operationStatus),
                         .bytes = std::move(request.bytes),
+                        .write = request.write,
                     });
                 }
             }
@@ -363,6 +368,7 @@ namespace GameWIP::HID
             request.id = state_->nextRequestId++;
             const std::uint64_t requestId = request.id;
             request.bytes.resize(reportBytes);
+            request.write = false;
             if(state_->descriptor.usesReportIds)
             {
                 request.bytes.front() = static_cast<std::byte>(reportId);
@@ -400,6 +406,80 @@ namespace GameWIP::HID
         }
     }
 
+    GameWIP::Status::Types::Result<std::uint64_t> DeviceConnection::requestFeatureReportWrite(std::span<const std::byte> report) noexcept
+    {
+        if(!isOpen())
+        {
+            return RequestResult::failure(failure(Code::NotOpen));
+        }
+
+        if(report.empty())
+        {
+            return RequestResult::failure(failure(Code::InvalidArgument, "A Feature report cannot be empty."));
+        }
+        const auto view = reportView(state_->descriptor, Types::ReportType::Feature, report);
+        if(!view.ok())
+        {
+            return RequestResult::failure(view.status());
+        }
+        if(report.size() > state_->configuration.maximumFeatureReportBytes)
+        {
+            return RequestResult::failure(failure(Code::SizeLimitExceeded, "The Feature report exceeds the configured request limit."));
+        }
+
+        try
+        {
+            std::lock_guard lock(state_->mutex);
+            if(state_->outstandingRequests >= state_->configuration.maximumPendingFeatureRequests)
+            {
+                return RequestResult::failure(failure(Code::ResourceBusy, "The bounded Feature-report queue is full."));
+            }
+            if(state_->nextRequestId == 0)
+            {
+                return RequestResult::failure(failure(Code::SizeLimitExceeded, "Feature-report request IDs are exhausted."));
+            }
+
+            state_->requests.reserve(state_->configuration.maximumPendingFeatureRequests);
+            state_->completions.reserve(state_->configuration.maximumPendingFeatureRequests);
+            Internal::FeatureReportRequest request{
+                .id = state_->nextRequestId++,
+                .bytes = std::vector<std::byte>{report.begin(), report.end()},
+                .write = true,
+            };
+            const std::uint64_t requestId = request.id;
+            state_->requests.push_back(std::move(request));
+            ++state_->outstandingRequests;
+
+            if(!state_->worker.joinable())
+            {
+                try
+                {
+                    state_->worker = std::jthread(
+                        [state = state_.get()](const std::stop_token &stop)
+                        {
+                            runFeatureRequests(*state, stop);
+                        });
+                }
+                catch(...)
+                {
+                    state_->requests.pop_back();
+                    --state_->outstandingRequests;
+                    throw;
+                }
+            }
+            state_->condition.notify_one();
+            return RequestResult::success(requestId);
+        }
+        catch(const std::bad_alloc &)
+        {
+            return RequestResult::failure(failure(Code::OutOfMemory));
+        }
+        catch(...)
+        {
+            return RequestResult::failure(failure(Code::Unknown, "The Feature-report write could not be queued."));
+        }
+    }
+
     GameWIP::Status::Types::Result<Types::FeatureReportCompletion> DeviceConnection::pollFeatureReport(std::span<std::byte> destination) noexcept
     {
         if(!isOpen())
@@ -415,12 +495,12 @@ namespace GameWIP::HID
 
         // Copy the completed bytes before releasing the queue entry.
         const Internal::FeatureReportResult &result = state_->completions.front();
-        if(result.status.ok() && destination.size() < result.bytes.size())
+        if(result.status.ok() && !result.write && destination.size() < result.bytes.size())
         {
             return CompletionResult::failure(failure(Code::DestinationTooSmall));
         }
 
-        if(result.status.ok() && !result.bytes.empty())
+        if(result.status.ok() && !result.write && !result.bytes.empty())
         {
             std::copy(result.bytes.begin(), result.bytes.end(), destination.begin());
         }

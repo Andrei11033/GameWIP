@@ -195,6 +195,8 @@ namespace GameWIP::HID
         }
 
         destination.swap(state_->snapshot);
+        // The vector previously owned by the caller is no longer needed by the monitor.
+        std::vector<Types::DeviceInfo>{}.swap(state_->snapshot);
         state_->snapshotReady = false;
         return PollResult::success(true);
     }

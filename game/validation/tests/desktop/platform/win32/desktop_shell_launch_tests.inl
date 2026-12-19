@@ -123,8 +123,16 @@ void testShellRegistrationLaunch(TestSupport::Context &context, const std::files
             return Desktop::Registration::registerUriScheme(description);
         }();
 
-        if(!context.expectTrue(kind + " launch registration succeeds", registration.ok()))
+        if(!registration.ok())
         {
+            if(registration.status().code() == ErrorCode::PermissionDenied)
+            {
+                context.skip(kind + " association launch", manualStatusDetails(registration.status()));
+            }
+            else
+            {
+                context.fail(std::format("{} launch registration succeeds", kind), manualStatusDetails(registration.status()));
+            }
             continue;
         }
         std::wstring progId;

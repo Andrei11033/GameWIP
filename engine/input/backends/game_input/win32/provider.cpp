@@ -33,10 +33,6 @@ namespace GameWIP::Input::Platform::Win32
 
     namespace
     {
-        constexpr std::size_t kMaximumAxes = 64;
-        constexpr std::size_t kMaximumButtons = 256;
-        constexpr std::size_t kMaximumSwitches = 32;
-        constexpr std::size_t kMaximumKeys = 256;
         constexpr std::uint32_t kGameInputDeviceKindMask =
             static_cast<std::uint32_t>(GameInputApi::GameInputKindController) | static_cast<std::uint32_t>(GameInputApi::GameInputKindKeyboard) |
             static_cast<std::uint32_t>(GameInputApi::GameInputKindMouse) | static_cast<std::uint32_t>(GameInputApi::GameInputKindArcadeStick) |
@@ -144,16 +140,25 @@ namespace GameWIP::Input::Platform::Win32
             return categories;
         }
 
-        [[nodiscard]] GameInputDeviceState *findGameInputState(GameInputProviderState &provider, Types::DeviceId id) noexcept
+        [[nodiscard]] GameInputDeviceState *gameInputStateAt(GameInputProviderState &provider, std::size_t deviceIndex) noexcept
         {
-            const auto found = std::find_if(
-                provider.gameInputDevices.begin(),
-                provider.gameInputDevices.end(),
-                [id](const GameInputDeviceState &candidate)
-                {
-                    return candidate.id == id;
-                });
-            return found == provider.gameInputDevices.end() ? nullptr : &*found;
+            return deviceIndex < provider.gameInputDevices.size() ? &provider.gameInputDevices[deviceIndex] : nullptr;
+        }
+
+        [[nodiscard]] bool gameInputButtonStateAt(const GameInputDeviceState &state, std::size_t buttonIndex) noexcept
+        {
+            if(state.controllerButtons == nullptr || buttonIndex >= state.controllerButtonCapacity)
+            {
+                return false;
+            }
+#if defined(__clang__)
+#pragma clang unsafe_buffer_usage begin
+#endif
+            const bool pressed = state.controllerButtons[buttonIndex];
+#if defined(__clang__)
+#pragma clang unsafe_buffer_usage end
+#endif
+            return pressed;
         }
 
         [[nodiscard]] ElementBinding *keyboardElement(DeviceBinding &binding, GameInputDeviceState &state, std::uint32_t usage) noexcept
@@ -557,9 +562,9 @@ namespace GameWIP::Input::Platform::Win32
             std::string_view sourceKey,
             const GameInputApi::GameInputDeviceInfo &info)
         {
-            const std::size_t axisCount = std::min<std::size_t>(info.controllerAxisCount, kMaximumAxes);
-            const std::size_t buttonCount = std::min<std::size_t>(info.controllerButtonCount, kMaximumButtons);
-            const std::size_t switchCount = std::min<std::size_t>(info.controllerSwitchCount, kMaximumSwitches);
+            const std::size_t axisCount = info.controllerAxisCount;
+            const std::size_t buttonCount = info.controllerButtonCount;
+            const std::size_t switchCount = info.controllerSwitchCount;
             // GameInput supplies each optional label pointer together with its element count.
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -638,6 +643,17 @@ namespace GameWIP::Input::Platform::Win32
             }
         }
 
+        void prepareGameInputScratch(GameInputDeviceState &state, const GameInputApi::GameInputDeviceInfo &info)
+        {
+            state.controllerAxes.resize(info.controllerAxisCount);
+            state.controllerSwitches.resize(info.controllerSwitchCount);
+            if(info.controllerButtonCount > state.controllerButtonCapacity)
+            {
+                state.controllerButtons = std::make_unique<bool[]>(info.controllerButtonCount);
+                state.controllerButtonCapacity = info.controllerButtonCount;
+            }
+        }
+
         /// ------------------------------------------------------------
         /// Device lifecycle and callbacks
         /// ------------------------------------------------------------
@@ -696,13 +712,15 @@ namespace GameWIP::Input::Platform::Win32
 
             if(DeviceBinding *existing = findNativeDevice(provider, Types::BackendKind::GameInput, nativeDevice); existing != nullptr)
             {
-                GameInputDeviceState *deviceState = findGameInputState(provider, existing->id);
+                const std::size_t existingIndex = static_cast<std::size_t>(existing - provider.devices.data());
+                GameInputDeviceState *deviceState = gameInputStateAt(provider, existingIndex);
                 if(deviceState == nullptr)
                 {
                     return status(GameWIP::Status::Types::Code::NotFound);
                 }
                 deviceState->nativeKind = static_cast<std::uint32_t>(info->supportedInput);
                 deviceState->hasGamepad = gamepad;
+                prepareGameInputScratch(*deviceState, *info);
                 if(!existing->connected)
                 {
                     deviceState->keyboardUsageBits.fill(0);
@@ -733,7 +751,8 @@ namespace GameWIP::Input::Platform::Win32
                     });
                 if(existing != provider.devices.end())
                 {
-                    GameInputDeviceState *deviceState = findGameInputState(provider, existing->id);
+                    const std::size_t existingIndex = static_cast<std::size_t>(existing - provider.devices.begin());
+                    GameInputDeviceState *deviceState = gameInputStateAt(provider, existingIndex);
                     if(deviceState == nullptr)
                     {
                         return status(GameWIP::Status::Types::Code::NotFound);
@@ -746,6 +765,7 @@ namespace GameWIP::Input::Platform::Win32
                     existing->nativeDevice = nativeDevice;
                     deviceState->nativeKind = static_cast<std::uint32_t>(info->supportedInput);
                     deviceState->hasGamepad = gamepad;
+                    prepareGameInputScratch(*deviceState, *info);
                     deviceState->keyboardUsageBits.fill(0);
                     deviceState->mouseHasTotals = false;
                     const OperationStatus status = writer.setSourceConnected(
@@ -761,13 +781,6 @@ namespace GameWIP::Input::Platform::Win32
                     existing->connected = true;
                     return {};
                 }
-            }
-
-            const std::size_t gameInputDeviceCount = provider.devices.size();
-            if(gameInputDeviceCount >= GameInputProviderState::kMaximumGameInputDevices)
-            {
-                writer.recordDroppedObservations();
-                return {};
             }
 
             Types::SourceInfo source{
@@ -793,7 +806,6 @@ namespace GameWIP::Input::Platform::Win32
             };
             DeviceBinding binding{
                 .categories = source.categories,
-                .nativeSlot = static_cast<std::uint32_t>(provider.devices.size() + 1U),
                 .nativeDevice = nativeDevice,
                 .connected = true,
                 .sourceBackend = Types::BackendKind::GameInput,
@@ -803,6 +815,7 @@ namespace GameWIP::Input::Platform::Win32
                 .nativeKind = static_cast<std::uint32_t>(info->supportedInput),
                 .hasGamepad = gamepad,
             };
+            prepareGameInputScratch(deviceState, *info);
 
             if(keyboard)
             {
@@ -838,7 +851,7 @@ namespace GameWIP::Input::Platform::Win32
 
             nativeDevice->AddRef();
             provider.devices.push_back(std::move(binding));
-            provider.gameInputDevices.push_back(deviceState);
+            provider.gameInputDevices.push_back(std::move(deviceState));
             return {};
         }
 
@@ -847,8 +860,9 @@ namespace GameWIP::Input::Platform::Win32
             GameInputProviderState &provider,
             GameInputApi::IGameInputDevice *nativeDevice)
         {
-            for(DeviceBinding &binding : provider.devices)
+            for(std::size_t deviceIndex = 0; deviceIndex < provider.devices.size(); ++deviceIndex)
             {
+                DeviceBinding &binding = provider.devices[deviceIndex];
                 if(binding.nativeDevice != nativeDevice || !binding.connected)
                 {
                     continue;
@@ -861,7 +875,7 @@ namespace GameWIP::Input::Platform::Win32
                     return disconnectStatus;
                 }
                 binding.connected = false;
-                if(GameInputDeviceState *deviceState = findGameInputState(provider, binding.id); deviceState != nullptr)
+                if(GameInputDeviceState *deviceState = gameInputStateAt(provider, deviceIndex); deviceState != nullptr)
                 {
                     deviceState->keyboardUsageBits.fill(0);
                     deviceState->mouseHasTotals = false;
@@ -1028,17 +1042,11 @@ namespace GameWIP::Input::Platform::Win32
             Writer &writer,
             DeviceBinding &binding,
             GameInputDeviceState &deviceState,
-            GameInputApi::IGameInputReading &reading,
-            std::span<GameInputApi::GameInputKeyState> keyStates) noexcept
+            GameInputApi::IGameInputReading &reading)
         {
             const std::uint32_t keyCount = reading.GetKeyCount();
-            if(keyCount > keyStates.size())
-            {
-                writer.markDiscontinuity();
-                return status(GameWIP::Status::Types::Code::SizeLimitExceeded);
-            }
-
-            const std::uint32_t readCount = keyCount == 0 ? 0 : reading.GetKeyState(keyCount, keyStates.data());
+            deviceState.keyboardKeys.resize(keyCount);
+            const std::uint32_t readCount = keyCount == 0 ? 0 : reading.GetKeyState(keyCount, deviceState.keyboardKeys.data());
             if(readCount != keyCount)
             {
                 writer.markDiscontinuity();
@@ -1048,7 +1056,7 @@ namespace GameWIP::Input::Platform::Win32
             std::array<std::uint64_t, 4> currentUsageBits{};
             for(std::uint32_t index = 0; index < readCount; ++index)
             {
-                const std::uint32_t usage = gameInputKeyboardUsage(keyStates[index]);
+                const std::uint32_t usage = gameInputKeyboardUsage(deviceState.keyboardKeys[index]);
                 if(usage != 0 && usage < 256)
                 {
                     currentUsageBits[usage / 64U] |= std::uint64_t{1} << (usage % 64U);
@@ -1192,6 +1200,7 @@ namespace GameWIP::Input::Platform::Win32
         [[nodiscard]] OperationStatus publishGameInputController(
             Writer &writer,
             DeviceBinding &binding,
+            GameInputDeviceState &deviceState,
             GameInputApi::IGameInputReading &reading,
             GameInputApi::GameInputKind readingKinds)
         {
@@ -1208,11 +1217,11 @@ namespace GameWIP::Input::Platform::Win32
             // Read the controller categories present in this snapshot.
             if(hasInputKind(readingKinds, GameInputApi::GameInputKindControllerAxis))
             {
-                std::array<float, kMaximumAxes> axes{};
-                const std::uint32_t axisCount = std::min<std::uint32_t>(reading.GetControllerAxisCount(), static_cast<std::uint32_t>(axes.size()));
+                const std::uint32_t axisCount = reading.GetControllerAxisCount();
                 if(axisCount != 0)
                 {
-                    const std::uint32_t readCount = std::min(reading.GetControllerAxisState(axisCount, axes.data()), axisCount);
+                    deviceState.controllerAxes.resize(axisCount);
+                    const std::uint32_t readCount = std::min(reading.GetControllerAxisState(axisCount, deviceState.controllerAxes.data()), axisCount);
                     if(readCount != axisCount)
                     {
                         writer.markDiscontinuity();
@@ -1223,9 +1232,10 @@ namespace GameWIP::Input::Platform::Win32
                     }
                     for(const ElementBinding &element : binding.elements)
                     {
-                        if(element.role == ElementRole::NativeAxis && element.nativeIndex < readCount && std::isfinite(axes[element.nativeIndex]))
+                        if(element.role == ElementRole::NativeAxis && element.nativeIndex < readCount &&
+                           std::isfinite(deviceState.controllerAxes[element.nativeIndex]))
                         {
-                            publish(element.id, axes[element.nativeIndex]);
+                            publish(element.id, deviceState.controllerAxes[element.nativeIndex]);
                         }
                     }
                 }
@@ -1233,12 +1243,16 @@ namespace GameWIP::Input::Platform::Win32
 
             if(hasInputKind(readingKinds, GameInputApi::GameInputKindControllerButton))
             {
-                std::array<bool, kMaximumButtons> buttons{};
-                const std::uint32_t buttonCount =
-                    std::min<std::uint32_t>(reading.GetControllerButtonCount(), static_cast<std::uint32_t>(buttons.size()));
+                const std::uint32_t buttonCount = reading.GetControllerButtonCount();
                 if(buttonCount != 0)
                 {
-                    const std::uint32_t readCount = std::min(reading.GetControllerButtonState(buttonCount, buttons.data()), buttonCount);
+                    if(buttonCount > deviceState.controllerButtonCapacity)
+                    {
+                        deviceState.controllerButtons = std::make_unique<bool[]>(buttonCount);
+                        deviceState.controllerButtonCapacity = buttonCount;
+                    }
+                    const std::uint32_t readCount =
+                        std::min(reading.GetControllerButtonState(buttonCount, deviceState.controllerButtons.get()), buttonCount);
                     if(readCount != buttonCount)
                     {
                         writer.markDiscontinuity();
@@ -1251,7 +1265,7 @@ namespace GameWIP::Input::Platform::Win32
                     {
                         if(element.role == ElementRole::NativeButton && element.nativeIndex < readCount)
                         {
-                            publish(element.id, buttons[element.nativeIndex]);
+                            publish(element.id, gameInputButtonStateAt(deviceState, element.nativeIndex));
                         }
                     }
                 }
@@ -1259,12 +1273,12 @@ namespace GameWIP::Input::Platform::Win32
 
             if(hasInputKind(readingKinds, GameInputApi::GameInputKindControllerSwitch))
             {
-                std::array<GameInputApi::GameInputSwitchPosition, kMaximumSwitches> switches{};
-                const std::uint32_t switchCount =
-                    std::min<std::uint32_t>(reading.GetControllerSwitchCount(), static_cast<std::uint32_t>(switches.size()));
+                const std::uint32_t switchCount = reading.GetControllerSwitchCount();
                 if(switchCount != 0)
                 {
-                    const std::uint32_t readCount = std::min(reading.GetControllerSwitchState(switchCount, switches.data()), switchCount);
+                    deviceState.controllerSwitches.resize(switchCount);
+                    const std::uint32_t readCount =
+                        std::min(reading.GetControllerSwitchState(switchCount, deviceState.controllerSwitches.data()), switchCount);
                     if(readCount != switchCount)
                     {
                         writer.markDiscontinuity();
@@ -1276,10 +1290,10 @@ namespace GameWIP::Input::Platform::Win32
                     for(const ElementBinding &element : binding.elements)
                     {
                         if(element.role == ElementRole::NativeSwitch && element.nativeIndex < readCount &&
-                           switches[element.nativeIndex] >= GameInputApi::GameInputSwitchCenter &&
-                           switches[element.nativeIndex] <= GameInputApi::GameInputSwitchUpLeft)
+                           deviceState.controllerSwitches[element.nativeIndex] >= GameInputApi::GameInputSwitchCenter &&
+                           deviceState.controllerSwitches[element.nativeIndex] <= GameInputApi::GameInputSwitchUpLeft)
                         {
-                            publish(element.id, static_cast<std::uint64_t>(switches[element.nativeIndex]));
+                            publish(element.id, static_cast<std::uint64_t>(deviceState.controllerSwitches[element.nativeIndex]));
                         }
                     }
                 }
@@ -1528,7 +1542,6 @@ namespace GameWIP::Input::Platform::Win32
             // Move callback notifications to local storage before processing them.
             std::array<GameInputProviderState::GameInputDeviceEvent, GameInputProviderState::kGameInputEventCapacity> events{};
             std::array<GameInputDeviceReference, GameInputProviderState::kGameInputEventCapacity> eventDevices{};
-            std::array<GameInputApi::GameInputKeyState, kMaximumKeys> keyStates{};
             std::size_t eventCount = 0;
             std::uint64_t droppedNotifications = 0;
             GameWIP::Status::Types::Status firstFailure{};
@@ -1610,14 +1623,15 @@ namespace GameWIP::Input::Platform::Win32
                 GameInputApi::GameInputKindKeyboard,
                 GameInputApi::GameInputKindMouse,
             };
-            for(DeviceBinding &binding : provider.devices)
+            for(std::size_t deviceIndex = 0; deviceIndex < provider.devices.size(); ++deviceIndex)
             {
+                DeviceBinding &binding = provider.devices[deviceIndex];
                 if(!binding.connected || binding.nativeDevice == nullptr)
                 {
                     continue;
                 }
 
-                GameInputDeviceState *deviceState = findGameInputState(provider, binding.id);
+                GameInputDeviceState *deviceState = gameInputStateAt(provider, deviceIndex);
                 if(deviceState == nullptr)
                 {
                     writer.markDiscontinuity();
@@ -1709,7 +1723,7 @@ namespace GameWIP::Input::Platform::Win32
 
                     if(isControllerInput(inputKinds) && hasInputKind(readingKinds, GameInputApi::GameInputKindController))
                     {
-                        const OperationStatus controllerStatus = publishGameInputController(writer, binding, *reading, readingKinds);
+                        const OperationStatus controllerStatus = publishGameInputController(writer, binding, *deviceState, *reading, readingKinds);
                         if(!controllerStatus.ok() && firstFailure.ok())
                         {
                             firstFailure = controllerStatus;
@@ -1718,7 +1732,7 @@ namespace GameWIP::Input::Platform::Win32
 
                     if(hasInputKind(readingKinds, GameInputApi::GameInputKindKeyboard))
                     {
-                        const OperationStatus keyboardStatus = publishGameInputKeyboard(writer, binding, *deviceState, *reading, keyStates);
+                        const OperationStatus keyboardStatus = publishGameInputKeyboard(writer, binding, *deviceState, *reading);
                         if(!keyboardStatus.ok() && firstFailure.ok())
                         {
                             firstFailure = keyboardStatus;
@@ -1777,8 +1791,6 @@ namespace GameWIP::Input::Platform::Win32
         try
         {
             auto provider = std::make_shared<GameInputProviderState>();
-            provider->devices.reserve(GameInputProviderState::kMaximumGameInputDevices);
-
             const auto registration = Internal::registerProvider(
                 state,
                 GameWIP::Input::Internal::Backends::Hooks{

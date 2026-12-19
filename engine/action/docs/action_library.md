@@ -25,6 +25,12 @@ a logical identity need `captureSourceDetails` for the same recovery path.
 Call `wantsTextInput()` to learn whether an active Text binding needs text
 events; the caller enables or disables text capture through Input.
 
+When a profile edit changes a binding, the processor resolves it and samples
+the latest available absolute Input state immediately. Device connection or
+descriptor changes and incomplete frames also trigger resynchronization. A held
+Boolean control updates the action's active value without synthesizing a new
+press callback; relative values remain per-frame deltas and are not replayed.
+
 ## Threading
 
 `BindingBuilder`, `Profile`, `Processor`, `BindingCapture`, and `BindingSession`
@@ -179,6 +185,10 @@ ambiguous identity. A semantic Standard selector without device criteria
 matches that control on every connected logical device. A Generic Standard ID
 is device-local and must include a persistent device selector.
 
+Use `bindingState()` when a live binding debug view needs to show activity.
+It returns aggregate raw and gesture activity plus matched, active, and
+shadowed device counts.
+
 `BindingCapture` defaults to `CaptureMode::Automatic`, which detects the input
 type from received events. Set `CaptureOptions::mode` to `Chord` to ignore
 numeric reports, or `Numeric` to ignore discrete controls. This lets a caller
@@ -189,6 +199,11 @@ metadata filters. Component count uses descriptor metadata when present and
 falls back to `ValueKind`, so it works when providers omit component labels. A
 threshold trigger uses an absolute numeric component; set `reporting` to
 `Absolute` to ignore relative controls during capture.
+`CaptureOptions::excludedControlCategories` is also caller-controlled and
+defaults to `None`. Action does not infer or impose exclusions from a control's
+identity; a runtime that wants to skip sensors can opt in using Input's
+`Sensor` category metadata. Controls whose providers do not supply that metadata
+remain eligible.
 
 A chord capture records each press in order and completes after every captured
 control has been released. One press produces a single-control chord; overlapping

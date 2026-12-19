@@ -37,6 +37,7 @@ namespace GameWIP::Input
         if(!enabled)
         {
             impl_->textEnabled = false;
+            std::string{}.swap(impl_->pendingTextUtf8);
             return GameWIP::Status::Types::Result<void>::success();
         }
 

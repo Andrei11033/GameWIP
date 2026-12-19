@@ -125,6 +125,12 @@ void testProfiles(TestSupport::Context &context)
         return;
     }
     static_cast<void>(expectActionActive(context, processor, *fireAction, true, "profile action is active"));
+    const auto activeBindingState = processor.bindingState({1});
+    static_cast<void>(context.expectTrue(
+        "binding state exposes live device activity",
+        activeBindingState.ok() && activeBindingState.value().status == Action::Types::Binding::Status::Ready && activeBindingState.value().active &&
+            activeBindingState.value().activeDeviceCount == 1));
+    static_cast<void>(context.expectEq("binding state reports missing IDs", Code::NotFound, processor.bindingState({999}).status().code()));
 
     Action::Profile unchangedProfile = processor.profile();
     static_cast<void>(context.expectTrue("unchanged profile reapplies", processor.applyProfile(std::move(unchangedProfile)).ok()));
@@ -133,8 +139,21 @@ void testProfiles(TestSupport::Context &context)
     Action::Profile disabledProfile = processor.profile();
     static_cast<void>(context.expectTrue("profile binding can be disabled for apply", disabledProfile.setBindingEnabled({1}, false).ok()));
     static_cast<void>(context.expectTrue("edited profile applies", processor.applyProfile(std::move(disabledProfile)).ok()));
-    static_cast<void>(context.expectTrue("disabled binding's next frame processes", fixture.update(processor)));
-    static_cast<void>(expectActionActive(context, processor, *fireAction, false, "disabled binding releases on the next frame"));
+    static_cast<void>(
+        context.expectEq("disabled binding status updates immediately", Action::Types::Binding::Status::Disabled, processor.bindingStatus({1})));
+    const auto disabledBindingState = processor.bindingState({1});
+    static_cast<void>(context.expectTrue(
+        "disabled binding state is inactive",
+        disabledBindingState.ok() && disabledBindingState.value().status == Action::Types::Binding::Status::Disabled &&
+            !disabledBindingState.value().active));
+    static_cast<void>(expectActionActive(context, processor, *fireAction, false, "disabled binding releases immediately"));
+
+    Action::Profile enabledProfile = processor.profile();
+    static_cast<void>(context.expectTrue("profile binding can be re-enabled for apply", enabledProfile.setBindingEnabled({1}, true).ok()));
+    static_cast<void>(context.expectTrue("re-enabled profile applies", processor.applyProfile(std::move(enabledProfile)).ok()));
+    static_cast<void>(
+        context.expectEq("re-enabled binding resolves immediately", Action::Types::Binding::Status::Ready, processor.bindingStatus({1})));
+    static_cast<void>(expectActionActive(context, processor, *fireAction, true, "held input is restored immediately"));
 
     const auto unknownAction = profile.addBinding(chordBinding("missing.action", std::span{&keyA, 1}));
     static_cast<void>(context.expectEq("unknown binding action is rejected", Code::NotFound, unknownAction.status().code()));

@@ -115,11 +115,13 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
             std::string_view name,
             Types::ControlIdentity controlIdentity,
             Types::ValueKind kind,
-            std::span<const Types::ComponentInfo> components = {}) noexcept
+            std::span<const Types::ComponentInfo> components = {},
+            Types::ControlCategory categories = Types::ControlCategory::None) noexcept
         {
             return {
                 .name = name,
                 .identity = controlIdentity,
+                .categories = categories,
                 .kind = kind,
                 .reporting = Types::ReportingMode::Absolute,
                 .components = components,
@@ -268,7 +270,12 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
         // Add motion, battery, headset, and touchpad values.
         if(auto result =
                add(kAccelerationKey,
-                   descriptor("Acceleration", {.standard = Standard::Sensor::Acceleration}, Types::ValueKind::Vector3F32, accelerationComponents));
+                   descriptor(
+                       "Acceleration",
+                       {.standard = Standard::Sensor::Acceleration},
+                       Types::ValueKind::Vector3F32,
+                       accelerationComponents,
+                       Types::ControlCategory::Sensor));
            !result.ok())
         {
             return result;
@@ -279,7 +286,8 @@ namespace GameWIP::Input::Extensions::DualSense::Internal
                        "Angular velocity",
                        {.standard = Standard::Sensor::AngularVelocity},
                        Types::ValueKind::Vector3F32,
-                       angularVelocityComponents));
+                       angularVelocityComponents,
+                       Types::ControlCategory::Sensor));
            !result.ok())
         {
             return result;

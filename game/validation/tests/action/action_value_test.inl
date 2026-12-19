@@ -471,6 +471,14 @@ void testAbsoluteStateResynchronization(TestSupport::Context &context)
     static_cast<void>(context.expectTrue("absolute Scalar binding can be replaced", processor.bind(scalarBinding(), EditMode::Replace).ok()));
     static_cast<void>(context.expectTrue("raw Boolean binding can be replaced", processor.bind(rawButtonBinding(), EditMode::Replace).ok()));
     static_cast<void>(context.expectTrue("raw Vector3 binding can be replaced", processor.bind(rawVectorBinding(), EditMode::Replace).ok()));
+    buttonState = processor.state(*buttonAction);
+    scalarState = processor.state(*scalarAction);
+    buttonValue = buttonState == nullptr ? nullptr : std::get_if<bool>(&buttonState->value);
+    scalarValue = scalarState == nullptr ? nullptr : std::get_if<float>(&scalarState->value);
+    static_cast<void>(context.expectTrue(
+        "rebound Boolean state updates immediately without a synthetic trigger",
+        buttonValue != nullptr && *buttonValue && buttonCallbacks.triggered == 0));
+    static_cast<void>(context.expectTrue("rebound Scalar state updates immediately", scalarValue != nullptr && *scalarValue == initialScalar));
     if(!context.expectTrue("replaced bindings resynchronize from the current frame", fixture.update(processor)))
     {
         return;

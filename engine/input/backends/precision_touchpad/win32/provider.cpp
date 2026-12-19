@@ -31,8 +31,6 @@ namespace GameWIP::Input::Platform::Win32
 
         constexpr std::uint32_t kTouchpadPointerType = static_cast<std::uint32_t>(PT_TOUCHPAD);
         constexpr std::uint32_t kMaximumPressure = 1024; // Windows uses a 0..1024 pressure scale.
-        constexpr std::size_t kMaximumContactSlots = 64;
-        constexpr std::uint32_t kMaximumPointerDevices = 256;
 
         template <typename Function> [[nodiscard]] Function resolveFunction(HMODULE module, const char *name, WORD ordinal = 0) noexcept
         {
@@ -115,7 +113,7 @@ namespace GameWIP::Input::Platform::Win32
                 state.recordBackendFailure(
                     Types::BackendKind::Win32PrecisionTouchpad,
                     std::nullopt,
-                    "Precision Touchpad device limit reached",
+                    "Precision Touchpad device identifier space exhausted",
                     Status(Code::SizeLimitExceeded));
                 return nullptr;
             }
@@ -428,12 +426,6 @@ namespace GameWIP::Input::Platform::Win32
                     outError = GetLastError();
                     return false;
                 }
-                if(deviceCount > kMaximumPointerDevices)
-                {
-                    outError = ERROR_BUFFER_OVERFLOW;
-                    return false;
-                }
-
                 std::vector<POINTER_DEVICE_INFO> nativeDevices(deviceCount);
                 const UINT32 allocatedDeviceCount = deviceCount;
                 if(deviceCount != 0 && api.getPointerDevices(&deviceCount, nativeDevices.data()) == FALSE)
@@ -815,14 +807,11 @@ namespace GameWIP::Input::Platform::Win32
                 contact = findReusableContact(*touchpad);
                 if(contact == nullptr)
                 {
-                    const std::size_t maximumContacts = touchpad->maximumContacts == 0
-                                                            ? kMaximumContactSlots
-                                                            : std::min<std::size_t>(touchpad->maximumContacts, kMaximumContactSlots);
-                    if(touchpad->contacts.size() >= maximumContacts)
+                    if(touchpad->maximumContacts != 0 && touchpad->contacts.size() >= touchpad->maximumContacts)
                     {
                         state.recordInvalidReport(
                             Code::SizeLimitExceeded,
-                            "The touchpad exceeded the supported number of simultaneous contacts.",
+                            "The touchpad exceeded the device-reported maximum number of simultaneous contacts.",
                             Types::BackendKind::Win32PrecisionTouchpad);
                         return;
                     }

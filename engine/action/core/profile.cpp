@@ -174,7 +174,7 @@ namespace GameWIP::Action
     {
         if(state_ != nullptr)
         {
-            state_->bindings.clear();
+            std::vector<Types::Binding::Info>{}.swap(state_->bindings);
         }
     }
 
