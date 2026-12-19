@@ -23,6 +23,7 @@ namespace GameWIP::Status
             // Operation state
             Success,         ///< Operation completed successfully.
             InvalidArgument, ///< An argument violates the operation contract.
+            InvalidData,     ///< Input data is malformed or violates its declared format.
             Unsupported,     ///< The operation or requested capability is unavailable.
             NotOpen,         ///< The resource or session is not open.
             AlreadyOpen,     ///< The resource or session is already open.
@@ -221,6 +222,8 @@ namespace GameWIP::Status
                 return "Success";
             case Code::InvalidArgument:
                 return "InvalidArgument";
+            case Code::InvalidData:
+                return "InvalidData";
             case Code::Unsupported:
                 return "Unsupported";
             case Code::NotOpen:

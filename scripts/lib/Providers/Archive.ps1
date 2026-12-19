@@ -169,7 +169,7 @@ function Install-GameWipVerifiedDirectoryArchive
         {
             if (Test-Path -LiteralPath $toolRoot)
             {
-                Remove-Item -LiteralPath $toolRoot -Recurse -Force
+                Remove-Item -LiteralPath $toolRoot -Recurse -Force -ProgressAction SilentlyContinue
             }
 
             if ($null -ne $backup -and (Test-Path -LiteralPath $backup))
@@ -182,7 +182,7 @@ function Install-GameWipVerifiedDirectoryArchive
 
         if ($null -ne $backup -and (Test-Path -LiteralPath $backup))
         {
-            Remove-Item -LiteralPath $backup -Recurse -Force
+            Remove-Item -LiteralPath $backup -Recurse -Force -ProgressAction SilentlyContinue
             $backup = $null
         }
     }
@@ -190,7 +190,7 @@ function Install-GameWipVerifiedDirectoryArchive
     {
         if ($null -ne $incoming -and (Test-Path -LiteralPath $incoming))
         {
-            Remove-Item -LiteralPath $incoming -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $incoming -Recurse -Force -ProgressAction SilentlyContinue -ErrorAction SilentlyContinue
         }
     }
 }

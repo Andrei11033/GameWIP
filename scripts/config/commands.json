@@ -178,6 +178,11 @@
       "description": "Build the selected preset before running its project command."
     },
     {
+      "id": "BuildGame",
+      "kind": "switch",
+      "description": "Also build the GameWIP executable with AddressSanitizer or UndefinedBehaviorSanitizer instrumentation."
+    },
+    {
       "id": "LogLevel",
       "kind": "choice",
       "valueName": "level",
@@ -187,7 +192,12 @@
     {
       "id": "InputDebug",
       "kind": "switch",
-      "description": "Log live Input control changes."
+      "description": "Log live non-sensor Input control changes."
+    },
+    {
+      "id": "SensorDebug",
+      "kind": "switch",
+      "description": "Log live sensor control changes."
     },
     {
       "id": "InputDevices",
@@ -264,6 +274,7 @@
     "git": [],
     "workflow": ["WorkflowKind", "ItemNumber", "ReleaseCommit"],
     "unicode": ["PythonPath", "ClangFormatPath", "UnicodeDataPath", "RefreshUnicodeData"],
+    "hid-usage": ["PythonPath", "Offline"],
     "format": ["ClangFormatPath"],
     "quality": ["PythonPath", "ClangFormatPath", "FailFast", "ChangedOnly", "ChangedFilesPath", "FailOnFindings"],
     "tool": ["PythonPath"],
@@ -276,14 +287,24 @@
     "module": ["SkipBuild", "PassThroughArgs"],
     "wizard": ["SkipBuild"],
     "stress": ["RunCount", "WorkerCount", "PassThroughArgs", "SkipBuild", "FailFast", "UseCallerTemp"],
-    "run": ["SkipBuild", "PassThroughArgs", "BuildBeforeRun", "LogLevel", "InputDebug", "InputDevices", "WindowEvents", "InputBackends"],
+    "run": [
+      "SkipBuild",
+      "PassThroughArgs",
+      "BuildBeforeRun",
+      "LogLevel",
+      "InputDebug",
+      "SensorDebug",
+      "InputDevices",
+      "WindowEvents",
+      "InputBackends"
+    ],
     "runtime": ["SkipBuild"],
     "bundle": ["SkipBuild", "CleanBuild"],
     "doc": ["PythonPath", "CleanBuild"],
     "analyze": ["CleanBuild"],
     "cov": [],
-    "asan": [],
-    "ubsan": [],
+    "asan": ["BuildGame"],
+    "ubsan": ["BuildGame"],
     "bench": [
       "BenchmarkProfile",
       "NameFilter",
@@ -354,6 +375,16 @@
       "risk": "tracked"
     },
     {
+      "id": "hid-usage",
+      "title": "HID Usage Tables",
+      "description": "Inspect, verify, or regenerate pinned HID Usage Tables data.",
+      "group": "maintenance",
+      "visible": true,
+      "network": true,
+      "mutation": "conditional",
+      "risk": "tracked"
+    },
+    {
       "id": "format",
       "title": "C/C++ formatting",
       "description": "Check or apply repository C/C++ formatting.",
@@ -395,8 +426,8 @@
     },
     {
       "id": "deps",
-      "title": "Dependency cache",
-      "description": "Prepare or verify the local Tracy and Google Benchmark cache.",
+      "title": "Dependencies",
+      "description": "Check or prepare the pinned dependency cache and advance reviewed source pins.",
       "group": "maintenance",
       "visible": true,
       "network": true,
@@ -536,7 +567,7 @@
     {
       "id": "asan",
       "title": "AddressSanitizer",
-      "description": "Recreate the selected target tree, then run AddressSanitizer validation.",
+      "description": "Recreate the selected target tree and run AddressSanitizer tests; -BuildGame also builds the runtime executable.",
       "group": "quality",
       "visible": true,
       "network": false,
@@ -546,7 +577,7 @@
     {
       "id": "ubsan",
       "title": "UndefinedBehaviorSanitizer",
-      "description": "Recreate the selected target tree, then run UndefinedBehaviorSanitizer validation.",
+      "description": "Recreate the selected target tree and run UndefinedBehaviorSanitizer tests; -BuildGame also builds the runtime executable.",
       "group": "quality",
       "visible": true,
       "network": false,
@@ -926,7 +957,7 @@
         },
         {
           "key": "4",
-          "label": "Dependency cache",
+          "label": "Dependencies",
           "handler": "menu-dependencies"
         },
         {
@@ -936,8 +967,61 @@
         },
         {
           "key": "6",
+          "label": "HID Usage Tables",
+          "handler": "menu-hid-usage-data"
+        },
+        {
+          "key": "7",
           "label": "Run history",
           "handler": "menu-run-history"
+        },
+        {
+          "key": "8",
+          "label": "Crash dumps",
+          "handler": "menu-crash-dumps"
+        }
+      ]
+    },
+    {
+      "id": "crash-dumps",
+      "title": "Project crash dumps",
+      "prompt": "Choose an action:",
+      "exitLabel": "Back",
+      "items": [
+        {
+          "key": "1",
+          "label": "Status",
+          "handler": "crash-dumps-status"
+        },
+        {
+          "key": "2",
+          "label": "Enable automatic dumps",
+          "handler": "crash-dumps-enable"
+        },
+        {
+          "key": "3",
+          "label": "Disable automatic dumps",
+          "handler": "crash-dumps-disable"
+        },
+        {
+          "key": "4",
+          "label": "List dumps",
+          "handler": "crash-dumps-list"
+        },
+        {
+          "key": "5",
+          "label": "Analyze a dump",
+          "handler": "crash-dumps-analyze"
+        },
+        {
+          "key": "6",
+          "label": "Export a dump",
+          "handler": "crash-dumps-export"
+        },
+        {
+          "key": "7",
+          "label": "Clean GameWIP dumps",
+          "handler": "crash-dumps-clean"
         }
       ]
     },
@@ -976,7 +1060,7 @@
     },
     {
       "id": "dependencies",
-      "title": "Dependency cache",
+      "title": "Dependencies",
       "prompt": "Choose an action:",
       "exitLabel": "Back",
       "items": [
@@ -989,6 +1073,34 @@
           "key": "2",
           "label": "Prepare or update cache",
           "handler": "deps-prepare"
+        },
+        {
+          "key": "3",
+          "label": "Update source versions",
+          "handler": "menu-dependency-updates"
+        }
+      ]
+    },
+    {
+      "id": "dependency-updates",
+      "title": "Source dependency versions",
+      "prompt": "Choose an action:",
+      "exitLabel": "Back",
+      "items": [
+        {
+          "key": "1",
+          "label": "Check upstream versions",
+          "handler": "deps-check-updates"
+        },
+        {
+          "key": "2",
+          "label": "Update one source",
+          "handler": "deps-update-selected"
+        },
+        {
+          "key": "3",
+          "label": "Update all sources",
+          "handler": "deps-update-all"
         }
       ]
     },
@@ -1012,6 +1124,29 @@
           "key": "3",
           "label": "Regenerate tracked data",
           "handler": "unicode-regenerate"
+        }
+      ]
+    },
+    {
+      "id": "hid-usage-data",
+      "title": "HID Usage Tables",
+      "prompt": "Choose an action:",
+      "exitLabel": "Back",
+      "items": [
+        {
+          "key": "1",
+          "label": "Show status",
+          "handler": "hid-usage-status"
+        },
+        {
+          "key": "2",
+          "label": "Verify generated data",
+          "handler": "hid-usage-verify"
+        },
+        {
+          "key": "3",
+          "label": "Regenerate tracked data",
+          "handler": "hid-usage-regenerate"
         }
       ]
     },
@@ -1045,6 +1180,9 @@
   },
   "defaultStressCount": 32,
   "modules": [
+    {
+      "id": "action"
+    },
     {
       "id": "assert"
     },
@@ -1090,7 +1228,16 @@
       ]
     },
     {
+      "id": "digitizer"
+    },
+    {
+      "id": "dualsense"
+    },
+    {
       "id": "filesystem"
+    },
+    {
+      "id": "hid"
     },
     {
       "id": "input"
@@ -1103,6 +1250,9 @@
     },
     {
       "id": "runner"
+    },
+    {
+      "id": "runtime"
     },
     {
       "id": "status"
@@ -1131,9 +1281,17 @@
     {
       "id": "input-debug",
       "title": "Log live Input changes?",
-      "description": "Reports changed controls at Debug and event details at Trace.",
+      "description": "Reports non-sensor control changes at Debug and event details at Trace.",
       "kind": "boolean",
       "arguments": ["--inputDebug"],
+      "default": false
+    },
+    {
+      "id": "sensor-debug",
+      "title": "Log sensor changes?",
+      "description": "Reports sensor control changes at Debug and event details at Trace.",
+      "kind": "boolean",
+      "arguments": ["--sensorDebug"],
       "default": false
     },
     {
@@ -1158,7 +1316,7 @@
       "description": "Choose backends; leave all unselected to use every available backend.",
       "kind": "multi-choice",
       "arguments": ["--inputBackends={value}"],
-      "choices": ["rawInput", "hid", "xinput", "gameInput", "directInput", "windowMessages", "none"],
+      "choices": ["rawInput", "hid", "xinput", "gameInput", "directInput", "windowMessages", "precisionTouchpad", "none"],
       "default": [],
       "valueSeparator": ",",
       "exclusiveChoices": ["none"],

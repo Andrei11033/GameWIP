@@ -25,6 +25,10 @@ endif()
 add_library(Desktop SHARED)
 add_library(GameWIP::Desktop ALIAS Desktop)
 add_subdirectory(accessibility)
+add_subdirectory(display)
+add_subdirectory(shell)
+add_subdirectory(transfer)
+add_subdirectory(window)
 
 set(DESKTOP_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${DESKTOP_GENERATED_INCLUDE_DIR}/desktop")
@@ -32,27 +36,15 @@ file(MAKE_DIRECTORY "${DESKTOP_GENERATED_INCLUDE_DIR}/desktop")
 set(DESKTOP_PUBLIC_HEADERS
     "${CMAKE_CURRENT_SOURCE_DIR}/accessibility.h"
     ${DESKTOP_ACCESSIBILITY_PUBLIC_HEADERS}
-    "${CMAKE_CURRENT_SOURCE_DIR}/child_surface.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/clipboard.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/cursor.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/data_transfer.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/description.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/dialogs.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/display.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/display_info.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/drag_drop.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/events.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/icon_types.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/renderer_bridge.h"
+    ${DESKTOP_DISPLAY_PUBLIC_HEADERS}
     "${CMAKE_CURRENT_SOURCE_DIR}/shell.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shell_jump_lists.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shell_notifications.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shell_registration.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shell_taskbar.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shell_tray.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shell_types.h"
+    ${DESKTOP_SHELL_PUBLIC_HEADERS}
+    ${DESKTOP_TRANSFER_PUBLIC_HEADERS}
     "${CMAKE_CURRENT_SOURCE_DIR}/types.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/window.h"
+    ${DESKTOP_WINDOW_PUBLIC_HEADERS}
 )
 
 gamewip_generate_export_header(

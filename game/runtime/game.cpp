@@ -3,17 +3,21 @@
 
 #include "runtime/game.h"
 
+#include "runtime/actions/runtime_actions.h"
 #include "runtime/diagnostics/display_report.h"
 #include "runtime/diagnostics/runtime_diagnostics.h"
+#include "runtime/extensions/input_extensions.h"
 #include "runtime/lifecycle/logger_lifecycle.h"
 #include "runtime/logging.h"
 #include "runtime/options/runtime_options.h"
 #include "runtime/profiling.h"
 #include "runtime/runtime_input.h"
+#include "runtime/settings/window.h"
 #include "runtime/window/window_loop.h"
 
 #include "logger/logging.h"
 #include "logger/message_format.h"
+#include "logger/reports.h"
 #include "desktop/window.h"
 
 #include <gamewip/version.h>
@@ -21,6 +25,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
+#include <exception>
 #include <format>
 #include <optional>
 #include <string>
@@ -28,10 +33,11 @@
 
 namespace
 {
-    namespace Color = GameWIP::Profiling::Color;
+    namespace Color = GameWIP::Game::Runtime::Profiling::Color;
     namespace Logger = GameWIP::Logger;
     namespace GameLogging = GameWIP::Game::Logging;
     namespace Runtime = GameWIP::Game::Runtime;
+    namespace Settings = GameWIP::Game::Runtime::Settings;
     namespace Diagnostics = GameWIP::Game::RuntimeDiagnostics;
     using LogArea = GameLogging::Area;
 
@@ -39,29 +45,13 @@ namespace
     /// Window lifecycle
     /// ------------------------------------------------------------
 
-    /// @brief Window label shared by runtime lifecycle messages.
-    inline constexpr std::string_view kWindowName = "Borderless fullscreen window";
-
-    /// @brief Describes the initial fullscreen window and optional display target.
-    [[nodiscard]] GameWIP::Desktop::Types::Description runtimeWindowDescription(
-        std::optional<GameWIP::Desktop::Types::Display::MonitorId> targetMonitor)
-    {
-        GameWIP::Desktop::Types::Description description;
-        description.title = "GameWIP borderless fullscreen (Alt+F4 to exit)";
-        description.initialWindowMode = targetMonitor.has_value() ? GameWIP::Desktop::Types::WindowModes::borderlessFullscreen(*targetMonitor)
-                                                                  : GameWIP::Desktop::Types::WindowModes::borderlessFullscreen();
-        description.activation.visible = true;
-        description.activation.requestFocus = true;
-        return description;
-    }
-
     /// @brief Opens the runtime window inside its profiling zone.
     [[nodiscard]] GameWIP::Status::Types::Result<void> openRuntimeWindow(
         GameWIP::Desktop::Window &window,
         std::optional<GameWIP::Desktop::Types::Display::MonitorId> targetMonitor)
     {
         GAMEWIP_PROFILE_ZONE("Open borderless fullscreen window", Color::kInitialization);
-        return window.open(runtimeWindowDescription(targetMonitor));
+        return window.open(Settings::windowDescription(targetMonitor));
     }
 
     /// @brief Closes the runtime window inside its profiling zone.
@@ -73,7 +63,7 @@ namespace
         if(status.ok())
         {
             Logger::info(LogArea::Window, "Window stopped");
-            GameWIP::Profiling::message("Borderless fullscreen window closed");
+            GameWIP::Game::Runtime::Profiling::message("Borderless fullscreen window closed");
         }
         return status;
     }
@@ -82,7 +72,7 @@ namespace
     void logRuntimeStopped(std::string_view stopReason, double elapsedSeconds)
     {
         Logger::info(LogArea::Runtime, Logger::record().field("stop_reason", stopReason), "Stopped after {:.1f}s", Logger::number(elapsedSeconds));
-        GameWIP::Profiling::message(std::format("Runtime stopped after {:.1f}s", elapsedSeconds));
+        GameWIP::Game::Runtime::Profiling::message(std::format("Runtime stopped after {:.1f}s", elapsedSeconds));
     }
 
     /// ------------------------------------------------------------
@@ -91,7 +81,6 @@ namespace
 
     [[nodiscard]] std::string inputBackendSelection(const Runtime::Options &options)
     {
-        using Backend = GameWIP::Input::Types::BackendKind;
         if(!options.inputBackendsConfigured)
         {
             return {};
@@ -105,40 +94,11 @@ namespace
         std::string selection;
         for(std::size_t index = 0; index < options.inputBackendCount; ++index)
         {
-            std::string_view name;
-            switch(options.inputBackends[index])
-            {
-            case Backend::Win32RawInput:
-                name = "rawInput";
-                break;
-            case Backend::Win32Hid:
-                name = "hid";
-                break;
-            case Backend::XInput:
-                name = "xinput";
-                break;
-            case Backend::GameInput:
-                name = "gameInput";
-                break;
-            case Backend::DirectInput:
-                name = "directInput";
-                break;
-            case Backend::Win32WindowMessage:
-                name = "windowMessages";
-                break;
-            case Backend::LinuxEvdev:
-            case Backend::LinuxHidraw:
-            case Backend::Synthetic:
-            case Backend::OpenXr:
-                name = "unsupported";
-                break;
-            }
-
             if(!selection.empty())
             {
                 selection += ',';
             }
-            selection.append(name);
+            selection.append(Runtime::inputBackendOptionName(options.inputBackends[index]));
         }
         return selection;
     }
@@ -156,7 +116,7 @@ namespace
             record.field("event_loop_interval_ms", loopIntervalMilliseconds)
                 .field("event_loop_rate_hz", loopRateHz)
                 .field("display_selection", options.displayIndex.has_value() ? "requested_index" : "operating_system_default")
-                .field("window_mode", "borderless_fullscreen");
+                .field("window_mode", Settings::kWindow.modeName);
             if(options.windowEvents)
             {
                 record.field("window_events", true);
@@ -170,6 +130,11 @@ namespace
             if(options.inputDebug)
             {
                 record.field("input_debug", true);
+            }
+
+            if(options.sensorDebug)
+            {
+                record.field("sensor_debug", true);
             }
 
             if(options.inputBackendsConfigured)
@@ -210,6 +175,7 @@ namespace
         appendEnabledOption(options.windowEvents, "window events");
         appendEnabledOption(options.inputDevices, "input device trace");
         appendEnabledOption(options.inputDebug, "input debug");
+        appendEnabledOption(options.sensorDebug, "sensor debug");
         if(options.inputBackendsConfigured)
         {
             enabledOptions.append("; input backends ");
@@ -265,11 +231,24 @@ namespace
             }
         }
 
+        // Initialize the actions
+        Runtime::RuntimeActions actions;
+        const auto actionStatus = actions.initialize();
+        if(!actionStatus.ok())
+        {
+            Diagnostics::reportFailure(LogArea::Runtime, "Failed to initialize runtime actions", actionStatus.status());
+            return EXIT_FAILURE;
+        }
+
         // Open the Input session.
         Runtime::RuntimeInput input;
         GameWIP::Input::Types::Configuration inputConfiguration;
+        inputConfiguration.captureControlStates = true;
         inputConfiguration.captureRawReports = options.inputDebug && Logger::shouldLog(Logger::Types::Level::Trace, LogArea::Input);
         input.applyBackendSelection(options, inputConfiguration);
+
+        GameWIP::Game::Runtime::registerInputExtensions(input.system);
+
         const auto inputOpenStatus = input.system.open(inputConfiguration);
         if(!inputOpenStatus.ok())
         {
@@ -283,12 +262,12 @@ namespace
         const GameWIP::Status::Types::Result<void> openStatus = openRuntimeWindow(window, targetMonitor);
         if(!openStatus.ok())
         {
-            Diagnostics::reportFailure(LogArea::Window, std::format("{} failed to open", kWindowName), openStatus.status());
+            Diagnostics::reportFailure(LogArea::Window, std::format("{} failed to open", Settings::kWindow.logName), openStatus.status());
             static_cast<void>(input.finish());
             return EXIT_FAILURE;
         }
 
-        GameWIP::Profiling::message("Borderless fullscreen window opened");
+        GameWIP::Game::Runtime::Profiling::message(std::format("{} opened", Settings::kWindow.logName));
         Diagnostics::logWindowSnapshot(window);
 
         // Attach Input to the Window when the active platform has a native adapter.
@@ -320,8 +299,8 @@ namespace
         }
         Diagnostics::logInputDevices(input.system, options.inputDevices);
 
-        Logger::info(LogArea::Runtime, "Runtime started; press Alt+F4 to exit");
-        GameWIP::Profiling::message("Runtime started; press Alt+F4 to exit");
+        Logger::info(LogArea::Runtime, "Runtime started; press Escape or Alt+F4 to exit, or Enter to log Action bindings");
+        GameWIP::Game::Runtime::Profiling::message("Runtime started; press Escape or Alt+F4 to exit, or Enter to log Action bindings");
 
         // Run the event loop and report its outcome.
         const auto runStart = std::chrono::steady_clock::now();
@@ -329,40 +308,43 @@ namespace
         if(!Runtime::pumpWindowEvents(
                window,
                input.system,
+               actions,
                input.frame,
                options.eventLoopInterval,
                options.windowEvents,
                options.inputDevices,
                options.inputDebug,
+               options.sensorDebug,
                loopSummary))
         {
             const double eventLoopSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
-            Runtime::logWindowEventLoopSummary(window, loopSummary, eventLoopSeconds, "pump_failure");
+            Runtime::logWindowEventLoopSummary(window, loopSummary, eventLoopSeconds, "event_loop_failure");
             static_cast<void>(input.finish());
 
             const GameWIP::Status::Types::Result<void> closeStatus = closeRuntimeWindow(window);
             if(!closeStatus.ok())
             {
-                Diagnostics::reportFailure(LogArea::Window, "Failed to close window after event-pump failure", closeStatus.status());
+                Diagnostics::reportFailure(LogArea::Window, "Failed to close window after event-loop failure", closeStatus.status());
             }
             const double elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
-            logRuntimeStopped("event_pump_failure", elapsedSeconds);
+            logRuntimeStopped("event_loop_failure", elapsedSeconds);
             return EXIT_FAILURE;
         }
 
+        const std::string_view stopReason = actions.exitRequested() ? "action_request" : "close_request";
         const double eventLoopSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
-        Runtime::logWindowEventLoopSummary(window, loopSummary, eventLoopSeconds, "close_request");
+        Runtime::logWindowEventLoopSummary(window, loopSummary, eventLoopSeconds, stopReason);
         const bool inputClosed = input.finish();
 
         // Detach and close Input before destroying the Window that forwards its native messages.
         const GameWIP::Status::Types::Result<void> closeStatus = closeRuntimeWindow(window);
         if(!closeStatus.ok())
         {
-            Diagnostics::reportFailure(LogArea::Window, std::format("{} failed to close", kWindowName), closeStatus.status());
+            Diagnostics::reportFailure(LogArea::Window, std::format("{} failed to close", Settings::kWindow.logName), closeStatus.status());
         }
 
         const double elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
-        logRuntimeStopped("close_request", elapsedSeconds);
+        logRuntimeStopped(stopReason, elapsedSeconds);
         if(!closeStatus.ok())
         {
             return EXIT_FAILURE;
@@ -396,6 +378,20 @@ namespace GameWIP::Game
         Logger::info(LogArea::Runtime, "GameWIP version {}", GameWIP::Version::display);
         logRuntimeOptions(options);
 
-        return Runtime::finishRuntime(runSession(options));
+        int exitCode = EXIT_FAILURE;
+        try
+        {
+            exitCode = runSession(options);
+        }
+        catch(const std::exception &exception)
+        {
+            static_cast<void>(Logger::reportError(LogArea::Runtime, "Unhandled C++ exception in game runtime: {}", exception.what()));
+        }
+        catch(...)
+        {
+            static_cast<void>(Logger::reportError(LogArea::Runtime, "Unhandled non-standard C++ exception in game runtime"));
+        }
+
+        return Runtime::finishRuntime(exitCode);
     }
 } // namespace GameWIP::Game

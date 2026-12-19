@@ -151,7 +151,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
                 Logger::code(closeRequestSourceName(close->source)),
                 Logger::number(event.sequence));
 #if GAMEWIP_TRACY_ENABLED
-            GameWIP::Profiling::message(std::format("Window close requested (source={})", closeRequestSourceName(close->source)));
+            GameWIP::Game::Runtime::Profiling::message(std::format("Window close requested (source={})", closeRequestSourceName(close->source)));
 #endif
 
             return;

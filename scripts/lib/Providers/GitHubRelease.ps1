@@ -210,12 +210,12 @@ function Install-GameWipGitHubReleaseTool
             if ($shimReplacementAttempted -and $null -ne $shimBackup -and (Test-Path -LiteralPath $shimBackup))
             {
                 Copy-Item -LiteralPath $shimBackup -Destination $shimPath -Force | Out-Null
-                Remove-Item -LiteralPath $shimBackup -Force
+                Remove-Item -LiteralPath $shimBackup -Force -ProgressAction SilentlyContinue
                 $shimBackup = $null
             }
             elseif ($shimReplacementAttempted -and (Test-Path -LiteralPath $shimPath))
             {
-                Remove-Item -LiteralPath $shimPath -Force
+                Remove-Item -LiteralPath $shimPath -Force -ProgressAction SilentlyContinue
             }
 
             if (Test-Path -LiteralPath $toolRoot)
@@ -231,14 +231,14 @@ function Install-GameWipGitHubReleaseTool
 
             if ($familyCreated -and (Test-Path -LiteralPath $familyRoot) -and @(Get-ChildItem -LiteralPath $familyRoot -Force).Count -eq 0)
             {
-                Remove-Item -LiteralPath $familyRoot -Force
+                Remove-Item -LiteralPath $familyRoot -Force -ProgressAction SilentlyContinue
             }
             throw
         }
 
         if ($null -ne $shimBackup -and (Test-Path -LiteralPath $shimBackup))
         {
-            Remove-Item -LiteralPath $shimBackup -Force
+            Remove-Item -LiteralPath $shimBackup -Force -ProgressAction SilentlyContinue
             $shimBackup = $null
         }
 
@@ -260,7 +260,7 @@ function Install-GameWipGitHubReleaseTool
 
         if (-not $shimReplacementAttempted -and $null -ne $shimBackup -and (Test-Path -LiteralPath $shimBackup))
         {
-            Remove-Item -LiteralPath $shimBackup -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $shimBackup -Force -ProgressAction SilentlyContinue -ErrorAction SilentlyContinue
         }
     }
 }

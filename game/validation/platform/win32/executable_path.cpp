@@ -1,7 +1,7 @@
 /// @file executable_path.cpp
 /// @brief Win32 executable discovery with a growing UTF-16 path buffer.
 
-#include "validation/executable_path.h"
+#include "validation/platform/backend.h"
 
 #include <windows.h>
 
@@ -9,7 +9,7 @@
 #include <string>
 #include <system_error>
 
-namespace GameWIP::Validation
+namespace GameWIP::Validation::Platform
 {
     std::filesystem::path currentExecutablePath()
     {
@@ -37,4 +37,4 @@ namespace GameWIP::Validation
             buffer.resize(buffer.size() * 2);
         }
     }
-} // namespace GameWIP::Validation
+} // namespace GameWIP::Validation::Platform

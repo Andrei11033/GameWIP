@@ -4,10 +4,10 @@
 #pragma once
 
 #include "status/result.h"
-#include "desktop/description.h"
+#include "desktop/window/description.h"
 #include "desktop/display.h"
-#include "desktop/events.h"
-#include "desktop/icon_types.h"
+#include "desktop/window/events.h"
+#include "desktop/window/icon_types.h"
 #include "desktop/types.h"
 #include "desktop/desktop_export.h"
 

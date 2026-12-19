@@ -46,7 +46,7 @@ try
 
 finally
 {
-    Remove-Item -LiteralPath $hashRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $hashRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # ------------------------------------------------------------
@@ -93,7 +93,7 @@ if ($baseConfigurePreset.binaryDir -cne '${sourceDir}/build/native/${presetName}
 $workspaceSettings = Get-Content (Join-Path $repositoryRoot '.vscode/settings.json') -Raw | ConvertFrom-Json
 $compileCommandPaths = @($workspaceSettings.'C_Cpp.default.compileCommands')
 $expectedCompileCommandPaths = @("`${workspaceFolder}/build/native/dev/compile_commands.json") +
-    @($BuildTargets.targets | ForEach-Object { "`${workspaceFolder}/build/$($_.id)/dev/compile_commands.json" })
+@($BuildTargets.targets | ForEach-Object { "`${workspaceFolder}/build/$($_.id)/dev/compile_commands.json" })
 
 if (($compileCommandPaths -join '|') -cne ($expectedCompileCommandPaths -join '|'))
 {
@@ -127,7 +127,7 @@ try
 
 finally
 {
-    Remove-Item -LiteralPath $qualityScopeManifest -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $qualityScopeManifest -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 $linuxTargets = @($BuildTargets.targets | Where-Object platform -eq 'linux')
@@ -266,7 +266,7 @@ finally
         Set-Item -Path "function:$functionName" -Value $preflightFunctions[$functionName]
     }
 
-    Remove-Item -LiteralPath $zigPreflightRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $zigPreflightRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 $savedRuntimeTarget = (Get-Command Get-GameWipSelectedBuildTarget).ScriptBlock
@@ -441,7 +441,7 @@ try
 
 finally
 {
-    Remove-Item -LiteralPath $moduleDiscoveryRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $moduleDiscoveryRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 if ($CommandConfig.ActionOptions.unicode -notcontains 'ClangFormatPath')
@@ -513,7 +513,7 @@ try
 
 finally
 {
-    Remove-Item -LiteralPath $benchmarkComparisonTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $benchmarkComparisonTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 foreach ($handler in @('test', 'module', 'stress', 'bench', 'menu-advanced-validation'))
@@ -739,7 +739,7 @@ finally
 
     if (Test-Path -LiteralPath $hygieneFixtureRoot)
     {
-        Remove-Item -LiteralPath $hygieneFixtureRoot -Recurse -Force
+        Remove-Item -LiteralPath $hygieneFixtureRoot -Recurse -Force -ProgressAction SilentlyContinue
     }
 }
 
@@ -845,8 +845,8 @@ foreach ($compatibility in $expectedToolSemantics.Keys)
 
 $expectedMenuIds = @(
     'root', 'development', 'validation', 'quality', 'hygiene', 'tools', 'tool-updates',
-    'git-workspace', 'github-workflows', 'advanced', 'advanced-validation', 'dependencies',
-    'unicode-data', 'run-history'
+    'git-workspace', 'github-workflows', 'advanced', 'advanced-validation', 'dependencies', 'dependency-updates',
+    'unicode-data', 'hid-usage-data', 'run-history', 'crash-dumps'
 )
 $actualMenuIds = @($CommandConfig.Menus | ForEach-Object { [string]$_.Id })
 
@@ -865,7 +865,7 @@ if (($rootHandlers -join "`n") -cne ($expectedRootHandlers -join "`n"))
 
 $advancedHandlers = @($CommandConfig.Menus | Where-Object Id -eq 'advanced' | ForEach-Object { $_.Items } | ForEach-Object Handler)
 
-foreach ($requiredAdvancedHandler in @('menu-advanced-validation', 'menu-hygiene', 'menu-github-workflows', 'menu-dependencies', 'menu-unicode-data', 'menu-run-history'))
+foreach ($requiredAdvancedHandler in @('menu-advanced-validation', 'menu-hygiene', 'menu-github-workflows', 'menu-dependencies', 'menu-unicode-data', 'menu-hid-usage-data', 'menu-run-history', 'menu-crash-dumps'))
 {
     if ($advancedHandlers -notcontains $requiredAdvancedHandler)
     {
@@ -1008,7 +1008,7 @@ try
 
 finally
 {
-    Remove-Item -LiteralPath $runnerFixtureRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $runnerFixtureRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # ------------------------------------------------------------
@@ -1016,19 +1016,27 @@ finally
 # ------------------------------------------------------------
 
 $interactiveConsoleImplementation = (Get-Command Test-GameWipInteractiveConsole).ScriptBlock
+$consoleLineImplementation = (Get-Command Read-GameWipConsoleLine).ScriptBlock
 function Test-GameWipInteractiveConsole
 {
     return $true
 }
 
 $script:menuInput = [System.Collections.Generic.Queue[string]]::new()
-$script:menuInput.Enqueue('q')
+$script:menuInput.Enqueue('<escape>')
 $script:menuInput.Enqueue('invalid')
 $script:menuInput.Enqueue('x')
-function Read-Host
+function Read-GameWipConsoleLine
 {
-    param([string]$Prompt)
-    return $script:menuInput.Dequeue()
+    param([string]$Prompt, [switch]$AllowEscape)
+    $value = $script:menuInput.Dequeue()
+
+    if ($value -eq '<escape>' -and $AllowEscape)
+    {
+        return New-GameWipChoiceResult -Status Cancelled -Value $null
+    }
+
+    return New-GameWipChoiceResult -Status Selected -Value $value
 }
 
 try
@@ -1049,7 +1057,7 @@ try
 
     if ($cancelledMenu.Status -ne 'Cancelled')
     {
-        throw 'The shared declarative menu renderer did not accept Q as its exit choice.'
+        throw 'The shared declarative menu renderer did not accept Escape as its exit choice.'
     }
 
     if ($menuResult.Status -ne 'Selected' -or $menuResult.Value -ne 'test-handler')
@@ -1065,7 +1073,7 @@ try
 
 finally
 {
-    Remove-Item -Path function:Read-Host
+    Set-Item -Path function:Read-GameWipConsoleLine -Value $consoleLineImplementation
     Set-Item -Path function:Test-GameWipInteractiveConsole -Value $interactiveConsoleImplementation
 }
 
@@ -1135,7 +1143,7 @@ finally
 {
     if (Test-Path -LiteralPath $schemaTestRoot)
     {
-        Remove-Item -LiteralPath $schemaTestRoot -Recurse -Force
+        Remove-Item -LiteralPath $schemaTestRoot -Recurse -Force -ProgressAction SilentlyContinue
     }
 }
 
@@ -1206,7 +1214,7 @@ finally
 {
     $Script:RepositoryRoot = $savedRepositoryRoot
     Set-Item -Path function:Get-GameWipSelectedBuildTarget -Value $savedSelectedBuildTarget
-    Remove-Item -LiteralPath $freshTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $freshTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # ------------------------------------------------------------
@@ -1356,7 +1364,7 @@ finally
 
 if (Test-Path -LiteralPath $configureArgumentPath)
 {
-    Remove-Item -LiteralPath $configureArgumentPath -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $configureArgumentPath -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # MSYS2 bootstrap must choose a dated stable release, not the nightly channel.
@@ -1666,7 +1674,7 @@ finally
 
     if ($msysRoot -and (Test-Path -LiteralPath $msysRoot))
     {
-        Remove-Item -LiteralPath $msysRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $msysRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
     }
     Remove-Variable -Name ZigIndexFixture, ZigIndexFixtureEmpty, Msys2QueryRoot, Msys2QueryProcessResult, LatestQueryCancellationRequested -Scope Script -ErrorAction SilentlyContinue
 }
@@ -1738,7 +1746,7 @@ if (Test-GameWipWindowsHost)
 
     finally
     {
-        Remove-Item -LiteralPath $pythonLayoutTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $pythonLayoutTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
     }
 }
 
@@ -1825,7 +1833,7 @@ if (Test-GameWipWindowsHost)
             Set-Item -Path "function:$name" -Value $originalPythonNativeFunctions[$name]
         }
 
-        Remove-Item -LiteralPath $pythonNativeTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $pythonNativeTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
         Remove-Variable -Name PythonNativeTestRoot, PythonNativeTestInterpreter, PythonNativeQueryTool, PythonNativeInstallTool, PythonNativeInstallVersion, PythonPipInstallCalled, PythonNativeDependencyTool -Scope Script -ErrorAction SilentlyContinue
     }
 }
@@ -2042,7 +2050,7 @@ finally
 
     if (Test-Path -LiteralPath $resultShapePath)
     {
-        Remove-Item -LiteralPath $resultShapePath -Recurse -Force
+        Remove-Item -LiteralPath $resultShapePath -Recurse -Force -ProgressAction SilentlyContinue
     }
 }
 
@@ -2053,14 +2061,16 @@ if ($operationResult -is [array] -or $operationResult.Status -ne 'failed')
 
 # Catalogs larger than the single-key alphabet use numbered line input.
 $interactiveConsoleImplementation = (Get-Command Test-GameWipInteractiveConsole).ScriptBlock
+$consoleLineImplementation = (Get-Command Read-GameWipConsoleLine).ScriptBlock
 function Test-GameWipInteractiveConsole
 {
     return $true
 }
 
-function Read-Host
+function Read-GameWipConsoleLine
 {
-    return '25'
+    param([string]$Prompt, [switch]$AllowEscape)
+    return New-GameWipChoiceResult -Status Selected -Value '25'
 }
 
 try
@@ -2076,12 +2086,13 @@ try
 
 finally
 {
-    Remove-Item -Path function:Read-Host
+    Set-Item -Path function:Read-GameWipConsoleLine -Value $consoleLineImplementation
     Set-Item -Path function:Test-GameWipInteractiveConsole -Value $interactiveConsoleImplementation
 }
 
 # Short menus, defaults, cancellation, and confirmations use the same line input.
 $interactiveConsoleImplementation = (Get-Command Test-GameWipInteractiveConsole).ScriptBlock
+$consoleLineImplementation = (Get-Command Read-GameWipConsoleLine).ScriptBlock
 function Test-GameWipInteractiveConsole
 {
     return $true
@@ -2089,17 +2100,24 @@ function Test-GameWipInteractiveConsole
 
 $script:menuInput = [System.Collections.Generic.Queue[string]]::new()
 $script:menuInput.Enqueue('2')
-$script:menuInput.Enqueue('q')
+$script:menuInput.Enqueue('<escape>')
 $script:menuInput.Enqueue('')
 $script:menuInput.Enqueue('')
 $script:menuInput.Enqueue('2,3')
 $script:menuInput.Enqueue('')
 $script:menuInput.Enqueue('n')
-$script:menuInput.Enqueue('q')
-function Read-Host
+$script:menuInput.Enqueue('<escape>')
+function Read-GameWipConsoleLine
 {
-    param([string]$Prompt)
-    return $script:menuInput.Dequeue()
+    param([string]$Prompt, [switch]$AllowEscape)
+    $value = $script:menuInput.Dequeue()
+
+    if ($value -eq '<escape>' -and $AllowEscape)
+    {
+        return New-GameWipChoiceResult -Status Cancelled -Value $null
+    }
+
+    return New-GameWipChoiceResult -Status Selected -Value $value
 }
 
 try
@@ -2128,7 +2146,7 @@ try
 
     if ($cancelledChoice.Status -ne 'Cancelled')
     {
-        throw 'A short menu did not accept Q as cancellation.'
+        throw 'A short menu did not accept Escape as cancellation.'
     }
 
     if ($defaultChoice.Status -ne 'Selected' -or $defaultChoice.Value -ne 'first' -or -not $defaultConfirmation)
@@ -2143,7 +2161,7 @@ try
 
     if ($negativeConfirmation -or -not $cancelledConfirmation)
     {
-        throw 'Yes/no confirmation did not accept typed answers and Q cancellation.'
+        throw 'Yes/no confirmation did not accept typed answers and Escape cancellation.'
     }
 
     if ($script:menuInput.Count -ne 0)
@@ -2154,7 +2172,7 @@ try
 
 finally
 {
-    Remove-Item -Path function:Read-Host
+    Set-Item -Path function:Read-GameWipConsoleLine -Value $consoleLineImplementation
     Set-Item -Path function:Test-GameWipInteractiveConsole -Value $interactiveConsoleImplementation
 }
 
@@ -2235,7 +2253,7 @@ finally
 {
     if (Test-Path -LiteralPath $atomicRoot)
     {
-        Remove-Item -LiteralPath $atomicRoot -Recurse -Force
+        Remove-Item -LiteralPath $atomicRoot -Recurse -Force -ProgressAction SilentlyContinue
     }
 }
 
@@ -2287,7 +2305,7 @@ finally
 {
     if (Test-Path -LiteralPath $candidateRoot)
     {
-        Remove-Item -LiteralPath $candidateRoot -Recurse -Force
+        Remove-Item -LiteralPath $candidateRoot -Recurse -Force -ProgressAction SilentlyContinue
     }
 }
 
@@ -2323,7 +2341,7 @@ if (Test-GameWipWindowsHost)
     {
         if (Test-Path -LiteralPath $shimRoot)
         {
-            Remove-Item -LiteralPath $shimRoot -Recurse -Force
+            Remove-Item -LiteralPath $shimRoot -Recurse -Force -ProgressAction SilentlyContinue
         }
     }
 }
@@ -2365,7 +2383,7 @@ finally
 {
     if (Test-Path -LiteralPath $runRoot)
     {
-        Remove-Item -LiteralPath $runRoot -Recurse -Force
+        Remove-Item -LiteralPath $runRoot -Recurse -Force -ProgressAction SilentlyContinue
     }
 }
 
@@ -2465,7 +2483,7 @@ if (-not (Test-GameWipWindowsHost))
             Stop-Process -Id $descendantId -Force -ErrorAction SilentlyContinue
         }
 
-        Remove-Item -LiteralPath $unixCancellationRoot -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $unixCancellationRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
     }
 }
 
@@ -2532,7 +2550,7 @@ finally
 {
     $Script:OperationContext = $null
     Set-Item -Path function:Get-GameWipManagedToolRoot -Value $managedRootImplementation
-    Remove-Item -LiteralPath $managedRootTest -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $managedRootTest -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 $managedRootImplementation = (Get-Command Get-GameWipManagedToolRoot).ScriptBlock
@@ -2648,7 +2666,7 @@ finally
     Set-Item -Path function:Get-GameWipFileSha256 -Value $hashImplementation
     Set-Item -Path function:Get-GameWipToolCandidateVersion -Value $candidateVersionImplementation
     Set-Item -Path function:Write-GameWipManagedToolShim -Value $shimImplementation
-    Remove-Item -LiteralPath $releaseRollbackRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $releaseRollbackRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 $processLogRoot = Join-Path $repositoryRoot ('build\gamewip\temp\process-log-mutation-test-' + [guid]::NewGuid().ToString('N'))
@@ -2680,7 +2698,7 @@ try
 finally
 {
     $Script:OperationContext = $null
-    Remove-Item -LiteralPath $processLogRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $processLogRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 $savedLastExitCode = Get-Variable -Name LASTEXITCODE -Scope Global -ErrorAction SilentlyContinue
@@ -2725,7 +2743,7 @@ try
 finally
 {
     $Script:OperationContext = $null
-    Remove-Item -LiteralPath $atomicRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $atomicRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # ------------------------------------------------------------
@@ -2948,7 +2966,7 @@ finally
     $Script:OperationContext = $savedOperationContext
     Set-Item -Path function:Get-GameWipMsys2Root -Value $savedMsys2RootResolver
     Remove-Variable -Name TrackedPlanMsys2Root -Scope Script -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $trackedPlanRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $trackedPlanRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 # ------------------------------------------------------------
@@ -2988,7 +3006,7 @@ try
 
 finally
 {
-    Remove-Item -LiteralPath $untrackedPath -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $untrackedPath -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
 }
 
 $informational = Get-GameWipProjectTool -Id unicode

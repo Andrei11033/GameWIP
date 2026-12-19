@@ -15,27 +15,27 @@ non-owning Window façade follow the same contract; native providers and COM typ
 The supported public headers are:
 
 - `desktop/types.h`
-- `desktop/icon_types.h`
-- `desktop/description.h`
-- `desktop/events.h`
+- `desktop/window/icon_types.h`
+- `desktop/window/description.h`
+- `desktop/window/events.h`
 - `desktop/display.h`
-- `desktop/display_info.h`
-- `desktop/cursor.h`
-- `desktop/child_surface.h`
+- `desktop/display/info.h`
+- `desktop/window/cursor.h`
+- `desktop/window/child_surface.h`
 - `desktop/accessibility.h`
-- `desktop/data_transfer.h`
-- `desktop/drag_drop.h`
-- `desktop/clipboard.h`
+- `desktop/transfer/types.h`
+- `desktop/transfer/drag_drop.h`
+- `desktop/transfer/clipboard.h`
 - `desktop/window.h`
 - `desktop/dialogs.h`
-- `desktop/renderer_bridge.h`
+- `desktop/window/renderer_bridge.h`
 - `desktop/shell.h`
-- `desktop/shell_types.h`
-- `desktop/shell_taskbar.h`
-- `desktop/shell_tray.h`
-- `desktop/shell_notifications.h`
-- `desktop/shell_jump_lists.h`
-- `desktop/shell_registration.h`
+- `desktop/shell/types.h`
+- `desktop/shell/taskbar.h`
+- `desktop/shell/tray.h`
+- `desktop/shell/notifications.h`
+- `desktop/shell/jump_lists.h`
+- `desktop/shell/registration.h`
 - `desktop/native/win32.h` on Win32
 - generated `desktop/desktop_export.h`
 

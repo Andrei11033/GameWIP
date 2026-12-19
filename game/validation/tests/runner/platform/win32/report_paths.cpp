@@ -1,7 +1,7 @@
 /// @file report_paths.cpp
 /// @brief Win32 validation-runner path tests.
 
-#include "validation/tests/runner/platform.h"
+#include "validation/tests/runner/platform/win32/report_paths.h"
 
 #include "test_support/test_support.h"
 

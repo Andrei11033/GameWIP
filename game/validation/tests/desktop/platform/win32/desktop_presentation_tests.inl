@@ -81,6 +81,7 @@ void testPresentationPublication(TestSupport::Context &context)
     std::thread wrongThread(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("wrongThread");
             wrongThreadCode = Desktop::Renderer::enableConcurrentPresentationReads(window).status().code();
         });
     wrongThread.join();
@@ -106,6 +107,7 @@ void testPresentationPublication(TestSupport::Context &context)
     std::thread reader(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("reader");
             while(!stop.load(std::memory_order_acquire))
             {
                 const auto client = window.clientSize();

@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "desktop/display_info.h"
+#include "desktop/display/info.h"
 #include "status/result.h"
 
 #include <vector>

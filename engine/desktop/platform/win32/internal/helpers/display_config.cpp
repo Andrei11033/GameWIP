@@ -1,8 +1,8 @@
 /// @file display_config.cpp
 /// @brief Shared Win32 display-configuration queries and unit conversion.
 
-#include "desktop/platform/win32/internal/win32_display_config.h"
-#include "desktop/platform/win32/internal/win32_window_backend.h"
+#include "desktop/platform/win32/internal/display_config.h"
+#include "desktop/platform/win32/internal/window_backend.h"
 #include "desktop/internal/results.h"
 
 #if DESKTOP_INTERNAL_TEST_HOOKS

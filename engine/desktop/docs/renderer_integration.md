@@ -1,7 +1,7 @@
 @page desktop_renderer_integration Renderer integration
 
-`desktop/renderer_bridge.h` is the optional renderer integration surface: concurrent presentation-read opt-in, renderer-to-Window feedback, and
-renderer-published pointer data. OS display/HDR inspection lives in `desktop/display_info.h`.
+`desktop/window/renderer_bridge.h` is the optional renderer integration surface: concurrent presentation-read opt-in, renderer-to-Window feedback, and
+renderer-published pointer data. OS display/HDR inspection lives in `desktop/display/info.h`.
 
 ## Concurrent presentation reads
 
@@ -78,7 +78,7 @@ On a backend that advertises the capability, this owner-thread snippet publishes
 a mask accepting only the central pixel:
 
 ```cpp
-#include "desktop/renderer_bridge.h"
+#include "desktop/window/renderer_bridge.h"
 #include <vector>
 
 const auto update = GameWIP::Desktop::Renderer::beginPointerHitMaskUpdate(window);
@@ -101,7 +101,7 @@ The bridge retains no renderer object and Renderer does not depend on Window; it
 
 ## Display color
 
-OS monitor color facts are not renderer feedback. Include `desktop/display_info.h` and call:
+OS monitor color facts are not renderer feedback. Include `desktop/display/info.h` and call:
 
 ```cpp
 const auto monitorColor = GameWIP::Desktop::Display::getColorInfo(monitor);

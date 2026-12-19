@@ -47,19 +47,19 @@ if ($null -eq $resolvedAction)
     if ($declaredAction.Count -eq 1 -and $declaredAction[0].ContainsKey('Platforms'))
     {
         $supportedPlatforms = @($declaredAction[0].Platforms | ForEach-Object {
-            if ([string]$_ -eq 'windows')
-            {
-                'Windows'
-            }
-            elseif ([string]$_ -eq 'linux')
-            {
-                'Linux'
-            }
-            else
-            {
-                [string]$_
-            }
-        })
+                if ([string]$_ -eq 'windows')
+                {
+                    'Windows'
+                }
+                elseif ([string]$_ -eq 'linux')
+                {
+                    'Linux'
+                }
+                else
+                {
+                    [string]$_
+                }
+            })
         $platformList = $supportedPlatforms -join ' or '
 
         Write-GameWipHost "Setup action '$Action' is supported on $platformList only." -ForegroundColor Red

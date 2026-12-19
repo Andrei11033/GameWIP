@@ -2,7 +2,7 @@
 /// @brief Shared FileSystem path and entry helpers.
 
 #include "filesystem/internal/helpers.h"
-#include "filesystem/internal/platform.h"
+#include "filesystem/platform/backend.h"
 #include "unicode/unicode.h"
 
 #include <algorithm>

@@ -3,6 +3,8 @@
 
 #include "logger/internal/core.h"
 
+#include "base/thread_name.h"
+
 #include <mutex>
 #include <string>
 
@@ -32,6 +34,8 @@ namespace GameWIP::Logger::Internal::Core
     /// @brief Worker thread entry point that drains queued entries and writes output sinks.
     void loggerWorker()
     {
+        GameWIP::Base::setCurrentThreadName("Logger Worker");
+
         TimestampCache timestampCache;
         std::string lineScratch;
         std::string fileBatchScratch;

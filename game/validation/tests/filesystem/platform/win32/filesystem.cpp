@@ -5,6 +5,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 
+#include "base/thread_name.h"
+
 #include "validation/tests/filesystem/platform.h"
 
 #include "filesystem/filesystem.h"
@@ -71,6 +73,7 @@ namespace
         std::thread moveThread(
             [&]
             {
+                GameWIP::Base::setCurrentThreadName("Test Worker");
                 moveRaceResult.emplace(FileSystem::movePath(raceSource, destination));
             });
         const bool movePaused = FileSystem::Internal::TestHooks::Win32::waitForMovePause(std::chrono::seconds{5});
@@ -102,6 +105,7 @@ namespace
         std::thread commitThread(
             [&]
             {
+                GameWIP::Base::setCurrentThreadName("Test Worker");
                 committedResult.emplace(FileSystem::movePath(commitSource, commitDestination));
             });
         const bool commitPaused = FileSystem::Internal::TestHooks::Win32::waitForMovePause(std::chrono::seconds{5});

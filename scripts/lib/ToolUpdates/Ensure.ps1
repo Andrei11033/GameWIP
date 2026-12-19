@@ -47,9 +47,9 @@ function Invoke-GameWipToolEnsure
     }
     else
     {
+        Write-Host "Checking $($selectedToolIds.Count) selected tool(s)..."
         Test-GameWipToolchain `
-            -ToolIds $selectedToolIds `
-            -DisplayStatus
+            -ToolIds $selectedToolIds
     }
     $statuses = @{}
 
@@ -104,10 +104,35 @@ function Invoke-GameWipToolEnsure
 
     # Show each action and summarize tools that this command skips.
     Write-GameWipSection "Tool install plan: $Selector"
+    $widths = @(20, 13, 13, 18, 11, 18)
+    Write-GameWipTableHeader `
+        -Headers @('Tool', 'Requirement', 'Installed', 'State', 'Action', 'Provider') `
+        -Widths $widths
 
     foreach ($item in $plan)
     {
-        $stateSemantic = if ($item.Action -eq 'ready')
+        $required = if ($item.Tool.Contains('requiredVersion'))
+        {
+            [string]$item.Tool.requiredVersion
+        }
+        else
+        {
+            [string]$item.Tool.versionPolicy
+        }
+        $installed = if ($item.Detected.Installed -and $item.Detected.Version)
+        {
+            [string]$item.Detected.Version
+        }
+        elseif ($item.Detected.Installed)
+        {
+            'unknown'
+        }
+        else
+        {
+            '-'
+        }
+        $stateSemantic = Get-GameWipToolCompatibilitySemantic -Compatibility $item.Status.State
+        $actionSemantic = if ($item.Action -eq 'ready')
         {
             'Success'
         }
@@ -115,19 +140,66 @@ function Invoke-GameWipToolEnsure
         {
             'Warning'
         }
-        $location = if ($item.Detected.Location)
-        {
-            [string]$item.Detected.Location
-        }
-        else
-        {
-            '-'
-        }
 
-        Write-Host ('  {0,-20} ' -f $item.Tool.id) -NoNewline
-        Write-GameWipSemanticText -Object ('{0,-11}' -f $item.Action) -Semantic $stateSemantic -NoNewline
-        Write-Host ' ' -NoNewline
-        Write-GameWipSemanticText -Object $location -Semantic Muted
+        Write-GameWipTableRow `
+            -Values @($item.Tool.id, $required, $installed, $item.Status.State, $item.Action, $item.Tool.provider.kind) `
+            -Widths $widths `
+            -Semantics @('', '', '', $stateSemantic, $actionSemantic, '')
+    }
+
+    $summaryParts = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($action in @('ready', 'install', 'update', 'repair'))
+    {
+        $count = @($plan | Where-Object { $_.Action -eq $action }).Count
+
+        if ($count -ne 0)
+        {
+            $summaryParts.Add("$count $action") | Out-Null
+        }
+    }
+
+    if ($skippedTools.Count -ne 0)
+    {
+        $summaryParts.Add("$($skippedTools.Count) skipped") | Out-Null
+    }
+
+    if ($summaryParts.Count -ne 0)
+    {
+        Write-Host ''
+        Write-Host "  Summary: $($summaryParts -join '; ')."
+    }
+
+    $selectionDetails = @($plan | Where-Object {
+            $_.Detected.Installed -and
+            ($_.Action -ne 'ready' -or @($_.Detected.Candidates).Count -gt 1)
+        })
+
+    if ($selectionDetails.Count -ne 0)
+    {
+        Write-Host ''
+        Write-Host '  Selected locations:'
+
+        foreach ($item in $selectionDetails)
+        {
+            $location = if ($item.Detected.Location)
+            {
+                [string]$item.Detected.Location
+            }
+            else
+            {
+                'unknown'
+            }
+            $source = if ($item.Detected.Source)
+            {
+                "$($item.Detected.Source) ($($item.Detected.SelectionReason))"
+            }
+            else
+            {
+                'unknown source'
+            }
+            Write-Host "    $($item.Tool.id): $location [$source]"
+        }
     }
 
     if ($skippedTools.Count -ne 0)

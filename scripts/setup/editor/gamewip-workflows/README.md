@@ -51,8 +51,8 @@ clean build trees.
 | `Ctrl+F9` | Clean-build the profile game, start Tracy, and run it. |
 | `Alt+F9` | Start Tracy and run profiled startup tests. |
 | `F10` | Clean-build and run coverage tests, then open the report. |
-| `F11` | Clean-build and run AddressSanitizer tests. |
-| `Alt+F11` | Clean-build and run UndefinedBehaviorSanitizer tests. |
+| `F11` | Clean-build and run AddressSanitizer tests; choose whether to also build the game. |
+| `Alt+F11` | Clean-build and run UndefinedBehaviorSanitizer tests; choose whether to also build the game. |
 | `F12` | Configure, build, and run the release game. |
 | `Alt+F12` | Configure and build `release` without launching it. |
 | `Ctrl+F12` | Clean-build `release`, then run it. |

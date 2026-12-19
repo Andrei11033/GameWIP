@@ -17,7 +17,7 @@ namespace GameWIP::Input::Query
 
     /// @brief Tests one element descriptor against a persistent selector.
     /// @param element Element descriptor to test.
-    /// @param selector Persistent-key, standard, HID, value-kind, and reporting criteria.
+    /// @param selector Persistent-key, identity, value, reporting, and control-class criteria.
     /// @return `true` when every criterion present in selector matches.
     [[nodiscard]] inline bool matches(const Types::ElementInfo &element, const Types::ElementSelector &selector) noexcept
     {
@@ -51,7 +51,43 @@ namespace GameWIP::Input::Query
             return false;
         }
 
+        if(selector.controlKind.has_value() && element.controlKind != *selector.controlKind)
+        {
+            return false;
+        }
+
         return true;
+    }
+
+    /// @brief Tests one device descriptor against every supplied criterion.
+    [[nodiscard]] inline bool matches(const Types::DeviceInfo &device, const Types::DeviceSelector &selector) noexcept
+    {
+        if(!selector.isValid())
+        {
+            return false;
+        }
+
+        if(selector.persistentKey.has_value() && device.persistentKey != *selector.persistentKey)
+        {
+            return false;
+        }
+
+        if(selector.origin.has_value() && device.origin != *selector.origin)
+        {
+            return false;
+        }
+
+        if(selector.vendorId.has_value() && device.vendorId != selector.vendorId)
+        {
+            return false;
+        }
+
+        if(selector.productId.has_value() && device.productId != selector.productId)
+        {
+            return false;
+        }
+
+        return selector.categories == Types::DeviceCategory::None || Types::hasCategory(device.categories, selector.categories);
     }
 
     // ------------------------------------------------------------
@@ -137,6 +173,7 @@ namespace GameWIP::Input::Query
     }
 
     /// @brief Finds the first element matching a selector.
+    /// @details Pass @p device to scope selectors that contain a device-local Generic StandardId.
     /// @param devices Current device descriptors.
     /// @param selector Persistent element criteria.
     /// @param device Device to search; an invalid ID searches connected devices, while a valid ID also searches disconnected devices.
@@ -188,6 +225,7 @@ namespace GameWIP::Input::Query
     }
 
     /// @brief Finds the first element with a standard identity.
+    /// @details Generic StandardIds are device-local. Without @p device, this returns the first match among connected devices.
     /// @param devices Current device descriptors.
     /// @param standard Standard control identity to find.
     /// @param device Device to search; an invalid ID searches connected devices, while a valid ID also searches disconnected devices.

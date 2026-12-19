@@ -5,9 +5,9 @@
 #pragma once
 
 #include "desktop/dialogs.h"
-#include "desktop/drag_drop.h"
+#include "desktop/transfer/drag_drop.h"
 #include "desktop/internal/desktop_test_export.h"
-#include "desktop/shell_jump_lists.h"
+#include "desktop/shell/jump_lists.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -110,6 +110,22 @@ namespace GameWIP::Desktop::Internal::TestHooks::Win32
         Types::Dialogs::Severity severity = Types::Dialogs::Severity::None;
     };
 
+    struct NumberInputResponse
+    {
+        double value = 0.0;
+        bool accepted = false;
+    };
+
+    struct NumberInputSnapshot
+    {
+        std::wstring title;
+        std::wstring message;
+        std::wstring range;
+        double initialValue = 0.0;
+        double minimum = 0.0;
+        double maximum = 0.0;
+    };
+
     /// ------------------------------------------------------------
     /// Progress dialog native state
     /// ------------------------------------------------------------
@@ -163,6 +179,8 @@ namespace GameWIP::Desktop::Internal::TestHooks::Win32
     [[nodiscard]] DESKTOP_TEST_EXPORT const MessageDialogSnapshot &lastMessageDialogSnapshot() noexcept;
     DESKTOP_TEST_EXPORT void completeNextPromptDialog(PromptDialogResponse response) noexcept;
     [[nodiscard]] DESKTOP_TEST_EXPORT const PromptDialogSnapshot &lastPromptDialogSnapshot() noexcept;
+    DESKTOP_TEST_EXPORT void completeNextNumberInput(NumberInputResponse response) noexcept;
+    [[nodiscard]] DESKTOP_TEST_EXPORT const NumberInputSnapshot &lastNumberInputSnapshot() noexcept;
     [[nodiscard]] DESKTOP_TEST_EXPORT GameWIP::Status::Types::Status testDialogApartment() noexcept;
     [[nodiscard]] DESKTOP_TEST_EXPORT GameWIP::Status::Types::Status testShellApartment() noexcept;
     [[nodiscard]] DESKTOP_TEST_EXPORT GameWIP::Status::Types::Status createJumpLink(const Types::JumpLists::Task &task, void *&out) noexcept;
@@ -223,6 +241,8 @@ namespace GameWIP::Desktop::Internal
     void recordMessageDialogSnapshot(TestHooks::Win32::MessageDialogSnapshot snapshot) noexcept;
     [[nodiscard]] bool consumePromptDialogResponse(TestHooks::Win32::PromptDialogResponse &response) noexcept;
     void recordPromptDialogSnapshot(TestHooks::Win32::PromptDialogSnapshot snapshot) noexcept;
+    [[nodiscard]] bool consumeNumberInputResponse(TestHooks::Win32::NumberInputResponse &response) noexcept;
+    void recordNumberInputSnapshot(TestHooks::Win32::NumberInputSnapshot snapshot) noexcept;
 #endif
 
     /// ------------------------------------------------------------

@@ -14,9 +14,9 @@ and workflow pages describe the behavior inside each area.
 
 | Path | Ownership |
 | --- | --- |
-| `foundation/` | Internal Base mechanisms and low-level reusable libraries such as Unicode, IO, FileSystem, and Terminal. |
+| `foundation/` | Internal Base mechanisms and low-level reusable libraries such as HID, Unicode, IO, FileSystem, and Terminal. |
 | `tools/` | Diagnostics, assertions, logging, validation support, and development tooling libraries. |
-| `engine/` | The maintained Desktop and Input libraries and retained engine reference code. See the engine section below for build status. |
+| `engine/` | The maintained Desktop, Input, and Action libraries and retained engine reference code. See the engine section below for build status. |
 | `game/` | Executable entry point, runtime facade, startup validation wiring, validation runners, and game-facing integration. |
 | `cmake/` | Repository-wide build, platform, validation, coverage, documentation, packaging, and analysis helpers. |
 | `scripts/lib/` | Shared PowerShell helper libraries used by the project and setup commands. |
@@ -54,11 +54,11 @@ IO
 IO + FileSystem
   -> Desktop
 
-IO + Unicode
+Status + Unicode + HIDDevice
   -> Input
 
-Desktop::Native::Win32 (message sink routing)
-  -> Input::Platform::Win32::attachToWindow (optional Desktop connector)
+Input + Desktop
+  -> InputDesktop
 
 IO + FileSystem + Terminal
   -> Logger
@@ -77,10 +77,10 @@ An arrow points from a dependency to the library that consumes it. Lower-level
 libraries must not depend on the game executable, runtime facade, validation
 runner, or benchmark runner.
 
-Input offers portable device capture and an optional Windows attachment. The
-Input library target has no Desktop dependency; its optional
-`Input::Platform::Win32::attachToWindow()` connector uses Desktop's native
-message sink.
+Input offers portable device capture and an optional Desktop attachment. The
+Input library target has no Desktop dependency; `Input::Attachment` is provided
+by the optional `InputDesktop` component, which uses each platform's native
+window and message facilities internally.
 
 Unicode has no dependency on another reusable GameWIP library. It owns
 platform-neutral scalar, encoding, conversion, and grapheme algorithms without
@@ -107,9 +107,9 @@ keeps its portable result contracts free of unrelated higher-level dependencies.
 
 ## Engine libraries and reference code
 
-Desktop and Input are maintained engine libraries. Action and WindowManager remain
-source-tree reference code excluded from normal builds. These reference components
-are outside the installed API, maintained correctness modules and generated manual.
+Desktop, Input, and Action are maintained engine libraries with documented
+public APIs. WindowManager remains source-tree reference code excluded from
+normal builds and is not a supported consumer API.
 
 Validation code may use libraries and approved internal hooks. Installed
 consumers must not see internal headers, test-hook headers, source-tree-only
@@ -141,10 +141,12 @@ add empty source folders or placeholder backends.
 | `core/` | Portable implementation. Its `CMakeLists.txt` registers files; omit it for header-only libraries. |
 | `internal/` | Private contracts, state, and declarations shared by implementation files. |
 | `internal/helpers/` | Shared private helper implementations. Keep declarations in the parent `internal/` folder. |
-| `platform/` | Backend selection in `CMakeLists.txt`; no backend implementation. |
-| `platform/<platform-id>/` | Platform implementation and dependencies. Its `CMakeLists.txt` registers them. |
-| `platform/<platform-id>/internal/` | Private contracts and state shared within that backend. |
-| `platform/<platform-id>/internal/helpers/` | Shared backend helpers. Keep declarations in its `internal/` folder. |
+| `platform/` | Private platform contract and selection for a library's platform backend; no native implementation. |
+| `platform/<platform-id>/` | Platform implementation and dependencies for that backend. Its `CMakeLists.txt` registers them. |
+| `platform/<platform-id>/internal/` | Private contracts and state shared within that platform implementation. |
+| `platform/<platform-id>/internal/helpers/` | Shared platform helpers. Keep declarations in its `internal/` folder. |
+| `backends/<backend>/` | A self-contained Input provider module with its policy, lifecycle, state, and platform implementation folders. |
+| `backends/<backend>/<platform-id>/` | Native implementation for one Input provider. The backend catalog discovers each module at configure time. |
 | `native/` | Public inter-library connectors that deliberately expose native handles or messages. |
 | `detail/` | Header-only support required by installed templates or macros; installed when needed, unsupported API. |
 | `cmake/` | Library-local CMake modules and package templates. |
@@ -152,14 +154,33 @@ add empty source folders or placeholder backends.
 | `tools/` | Library maintenance scripts and generators, not part of ordinary use. |
 
 Every CMake-managed source or header folder owns a `CMakeLists.txt` that
-registers its files. The library root owns target and package setup. Docs,
-package templates, and maintenance scripts do not need source-registration
-files. Public headers may include a named platform adapter at the library root;
-its native implementation stays under `platform/<platform-id>/`. Correctness
-tests and benchmarks belong under `game/validation/`, not inside a library.
+registers its files. Most platform-aware reusable libraries keep their portable
+backend contract in `platform/backend.h`; larger contracts may split into
+focused headers included by that entry point. Input is an intentional
+module-oriented exception: `input/backends/backend.h` defines the common
+provider contract, and each `input/backends/<backend>/` module owns its policy,
+lifecycle, state, and available `win32/`, `linux/`, or `macos/` implementation.
+The Input CMake catalog discovers module folders at configure time and compiles
+a deterministic registry containing both available and unavailable modules;
+runtime code does not scan folders or load providers dynamically. Input's
+`input/platform/` contains only the shared platform attachment facade and its
+coordination helpers. Keep native provider operations inside their modules.
+
+A backend catalog may include a CMake-only module declaration when that provider
+has no implementation for the current platform. This records its unsupported
+status in the compiled registry; it is not an empty source folder or a
+placeholder platform implementation. The library root owns target and package
+setup. Docs, package templates, and maintenance scripts do not need
+source-registration files. Public headers may include a named platform adapter
+when that boundary is part of the public API; keep its native implementation
+under the owning module or `platform/<platform-id>/`, as appropriate.
+Correctness tests and benchmarks belong under `game/validation/`, not inside a
+library.
 
 Some libraries use only part of this layout. Base is a header-only,
-source-tree support target, while IO and Unicode have no platform backend.
+source-tree support target. Its optional Win32 dynamic-library helper has no
+portable operation contract and stays under `platform/win32/`. IO and Unicode
+have no platform backend.
 Logger's `detail/` headers are an exception to the usual private-header
 boundary: public templates include them, so they must be installed for those
 templates to compile, but their names and contents remain unsupported.
@@ -185,10 +206,10 @@ to mirror one another.
   a shared contract or clear private subsystem, not only to shorten a source
   file. Avoid catch-all helper files.
 - Name implementation files for their responsibility. Omit a repeated library
-  prefix when the parent directory already identifies the library.
+  or platform prefix when the parent directory already identifies it. Root
+  public umbrella headers may use the library name for discoverability.
 - Use `.inl` only for focused test fragments under `game/validation/`.
-  Implementations belong in `.cpp` files. The retained Action reference has
-  existing implementation `.inl` files pending its separate pass.
+  Implementations belong in `.cpp` files.
 - Correctness-test sources organize behavioral domains inside one logical
   module. A module may use focused private case fragments or several focused
   case translation units while retaining one registration, options interface,

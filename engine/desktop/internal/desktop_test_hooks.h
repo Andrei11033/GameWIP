@@ -5,15 +5,15 @@
 #pragma once
 
 #include "desktop/accessibility.h"
-#include "desktop/child_surface.h"
-#include "desktop/clipboard.h"
-#include "desktop/cursor.h"
-#include "desktop/description.h"
-#include "desktop/display_info.h"
-#include "desktop/drag_drop.h"
-#include "desktop/events.h"
+#include "desktop/window/child_surface.h"
+#include "desktop/transfer/clipboard.h"
+#include "desktop/window/cursor.h"
+#include "desktop/window/description.h"
+#include "desktop/display/info.h"
+#include "desktop/transfer/drag_drop.h"
+#include "desktop/window/events.h"
 #include "desktop/internal/desktop_test_export.h"
-#include "desktop/renderer_bridge.h"
+#include "desktop/window/renderer_bridge.h"
 #include "desktop/shell.h"
 
 #include <array>

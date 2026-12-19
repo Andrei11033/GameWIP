@@ -37,7 +37,8 @@ Examples:
 .\gamewip.bat test test
 .\gamewip.bat target -TargetPlatform windows -TargetArchitecture arm64
 .\gamewip.bat module unicode
-.\gamewip.bat run game-dev -BuildBeforeRun -LogLevel trace -InputDebug -WindowEvents
+.\gamewip.bat hid-usage status
+.\gamewip.bat run game-dev -BuildBeforeRun -LogLevel trace -InputDebug -SensorDebug -WindowEvents
 .\gamewip.bat quality check
 .\gamewip.bat quality hygiene status
 .\gamewip.bat tool status
@@ -58,11 +59,12 @@ policy.
 | `git` | Run guarded repository operations such as status, fetch, switch, update, cleanup, create, push, and log. |
 | `workflow` | List, inspect, preview, or dispatch approved GitHub workflows. |
 | `unicode` | Inspect, verify, or regenerate pinned Unicode data. |
+| `hid-usage` | Inspect, verify, or regenerate pinned HID Usage Tables data. |
 | `format` | Check or apply maintained C/C++ formatting. |
 | `quality` | Run, fix, or summarize the repository quality policy. |
 | `tool` | List tools, report status, check upstream versions, install or repair declared versions, or update reviewed pins. |
 | `links` | Run the maintained Markdown-link checker. |
-| `deps` | Check or prepare the shared pinned dependency cache. |
+| `deps` | Check/prepare the shared cache or review and advance pinned Git source dependencies. |
 | `target` | Select the Windows or Linux build platform and AMD64 or ARM64 architecture. |
 | `config` | Configure one visible CMake preset. |
 | `build` | Ensure configuration and build one preset. |
@@ -76,8 +78,8 @@ policy.
 | `doc` | Build generated documentation. |
 | `analyze` | Run the supported C++ static-analysis preset. |
 | `cov` | Run the coverage validation workflow. |
-| `asan` | Run AddressSanitizer for the selected Windows target; AMD64 only. |
-| `ubsan` | Run UndefinedBehaviorSanitizer for the selected Windows target. |
+| `asan` | Run AddressSanitizer tests for the selected Windows target; `-BuildGame` also builds the runtime executable. AMD64 only. |
+| `ubsan` | Run UndefinedBehaviorSanitizer tests for the selected Windows target; `-BuildGame` also builds the runtime executable. |
 | `bench` | Measure, dry-run, list, or compare benchmarks. |
 | `history` | List, inspect, or clean owned helper run history. |
 | `list` | Print the current action/catalog values. |
@@ -98,6 +100,8 @@ The quality-hygiene selector may be `standard`, `deep`, a configured check ID,
 `list`, or `status`.
 Unicode verification and regeneration accept `-ClangFormatPath` when a specific
 formatter is required.
+HID Usage Tables verification and regeneration accept `-PythonPath` and
+`-Offline`.
 
 ```powershell
 .\gamewip.bat git status
@@ -105,6 +109,7 @@ formatter is required.
 .\gamewip.bat workflow list
 .\gamewip.bat workflow run release-check
 .\gamewip.bat unicode verify
+.\gamewip.bat hid-usage verify
 .\gamewip.bat format check
 .\gamewip.bat quality check
 .\gamewip.bat quality status
@@ -118,6 +123,10 @@ formatter is required.
 .\gamewip.bat tool update all -Preview
 .\gamewip.bat deps check
 .\gamewip.bat deps prepare
+.\gamewip.bat deps check-updates
+.\gamewip.bat deps update tracy -Preview
+.\gamewip.bat deps update tracy
+.\gamewip.bat deps update all -Preview
 .\gamewip.bat target
 .\gamewip.bat target -TargetPlatform windows -TargetArchitecture amd64
 .\gamewip.bat target -TargetPlatform windows -TargetArchitecture arm64
@@ -161,6 +170,7 @@ module implementation.
 | `-ClangFormatPath <path>` | Override clang-format resolution. |
 | `-UnicodeDataPath <path>` | Override the pinned Unicode source-data directory. |
 | `-RefreshUnicodeData` | Refresh official Unicode data before verification/regeneration. |
+| `-Offline` | Use only cached sources for supported build and data commands. |
 | `-WorkflowKind <all\|issue\|pull_request>` | Narrow project-reconciliation workflow scope. |
 | `-ItemNumber <number>` | Select the issue or pull request for a narrowed workflow. |
 | `-ReleaseCommit <sha>` | Supply the exact release-finalization commit. |
@@ -177,11 +187,13 @@ module implementation.
 | `-WorkerCount <count>` | Select stress worker count. |
 | `-PassThroughArgs <arguments>` | Forward arguments only where the selected declarative command permits them. |
 | `-BuildBeforeRun` | Configure and build the selected project command's preset before running it. Cannot be combined with `-SkipBuild`. |
+| `-BuildGame` | With `asan` or `ubsan`, also build the sanitizer-instrumented GameWIP runtime executable; tests remain enabled. |
 | `-LogLevel <default\|trace\|debug\|info\|warn\|error\|fatal>` | Set the game runtime log level. Omit it or choose `default` to use the build-selected level. |
-| `-InputDebug` | Enable live Input change reports for a game command. |
+| `-InputDebug` | Enable live non-sensor Input change reports for a game command. |
+| `-SensorDebug` | Enable sensor-control reports at Debug and Trace for a game command. |
 | `-InputDevices` | Enable detailed Input device descriptors at Trace. |
 | `-WindowEvents` | Enable per-event Window reports. |
-| `-InputBackends <list>` | Select comma-separated Windows Input backends for a game command; supports `rawInput`, `hid`, `xinput`, `gameInput`, `directInput`, `windowMessages`, or `none`. |
+| `-InputBackends <list>` | Select comma-separated Windows Input backends for a game command; supports `rawInput`, `hid`, `xinput`, `gameInput`, `directInput`, `windowMessages`, `precisionTouchpad`, or `none`. |
 | `-SkipBuild` | Do not build prerequisites automatically; require existing usable build state and fail when it is absent. |
 | `-CleanBuild` | Before `config`, `build`, `test`, or `bundle`, remove each selected preset's complete build tree and recreate it. Cannot be combined with `-SkipBuild`. |
 | `-FailFast` | Stop the quality gate at the first failed check instead of aggregating independent failures. |
@@ -205,7 +217,7 @@ game executables. It lists Dev, Profile, Release, and startup-test commands.
 From the command line, `run game-dev` accepts the same runtime selections:
 
 ```powershell
-.\gamewip.bat run game-dev -BuildBeforeRun -LogLevel trace -InputDebug -WindowEvents
+.\gamewip.bat run game-dev -BuildBeforeRun -LogLevel trace -InputDebug -SensorDebug -WindowEvents
 ```
 
 `-BuildBeforeRun` builds even when the executable already exists. Without it,
@@ -279,6 +291,12 @@ staging, and staged validation, then reports exact registry fields and declared
 live references without applying them. A current selection is a true no-op. See
 @ref project_tools for the registry and provider contracts.
 
+`gamewip deps check-updates [id|all]` checks stable release tags for pinned Git
+dependencies. `gamewip deps update [id|all]` reviews and advances selected source
+pins in `scripts/config/dependencies.json`, then fetches and verifies the exact
+sources. It requires a clean tracked tree and consent. The cache-only `deps
+prepare` action and ordinary setup updates never advance dependency pins.
+
 ## Run history
 
 Each operation retains its owned evidence under `<storage-root>` (default
@@ -296,6 +314,51 @@ Each operation retains its owned evidence under `<storage-root>` (default
 Use `gamewip history list` for the newest 25 receipts, `gamewip history list all`
 for complete history, `gamewip history show latest`, and
 `gamewip history clean <selector>` to inspect or clean that owned history.
+
+## Crash dumps
+
+Open **Advanced > Crash dumps** to inspect the current policy, enable or disable
+automatic dumps, list project dumps, analyze a dump, export one, or clean
+GameWIP dumps. The helper-owned folder is
+`<storage-root>/crashdumps/<platform>` (default
+`build/gamewip/crashdumps/<platform>`).
+
+On Windows, enabling requests administrator approval and configures full Windows
+Error Reporting LocalDumps for the project's executable names, retaining up to
+10 dumps per executable in the helper-owned folder. Windows keys LocalDumps by
+executable basename, so another application using one of these names can match
+the same policy. Disabling restores only the per-executable values that the
+helper originally replaced; it leaves unrelated values and the global
+LocalDumps policy unchanged. A global LocalDumps policy can therefore continue
+to capture project crashes after the helper's per-executable policy is
+disabled. Listing checks the helper folder, configured global and
+per-executable LocalDumps folders, and the standard `AppData\Local\CrashDumps`
+folder for Windows user profiles when no global folder is configured. Analyze
+uses CDB or WinDbg command-line options to run `!analyze -v`, inspect the
+exception context, and print stack frames. The complete debugger report is
+retained in the current helper run's logs. Symbol lookup uses local project
+build directories and Microsoft's public symbol server when network access is
+available. Cleanup requests administrator approval, then removes only
+recognized GameWIP dump files from discovered Windows LocalDumps folders for
+all Windows user profiles, plus items in the marked helper-owned folder; it
+preserves unrelated system dumps and the ownership marker. Export copies a
+selected dump into the helper-owned folder. Windows LocalDumps identifies
+images by executable basename, so a different application with the same
+basename cannot be distinguished by the dump filename alone.
+
+On Linux, the helper enables a soft `RLIMIT_CORE` increase only for project
+executables inside the selected build tree when they are launched through the
+GameWIP helper. It does not raise the hard limit or change kernel or systemd
+configuration. Whether a core is retained still depends on the hard limit and
+the host's `systemd-coredump` policy. `coredumpctl` is needed to list, inspect,
+debug, and export systemd-managed dumps. Analyze prints `coredumpctl info`
+details, then runs the configured debugger in batch mode to print every
+thread's stack; older versions fall back to the interactive debugger. Exported
+cores go to the helper-owned folder. Cleanup removes items inside the marked
+helper-owned folder while preserving its directory and ownership marker. It
+does not delete systemd-managed core files: `coredumpctl` has no safe
+per-executable removal command, and vacuuming the systemd store would also
+affect unrelated applications.
 
 ## Related pages
 

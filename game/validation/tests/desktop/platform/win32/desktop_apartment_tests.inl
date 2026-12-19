@@ -85,6 +85,7 @@ void testDialogApartmentContracts(TestSupport::Context &context, const std::file
         std::thread implicit(
             [&]
             {
+                GameWIP::Base::setCurrentThreadName("implicit");
                 before = observeApartment();
                 leaseStatus = probe();
                 after = observeApartment();
@@ -112,6 +113,7 @@ void testDialogApartmentContracts(TestSupport::Context &context, const std::file
         std::thread sta(
             [&]
             {
+                GameWIP::Base::setCurrentThreadName("sta");
                 initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
                 if(SUCCEEDED(initialized))
@@ -133,6 +135,7 @@ void testDialogApartmentContracts(TestSupport::Context &context, const std::file
         std::thread mta(
             [&]
             {
+                GameWIP::Base::setCurrentThreadName("mta");
                 initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 
                 if(SUCCEEDED(initialized))

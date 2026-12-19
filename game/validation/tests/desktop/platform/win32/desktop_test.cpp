@@ -3,6 +3,8 @@
 
 #include "validation/tests/desktop/desktop_test.h"
 
+#include "base/thread_name.h"
+
 #include "validation/executable_path.h"
 #include "validation/tests/desktop/accessibility_test.h"
 #include "validation/tests/internal/path_text.h"
@@ -14,26 +16,26 @@
 #endif
 
 #include "desktop/accessibility.h"
-#include "desktop/child_surface.h"
-#include "desktop/clipboard.h"
-#include "desktop/cursor.h"
-#include "desktop/data_transfer.h"
+#include "desktop/window/child_surface.h"
+#include "desktop/transfer/clipboard.h"
+#include "desktop/window/cursor.h"
+#include "desktop/transfer/types.h"
 #include "desktop/dialogs.h"
-#include "desktop/drag_drop.h"
+#include "desktop/transfer/drag_drop.h"
 #include "desktop/internal/cursor_selection.h"
 #if DESKTOP_INTERNAL_TEST_HOOKS
 #include "desktop/internal/desktop_test_hooks.h"
 #include "desktop/platform/win32/internal/test_hooks.h"
 #endif
 #include "desktop/native/win32.h"
-#include "desktop/renderer_bridge.h"
+#include "desktop/window/renderer_bridge.h"
 #include "desktop/shell.h"
-#include "desktop/shell_jump_lists.h"
-#include "desktop/shell_notifications.h"
-#include "desktop/shell_registration.h"
-#include "desktop/shell_taskbar.h"
-#include "desktop/shell_tray.h"
-#include "desktop/shell_types.h"
+#include "desktop/shell/jump_lists.h"
+#include "desktop/shell/notifications.h"
+#include "desktop/shell/registration.h"
+#include "desktop/shell/taskbar.h"
+#include "desktop/shell/tray.h"
+#include "desktop/shell/types.h"
 #include "desktop/window.h"
 #include "filesystem/file.h"
 #include "test_support/test_support.h"
@@ -132,6 +134,7 @@ namespace
 #include "validation/tests/desktop/platform/win32/desktop_apartment_tests.inl"
 #include "validation/tests/desktop/platform/win32/desktop_message_dialog_tests.inl"
 #include "validation/tests/desktop/platform/win32/desktop_prompt_dialog_tests.inl"
+#include "validation/tests/desktop/platform/win32/desktop_number_input_tests.inl"
 #include "validation/tests/desktop/platform/win32/desktop_progress_dialog_support.inl"
 #include "validation/tests/desktop/platform/win32/desktop_progress_dialog_tests.inl"
 #include "validation/tests/desktop/platform/win32/desktop_progress_dialog_ownership_tests.inl"
@@ -358,6 +361,7 @@ namespace GameWIP::Test
                 });
             runner.runSuite("Desktop fixed-button messages", testMessageDialogs);
             runner.runSuite("Desktop semantic prompts", testPromptDialogs);
+            runner.runSuite("Desktop numeric prompts", testNumberInputDialog);
             runner.runSuite("Desktop ProgressDialog validation", testProgressDialogValidation);
             runner.runSuite("Desktop ProgressDialog native lifecycle", testProgressDialogNativeLifecycle);
             runner.runSuite("Desktop ProgressDialog ownership", testProgressDialogOwnership);

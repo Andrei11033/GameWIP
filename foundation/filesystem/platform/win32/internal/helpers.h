@@ -4,7 +4,7 @@
 #pragma once
 
 #include "filesystem/internal/helpers.h"
-#include "filesystem/internal/platform.h"
+#include "filesystem/platform/backend.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN

@@ -15,6 +15,12 @@
 
 namespace GameWIP::TestSupport
 {
+    namespace Internal
+    {
+        /// @brief Applies the standard diagnostic name to a stress worker.
+        void setStressWorkerThreadName() noexcept;
+    } // namespace Internal
+
     /// ------------------------------------------------------------
     /// Synchronization primitives
     /// ------------------------------------------------------------
@@ -57,6 +63,7 @@ namespace GameWIP::TestSupport
     /// @tparam WorkerFunction Copy-constructible callable accepting std::size_t or no arguments.
     /// @param workerCount Number of workers; zero starts none.
     /// @param workerFunction Prototype callable copied into each worker.
+    /// @note Workers use the diagnostic thread name `Test Worker`.
     /// @note Worker exceptions do not stop peers. One scheduling-dependent exception is rethrown after every started worker is joined.
     template <typename WorkerFunction> void runWorkers(std::size_t workerCount, WorkerFunction &&workerFunction)
     {
@@ -83,6 +90,8 @@ namespace GameWIP::TestSupport
                 workers.emplace_back(
                     [worker = workerPrototype, &exceptionMutex, &firstException](std::size_t workerIndex) mutable
                     {
+                        Internal::setStressWorkerThreadName();
+
                         try
                         {
                             if constexpr(std::is_invocable_v<Worker &, std::size_t>)

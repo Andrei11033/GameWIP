@@ -1,7 +1,7 @@
 /// @file desktop_shell_taskbar.cpp
-/// @brief Verifies the installed desktop/shell_taskbar.h header in isolation.
+/// @brief Verifies the installed desktop/shell/taskbar.h header in isolation.
 
-#include "desktop/shell_taskbar.h"
+#include "desktop/shell/taskbar.h"
 
 #include <type_traits>
 

@@ -188,8 +188,8 @@ keeps each target in a separate build tree. `GAMEWIP_LLVM_MINGW_ROOT` and
 | `profile` | `RelWithDebInfo` | `GameWIP` | Tracy game build; `--startup-tests` profiles embedded validation. |
 | `release` | `Release` with interprocedural optimization | `GameWIP` | Distributable game without validation, profiling, or assertions. |
 | `coverage` | `Debug` | `GameWIPTests`, coverage target | Correctness tests with coverage instrumentation. |
-| `asan` | `Debug` | `GameWIPTests` | AddressSanitizer validation build. |
-| `ubsan` | `Debug` | `GameWIPTests` | UndefinedBehaviorSanitizer validation build. |
+| `asan` | `Debug` | `GameWIPTests` (optionally `GameWIP`) | AddressSanitizer validation build. |
+| `ubsan` | `Debug` | `GameWIPTests` (optionally `GameWIP`) | UndefinedBehaviorSanitizer validation build. |
 | `analyze` | `RelWithDebInfo` | `static-analysis` target | clang-tidy and clang-format checks for maintained C++ sources. |
 | `docs` | `Release` | `docs` target | Doxygen documentation only. |
 
@@ -238,6 +238,17 @@ a fresh build. AddressSanitizer supports AMD64 only:
 .\gamewip.bat asan
 ```
 
+The helper builds and tests only `GameWIPTests` by default. Add `-BuildGame` to
+also compile the runtime executable with AddressSanitizer instrumentation:
+
+```powershell
+.\gamewip.bat asan -BuildGame
+```
+
+The executable is written to `build/windows-amd64/asan/GameWIP.exe` for the
+default Windows AMD64 target and can be run to reproduce runtime issues under
+AddressSanitizer.
+
 ### Configure UndefinedBehaviorSanitizer
 
 ```powershell
@@ -264,6 +275,12 @@ a fresh build:
 .\gamewip.bat ubsan
 ```
 
+Use the same opt-in to build the runtime executable with UBSan:
+
+```powershell
+.\gamewip.bat ubsan -BuildGame
+```
+
 ## Project options
 
 Project composition options use the `GAMEWIP_` prefix and are defined in `cmake/GameWIPOptions.cmake`.
@@ -273,6 +290,7 @@ Project composition options use the `GAMEWIP_` prefix and are defined in `cmake/
 | `GAMEWIP_BUILD_GAME` | `ON` | Builds the `GameWIP` runtime executable. |
 | `GAMEWIP_BUILD_TESTS` | `ON` | Builds the standalone `GameWIPTests` executable and CTest entries. |
 | `GAMEWIP_BUILD_BENCHMARKS` | `OFF` | Builds the standalone `GameWIPBenchmarks` executable. |
+| `GAMEWIP_BUILD_INPUT_EXTENSIONS` | `ON` | Builds available Input extensions and registers them with the GameWIP runtime. |
 | `GAMEWIP_WARNINGS_AS_ERRORS` | `OFF` | Promotes maintained first-party compiler warnings to errors. |
 | `GAMEWIP_ENABLE_STARTUP_TESTS` | `OFF` | Compiles correctness tests into `GameWIP` for explicit `--startup-tests` execution. |
 | `GAMEWIP_RUN_BENCHMARKS_AT_STARTUP` | `OFF` | Compiles benchmark entry points into `GameWIP` and runs them after startup tests. |

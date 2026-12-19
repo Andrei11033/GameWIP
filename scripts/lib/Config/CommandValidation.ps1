@@ -29,6 +29,7 @@ function Assert-GameWipCommandConfig
         'git'
         'workflow'
         'unicode'
+        'hid-usage'
         'format'
         'quality'
         'tool'
@@ -93,8 +94,8 @@ function Assert-GameWipCommandConfig
     # Validate menu identifiers, keys, and supported handlers.
     $requiredMenus = @(
         'root', 'development', 'validation', 'quality', 'hygiene', 'tools', 'tool-updates',
-        'git-workspace', 'github-workflows', 'advanced', 'advanced-validation', 'dependencies',
-        'unicode-data', 'run-history'
+        'git-workspace', 'github-workflows', 'advanced', 'advanced-validation', 'dependencies', 'dependency-updates',
+        'unicode-data', 'hid-usage-data', 'run-history', 'crash-dumps'
     )
     $menuIds = @($menus | ForEach-Object { [string]$_.Id })
 
@@ -120,14 +121,20 @@ function Assert-GameWipCommandConfig
     $supportedMenuHandlers = @(
         'menu-development', 'menu-validation', 'menu-quality', 'menu-hygiene', 'menu-tools', 'menu-tool-updates',
         'menu-git-workspace', 'menu-github-workflows', 'menu-advanced', 'menu-advanced-validation',
-        'menu-dependencies', 'menu-unicode-data', 'menu-run-history', 'deps-check', 'deps-prepare',
+        'menu-dependencies', 'menu-dependency-updates', 'menu-unicode-data', 'menu-hid-usage-data',
+        'menu-run-history', 'deps-check', 'deps-prepare', 'deps-check-updates',
+        'deps-update-selected', 'deps-update-all',
+        'menu-crash-dumps',
         'ready', 'help', 'target', 'config', 'build', 'run', 'doc', 'test', 'module', 'stress', 'wizard', 'bench',
         'cov', 'asan', 'ubsan', 'bundle', 'quality-check', 'quality-fix', 'quality-status', 'format-check', 'format-apply',
         'analyze', 'links', 'hygiene-standard', 'hygiene-deep', 'hygiene-check', 'hygiene-list', 'hygiene-status', 'tool-status',
         'tool-plan', 'tool-preview', 'tool-update', 'setup-guidance', 'git-status', 'git-fetch',
         'git-switch', 'git-create', 'git-update', 'git-push', 'git-cleanup', 'git-log', 'workflow-list',
         'workflow-status', 'workflow-run', 'unicode-status', 'unicode-verify', 'unicode-regenerate',
-        'history-list', 'history-show', 'history-clean'
+        'hid-usage-status', 'hid-usage-verify', 'hid-usage-regenerate',
+        'history-list', 'history-show', 'history-clean',
+        'crash-dumps-status', 'crash-dumps-enable', 'crash-dumps-disable', 'crash-dumps-list',
+        'crash-dumps-analyze', 'crash-dumps-export', 'crash-dumps-clean'
     )
 
     foreach ($menu in $menus)

@@ -1,7 +1,7 @@
 /// @file desktop_events_header.cpp
 /// @brief Verifies the source-tree focused Window events header.
 
-#include "desktop/events.h"
+#include "desktop/window/events.h"
 
 #include <type_traits>
 

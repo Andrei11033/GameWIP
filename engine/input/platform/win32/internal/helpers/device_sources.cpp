@@ -2,12 +2,14 @@
 /// @brief Shared Win32 device and element registration.
 
 #include "input/platform/win32/internal/device_helpers.h"
-#include "input/platform/win32/internal/device_metadata.h"
 #include "input/platform/win32/internal/device_registration.h"
+#include "input/platform/win32/internal/keyboard_mapping.h"
+#include "input/internal/helpers/backend_writer_helpers.h"
 
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <new>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,125 +19,37 @@
 namespace GameWIP::Input::Platform::Win32
 {
     /// ------------------------------------------------------------
-    /// Device source metadata
-    /// ------------------------------------------------------------
-
-    [[nodiscard]] static Types::BackendKind backendFor(DeviceRole role) noexcept
-    {
-        switch(role)
-        {
-        case DeviceRole::Gamepad:
-            return Types::BackendKind::XInput;
-        case DeviceRole::Hid:
-            return Types::BackendKind::Win32Hid;
-        case DeviceRole::Pointer:
-        case DeviceRole::MessageKeyboard:
-            return Types::BackendKind::Win32WindowMessage;
-        case DeviceRole::GameInputController:
-        case DeviceRole::GameInputGamepad:
-            return Types::BackendKind::GameInput;
-        case DeviceRole::DirectInputKeyboard:
-        case DeviceRole::DirectInputMouse:
-        case DeviceRole::DirectInputController:
-            return Types::BackendKind::DirectInput;
-        case DeviceRole::Keyboard:
-        case DeviceRole::Mouse:
-            return Types::BackendKind::Win32RawInput;
-        }
-
-        return Types::BackendKind::Win32RawInput;
-    }
-
-    [[nodiscard]] static std::string defaultSourceName(DeviceRole role)
-    {
-        switch(role)
-        {
-        case DeviceRole::Gamepad:
-            return "XInput";
-        case DeviceRole::Pointer:
-        case DeviceRole::MessageKeyboard:
-            return "Win32 Window Messages";
-        case DeviceRole::GameInputController:
-        case DeviceRole::GameInputGamepad:
-            return "Microsoft GameInput";
-        case DeviceRole::DirectInputKeyboard:
-        case DeviceRole::DirectInputMouse:
-        case DeviceRole::DirectInputController:
-            return "Microsoft DirectInput";
-        case DeviceRole::Hid:
-            return "Win32 HID";
-        case DeviceRole::Keyboard:
-        case DeviceRole::Mouse:
-            return "Win32 Raw Input";
-        }
-
-        return "Win32 Raw Input";
-    }
-
-    [[nodiscard]] static std::string deviceKey(DeviceRole role, std::uint32_t slot)
-    {
-        switch(role)
-        {
-        case DeviceRole::Keyboard:
-        case DeviceRole::Mouse:
-        case DeviceRole::Pointer:
-        case DeviceRole::MessageKeyboard:
-            return {};
-        case DeviceRole::Gamepad:
-            return "xinput:slot:" + std::to_string(slot);
-        case DeviceRole::Hid:
-        case DeviceRole::GameInputController:
-        case DeviceRole::GameInputGamepad:
-        case DeviceRole::DirectInputKeyboard:
-        case DeviceRole::DirectInputMouse:
-        case DeviceRole::DirectInputController:
-            return {};
-        }
-
-        return "win32:device";
-    }
-
-    /// ------------------------------------------------------------
     /// Standard control registration
     /// ------------------------------------------------------------
 
     static void addKeyboardElements(SystemState &state, Types::DeviceInfo &device, DeviceBinding &binding)
     {
-        constexpr std::array<std::pair<std::uint32_t, std::uint32_t>, 3> keyboardUsageRanges = {
+        constexpr std::array<std::pair<std::uint32_t, std::uint32_t>, 4> keyboardUsageRanges = {
             std::pair{0x04U, 0x31U},
             std::pair{0x33U, 0x63U},
+            std::pair{0x65U, 0x65U},
             std::pair{0xE0U, 0xE7U}};
         for(const auto &[firstUsage, lastUsage] : keyboardUsageRanges)
         {
             for(std::uint32_t usage = firstUsage; usage <= lastUsage; ++usage)
             {
                 const Types::StandardId standard{Types::StandardDomain::Keyboard, usage};
+                const std::string name = usage == 0x65U ? "Application/Menu" : "Keyboard Usage " + std::to_string(usage);
                 addElement(
                     state,
                     device,
                     binding,
-                    "Keyboard Usage " + std::to_string(usage),
+                    name,
                     standardKey(standard),
                     standard,
                     Types::ValueKind::Boolean,
                     Types::ReportingMode::Absolute,
                     {},
-                    ElementRole::Standard);
+                    ElementRole::Standard,
+                    Types::ControlCategory::Key);
+                binding.elements.back().nativeIndex = usage;
             }
         }
-
-        const Types::StandardId application = Standard::Key::Application;
-        addElement(
-            state,
-            device,
-            binding,
-            "Application/Menu",
-            standardKey(application),
-            application,
-            Types::ValueKind::Boolean,
-            Types::ReportingMode::Absolute,
-            {},
-            ElementRole::Standard);
     }
 
     static void addMouseElements(SystemState &state, Types::DeviceInfo &device, DeviceBinding &binding)
@@ -158,7 +72,8 @@ namespace GameWIP::Input::Platform::Win32
                 Types::ValueKind::Boolean,
                 Types::ReportingMode::Absolute,
                 {},
-                ElementRole::Standard);
+                ElementRole::Standard,
+                Types::ControlCategory::Button);
         }
 
         addElement(
@@ -172,7 +87,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ReportingMode::Relative,
             {component(0, "X", numericInfo(Types::NumericStorage::Signed32, {}, {}, Types::Unit::Pixel)),
              component(1, "Y", numericInfo(Types::NumericStorage::Signed32, {}, {}, Types::Unit::Pixel))},
-            ElementRole::MouseMovement);
+            ElementRole::MouseMovement,
+            Types::ControlCategory::Axis);
         addElement(
             state,
             device,
@@ -184,7 +100,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ReportingMode::Relative,
             {component(0, "Vertical", numericInfo(Types::NumericStorage::Signed16, {}, {}, Types::Unit::Count)),
              component(1, "Horizontal", numericInfo(Types::NumericStorage::Signed16, {}, {}, Types::Unit::Count))},
-            ElementRole::MouseWheel);
+            ElementRole::MouseWheel,
+            Types::ControlCategory::Wheel);
     }
 
     static void addPointerElements(SystemState &state, Types::DeviceInfo &device, DeviceBinding &binding)
@@ -200,7 +117,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ReportingMode::Absolute,
             {component(0, "X", numericInfo(Types::NumericStorage::Signed32, {}, {}, Types::Unit::Pixel)),
              component(1, "Y", numericInfo(Types::NumericStorage::Signed32, {}, {}, Types::Unit::Pixel))},
-            ElementRole::PointerPosition);
+            ElementRole::PointerPosition,
+            Types::ControlCategory::Axis);
     }
 
     static void addGamepadElements(SystemState &state, Types::DeviceInfo &device, DeviceBinding &binding)
@@ -232,7 +150,8 @@ namespace GameWIP::Input::Platform::Win32
                 Types::ValueKind::Boolean,
                 Types::ReportingMode::Absolute,
                 {},
-                ElementRole::Standard);
+                ElementRole::Standard,
+                Types::ControlCategory::Button);
         }
 
         addElement(
@@ -246,7 +165,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ReportingMode::Absolute,
             {component(0, "X", numericInfo(Types::NumericStorage::Signed16, -1.0F, 1.0F, Types::Unit::NormalizedByBackend)),
              component(1, "Y", numericInfo(Types::NumericStorage::Signed16, -1.0F, 1.0F, Types::Unit::NormalizedByBackend))},
-            ElementRole::LeftStick);
+            ElementRole::LeftStick,
+            Types::ControlCategory::Axis);
         addElement(
             state,
             device,
@@ -258,7 +178,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ReportingMode::Absolute,
             {component(0, "X", numericInfo(Types::NumericStorage::Signed16, -1.0F, 1.0F, Types::Unit::NormalizedByBackend)),
              component(1, "Y", numericInfo(Types::NumericStorage::Signed16, -1.0F, 1.0F, Types::Unit::NormalizedByBackend))},
-            ElementRole::RightStick);
+            ElementRole::RightStick,
+            Types::ControlCategory::Axis);
         addElement(
             state,
             device,
@@ -269,7 +190,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ValueKind::Float32,
             Types::ReportingMode::Absolute,
             {component(0, "Value", numericInfo(Types::NumericStorage::Unsigned8, 0.0F, 1.0F, Types::Unit::NormalizedByBackend))},
-            ElementRole::Trigger);
+            ElementRole::Trigger,
+            Types::ControlCategory::Axis);
         addElement(
             state,
             device,
@@ -280,7 +202,8 @@ namespace GameWIP::Input::Platform::Win32
             Types::ValueKind::Float32,
             Types::ReportingMode::Absolute,
             {component(0, "Value", numericInfo(Types::NumericStorage::Unsigned8, 0.0F, 1.0F, Types::Unit::NormalizedByBackend))},
-            ElementRole::Trigger);
+            ElementRole::Trigger,
+            Types::ControlCategory::Axis);
     }
 
     /// ------------------------------------------------------------
@@ -298,12 +221,20 @@ namespace GameWIP::Input::Platform::Win32
         Types::ReportingMode reporting,
         std::vector<Types::ComponentInfo> components,
         ElementRole role,
+        Types::ControlCategory categories,
         std::optional<Types::HidControlId> hid)
     {
         std::string sourcePrefix;
-        if(binding.sourceIndex < device.sources.size() && !device.sources[binding.sourceIndex].persistentKey.empty())
+        const auto source = std::find_if(
+            device.sources.begin(),
+            device.sources.end(),
+            [&binding](const Types::SourceInfo &candidate)
+            {
+                return candidate.backend == binding.sourceBackend && candidate.persistentKey == binding.sourcePersistentKey;
+            });
+        if(source != device.sources.end() && !source->persistentKey.empty())
         {
-            sourcePrefix = device.sources[binding.sourceIndex].persistentKey + ":";
+            sourcePrefix = source->persistentKey + ":";
             if(!key.starts_with(sourcePrefix))
             {
                 key.insert(0, sourcePrefix);
@@ -325,11 +256,11 @@ namespace GameWIP::Input::Platform::Win32
         const Types::ControlIdentity identity{.standard = standard, .hid = hid};
         if(identity.isValid())
         {
-            const DeviceRole bindingRole = binding.role;
+            const Types::BackendKind bindingBackend = binding.sourceBackend;
             const auto existing = std::find_if(
                 device.elements.begin(),
                 device.elements.end(),
-                [&identity, &sourcePrefix, standard, bindingRole](const Types::ElementInfo &candidate)
+                [&identity, &sourcePrefix, bindingBackend](const Types::ElementInfo &candidate)
                 {
                     const bool sameSource = sourcePrefix.empty() || candidate.persistentKey.starts_with(sourcePrefix);
                     if(!sameSource)
@@ -337,18 +268,12 @@ namespace GameWIP::Input::Platform::Win32
                         return false;
                     }
 
-                    if(candidate.identity == identity)
+                    if(candidate.identity == identity && candidate.authoritativeBackend == bindingBackend)
                     {
                         return true;
                     }
 
-                    // Raw keyboard/mouse and HID collections can describe
-                    // the same standard control with different collection
-                    // metadata. Share that canonical element only when both
-                    // reports come from the same native interface.
-                    return standard.has_value() && candidate.identity.standard == standard &&
-                           ((candidate.authoritativeBackend == Types::BackendKind::Win32RawInput && bindingRole == DeviceRole::Hid) ||
-                            (candidate.authoritativeBackend == Types::BackendKind::Win32Hid && bindingRole != DeviceRole::Hid));
+                    return false;
                 });
             if(existing != device.elements.end())
             {
@@ -368,17 +293,16 @@ namespace GameWIP::Input::Platform::Win32
             .name = std::move(name),
             .persistentKey = std::move(key),
             .identity = Types::ControlIdentity{.standard = standard, .hid = hid},
+            .categories = categories,
+            .controlKind = Types::controlKindFromCategories(categories),
             .kind = kind,
             .reporting = reporting,
             .components = std::move(components),
-            .authoritativeBackend = backendFor(binding.role),
-            .provenance = (binding.role == DeviceRole::Gamepad || binding.role == DeviceRole::GameInputController ||
-                           binding.role == DeviceRole::GameInputGamepad || binding.role == DeviceRole::DirectInputKeyboard ||
-                           binding.role == DeviceRole::DirectInputMouse || binding.role == DeviceRole::DirectInputController)
-                              ? Types::ValueProvenance::NativeApiProcessed
-                              : Types::ValueProvenance::NativeDecoded,
+            .authoritativeBackend = binding.sourceBackend,
+            .provenance = binding.provenance,
+            .nameBackend = binding.sourceBackend,
         });
-        state.states.push_back({
+        state.appendElementState({
             .id = id,
             .reporting = reporting,
             .value = Internal::zeroValue(kind),
@@ -393,54 +317,163 @@ namespace GameWIP::Input::Platform::Win32
         return id;
     }
 
+    GameWIP::Status::Types::Status findOrAddKeyboardElement(
+        SystemState &state,
+        DeviceBinding &binding,
+        std::uint32_t usage,
+        ElementBinding *&outElement) noexcept
+    {
+        using GameWIP::Status::Types::Status;
+
+        outElement = nullptr;
+        if(usage == 0)
+        {
+            return Status(Code::InvalidArgument);
+        }
+
+        const std::optional<Types::StandardId> standard =
+            isStandardKeyboardUsage(usage) ? std::optional<Types::StandardId>{Types::StandardId{Types::StandardDomain::Keyboard, usage}}
+                                           : std::nullopt;
+        if(standard.has_value())
+        {
+            if(ElementBinding *element = standardElement(binding, *standard); element != nullptr)
+            {
+                outElement = element;
+                return {};
+            }
+        }
+
+        const Types::HidControlId hid{.usagePage = 0x07, .usage = usage};
+        if(ElementBinding *element = findHidElement(binding, hid); element != nullptr)
+        {
+            outElement = element;
+            return {};
+        }
+
+        const std::size_t deviceIndex = state.findDeviceIndex(binding.id);
+        if(deviceIndex == state.devices.size())
+        {
+            return Status(Code::NotFound);
+        }
+
+        Types::DeviceInfo &descriptor = state.devices[deviceIndex];
+        const std::size_t initialDescriptorElementCount = descriptor.elements.size();
+        const std::size_t initialBindingElementCount = binding.elements.size();
+        const std::size_t initialStateCount = state.states.size();
+        const std::size_t initialSuppressionCount = state.elementSuppressionCounts.size();
+        const std::size_t initialEventCount = state.pendingEvents.size();
+        const std::uint32_t initialElementSlot = state.nextElementSlot;
+        const std::uint64_t initialDeviceRevision = state.deviceRevision;
+        const std::uint64_t initialDescriptorRevision = descriptor.descriptorRevision;
+        const std::uint64_t initialNextSequence = state.nextSequence;
+        const std::uint64_t initialDroppedEvents = state.pendingDroppedEvents;
+        const bool initialDiscontinuity = state.pendingDiscontinuity;
+        const Types::Health initialHealth = state.health;
+
+        const auto rollback = [&] noexcept
+        {
+            descriptor.elements.resize(initialDescriptorElementCount);
+            binding.elements.resize(initialBindingElementCount);
+            state.states.resize(initialStateCount);
+            state.elementSuppressionCounts.resize(initialSuppressionCount);
+            state.pendingEvents.resize(initialEventCount);
+            state.nextElementSlot = initialElementSlot;
+            state.deviceRevision = initialDeviceRevision;
+            descriptor.descriptorRevision = initialDescriptorRevision;
+            state.nextSequence = initialNextSequence;
+            state.pendingDroppedEvents = initialDroppedEvents;
+            state.pendingDiscontinuity = initialDiscontinuity;
+            state.health = initialHealth;
+        };
+
+        try
+        {
+            const Types::ElementId id = addElement(
+                state,
+                descriptor,
+                binding,
+                "Keyboard HID Usage " + std::to_string(usage),
+                standard.has_value() ? standardKey(*standard) : "control:7:" + std::to_string(usage),
+                standard,
+                Types::ValueKind::Boolean,
+                Types::ReportingMode::Absolute,
+                {},
+                ElementRole::Standard,
+                Types::ControlCategory::Key,
+                hid);
+
+            if(descriptor.elements.size() != initialDescriptorElementCount)
+            {
+                descriptor.descriptorRevision = ++state.deviceRevision;
+                state.appendEvent({
+                    .timestamp = now(),
+                    .kind = Types::EventKind::DeviceChanged,
+                    .cause = Types::EventCause::SourceChanged,
+                    .data = Types::DeviceEvent{binding.id, descriptor.descriptorRevision},
+                });
+            }
+
+            const auto element = std::find_if(
+                binding.elements.begin(),
+                binding.elements.end(),
+                [id](const ElementBinding &candidate)
+                {
+                    return candidate.id == id;
+                });
+            if(element == binding.elements.end())
+            {
+                rollback();
+                return Status(Code::InvalidData);
+            }
+
+            outElement = &(*element);
+            return {};
+        }
+        catch(const std::bad_alloc &)
+        {
+            rollback();
+            return Status(Code::OutOfMemory);
+        }
+        catch(...)
+        {
+            rollback();
+            return Status(Code::Unknown);
+        }
+    }
+
     void addDevice(
         SystemState &state,
-        AttachmentState &attachment,
-        DeviceRole role,
+        DeviceRegistry &registry,
+        Types::DeviceCategory category,
         std::uint32_t slot,
         std::string name,
         std::string manufacturer,
         bool connected,
         Types::SourceInfo source,
         std::string_view logicalPersistentKey,
-        Types::IdentityConfidence logicalIdentityConfidence)
+        Types::IdentityConfidence logicalIdentityConfidence,
+        Types::DeviceOrigin origin,
+        Types::DeviceCategory standardControls,
+        Types::ValueProvenance provenance)
     {
-        DeviceRegistrationRollback transaction{state, attachment};
+        DeviceRegistrationRollback transaction{state, registry};
 
         try
         {
             // Fill in source metadata needed for grouping.
-
-            if(source.backend == Types::BackendKind::Synthetic)
+            source.categories |= category;
+            if(source.deviceName.empty())
             {
-                source.backend = backendFor(role);
-            }
-
-            if(source.backendName.empty())
-            {
-                source.backendName = defaultSourceName(role);
-            }
-
-            if(source.persistentKey.empty())
-            {
-                source.persistentKey = deviceKey(role, slot);
-            }
-
-            if(source.identityConfidence == Types::IdentityConfidence::None && !source.persistentKey.empty())
-            {
-                source.identityConfidence =
-                    role == DeviceRole::Gamepad ? Types::IdentityConfidence::ModelOnly : Types::IdentityConfidence::ConnectionPath;
+                source.deviceName = name;
             }
             source.active = connected;
 
             // Resolve the identity used to group backend sources.
-
             const std::string_view deviceIdentity = logicalPersistentKey.empty() ? std::string_view{source.persistentKey} : logicalPersistentKey;
             const Types::IdentityConfidence deviceIdentityConfidence =
                 logicalIdentityConfidence == Types::IdentityConfidence::None ? source.identityConfidence : logicalIdentityConfidence;
 
             // Find or create the shared logical device.
-
             Types::DeviceInfo *descriptor = findLogicalDevice(state, deviceIdentity);
             const bool newLogicalDevice = descriptor == nullptr;
             const bool logicalWasConnected = descriptor != nullptr && descriptor->connected;
@@ -451,27 +484,28 @@ namespace GameWIP::Input::Platform::Win32
             }
 
             // Create or update the logical descriptor and source binding.
-
             const Types::DeviceId logicalId = newLogicalDevice ? Types::DeviceId{state.instance, state.nextDeviceSlot++, 1} : descriptor->id;
             DeviceBinding binding{
-                .role = role,
+                .categories = source.categories,
                 .nativeSlot = slot,
                 .id = logicalId,
                 .connected = connected,
-                .sourceIndex = 0,
+                .sourceBackend = source.backend,
+                .provenance = provenance,
+                .sourcePersistentKey = source.persistentKey,
             };
             if(newLogicalDevice)
             {
                 Types::DeviceInfo nextDescriptor{
                     .id = binding.id,
-                    .origin = (role == DeviceRole::Pointer || role == DeviceRole::MessageKeyboard) ? Types::DeviceOrigin::OperatingSystemService
-                                                                                                   : Types::DeviceOrigin::Physical,
+                    .origin = origin,
                     .name = std::move(name),
                     .manufacturer = std::move(manufacturer),
                     .persistentKey = std::string(deviceIdentity),
                     .identityConfidence = deviceIdentityConfidence,
                     .vendorId = source.vendorId,
                     .productId = source.productId,
+                    .categories = source.categories,
                     .connected = connected,
                     .descriptorRevision = ++state.deviceRevision,
                     .sources = {source},
@@ -481,9 +515,9 @@ namespace GameWIP::Input::Platform::Win32
             }
             else
             {
-                binding.sourceIndex = descriptor->sources.size();
                 descriptor->sources.push_back(std::move(source));
                 const Types::SourceInfo &registeredSource = descriptor->sources.back();
+                descriptor->categories |= registeredSource.categories;
                 if(static_cast<unsigned int>(registeredSource.identityConfidence) > static_cast<unsigned int>(descriptor->identityConfidence))
                 {
                     descriptor->identityConfidence = registeredSource.identityConfidence;
@@ -504,11 +538,6 @@ namespace GameWIP::Input::Platform::Win32
                     descriptor->productId = registeredSource.productId;
                 }
 
-                if(isGenericDeviceName(descriptor->name) && !isGenericDeviceName(name))
-                {
-                    descriptor->name = std::move(name);
-                }
-
                 if(descriptor->manufacturer.empty() && !manufacturer.empty())
                 {
                     descriptor->manufacturer = std::move(manufacturer);
@@ -516,31 +545,31 @@ namespace GameWIP::Input::Platform::Win32
                 descriptor->connected = descriptor->connected || connected;
                 descriptor->descriptorRevision = ++state.deviceRevision;
             }
+            descriptor->name = std::string(Internal::Helpers::preferredDeviceName(state, descriptor->sources, descriptor->name));
 
             // Add the controls reported by this backend.
-
-            if(role == DeviceRole::Keyboard || role == DeviceRole::MessageKeyboard || role == DeviceRole::DirectInputKeyboard)
+            if(Types::hasCategory(standardControls, Types::DeviceCategory::Keyboard))
             {
                 addKeyboardElements(state, *descriptor, binding);
             }
 
-            else if(role == DeviceRole::Mouse || role == DeviceRole::DirectInputMouse)
+            if(Types::hasCategory(standardControls, Types::DeviceCategory::Mouse))
             {
                 addMouseElements(state, *descriptor, binding);
             }
 
-            else if(role == DeviceRole::Pointer)
+            if(Types::hasCategory(standardControls, Types::DeviceCategory::Pointer))
             {
                 addPointerElements(state, *descriptor, binding);
             }
 
-            else if(role == DeviceRole::Gamepad || role == DeviceRole::GameInputGamepad)
+            if(Types::hasCategory(standardControls, Types::DeviceCategory::GameController))
             {
                 addGamepadElements(state, *descriptor, binding);
             }
 
             // Attach the source binding and publish the device change.
-            attachment.devices.push_back(std::move(binding));
+            registry.devices.push_back(std::move(binding));
             publishDeviceRegistration(state, *descriptor, newLogicalDevice, logicalWasConnected, connected);
         }
         catch(...)

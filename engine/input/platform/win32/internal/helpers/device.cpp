@@ -2,7 +2,10 @@
 /// @brief Shared Win32 device registration helpers.
 
 #include "input/platform/win32/internal/device_helpers.h"
+#include "input/internal/decoder_state.h"
+#include "input/internal/value.h"
 
+#include <algorithm>
 #include <string>
 
 namespace GameWIP::Input::Platform::Win32
@@ -42,6 +45,22 @@ namespace GameWIP::Input::Platform::Win32
             }
         }
 
+        const auto alias = std::find_if(
+            state.deviceIdentityAliases.begin(),
+            state.deviceIdentityAliases.end(),
+            [persistentKey](const SystemState::DeviceIdentityAlias &entry)
+            {
+                return entry.key == persistentKey;
+            });
+        if(alias != state.deviceIdentityAliases.end())
+        {
+            const std::size_t deviceIndex = state.findDeviceIndex(alias->device);
+            if(deviceIndex != state.devices.size())
+            {
+                return &state.devices[deviceIndex];
+            }
+        }
+
         return nullptr;
     }
 
@@ -61,6 +80,7 @@ namespace GameWIP::Input::Platform::Win32
 
             ++state.health.activeDeviceCount;
             appendDeviceEvent(state, Types::EventKind::DeviceConnected, Types::EventCause::Reported, descriptor.id, descriptor.descriptorRevision);
+            Internal::processDecodersImmediately(state);
             return;
         }
 
@@ -73,10 +93,12 @@ namespace GameWIP::Input::Platform::Win32
                 Types::EventCause::Resynchronized,
                 descriptor.id,
                 descriptor.descriptorRevision);
+            Internal::processDecodersImmediately(state);
             return;
         }
 
         appendDeviceEvent(state, Types::EventKind::DeviceChanged, Types::EventCause::SourceChanged, descriptor.id, descriptor.descriptorRevision);
+        Internal::processDecodersImmediately(state);
     }
 
     /// ------------------------------------------------------------
@@ -94,12 +116,14 @@ namespace GameWIP::Input::Platform::Win32
         std::optional<Types::Scalar> maximum,
         Types::Unit unit) noexcept
     {
-        return Types::NumericInfo{
+        Types::NumericInfo numeric{
             .nativeStorage = storage,
             .minimum = minimum,
             .maximum = maximum,
             .unit = unit,
         };
+        Internal::declareRangeNormalization(numeric);
+        return numeric;
     }
 
     [[nodiscard]] Types::ComponentInfo component(std::uint8_t index, std::string_view name, Types::NumericInfo numeric)

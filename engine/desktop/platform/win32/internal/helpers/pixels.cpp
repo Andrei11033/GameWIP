@@ -1,7 +1,7 @@
 /// @file pixels.cpp
 /// @brief Pixel-format conversion for Desktop's Win32 backend.
 
-#include "desktop/platform/win32/internal/win32_pixel_helpers.h"
+#include "desktop/platform/win32/internal/pixel_helpers.h"
 
 namespace GameWIP::Desktop::Platform::Win32
 {

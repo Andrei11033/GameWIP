@@ -12,11 +12,11 @@
 #include "logger/reports.h"
 #include "terminal/output.h"
 
+#include <cstdint>
 #include <format>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 
 namespace
 {
@@ -55,6 +55,27 @@ namespace
         return std::format("code={}, nativeCode={}, message=\"{}\"", status.code, native, message);
     }
 
+    [[nodiscard]] Logger::Record statusFields(std::string_view action, const StatusDetails &status)
+    {
+        const std::string_view message = status.message.empty() ? std::string_view{"<none>"} : status.message;
+        const std::string_view nativeDomain = status.nativeDomain.empty() ? std::string_view{"none"} : status.nativeDomain;
+
+        Logger::Record fields = Logger::record()
+                                    .field("action", action)
+                                    .field("error_code", status.code)
+                                    .field("native_code_domain", nativeDomain)
+                                    .field("status_message", message);
+        if(status.nativeCode.has_value())
+        {
+            fields.field("native_code", *status.nativeCode);
+        }
+        else
+        {
+            fields.field("native_code", "none");
+        }
+        return fields;
+    }
+
     void writeEmergencyDetails(std::string_view action, const StatusDetails &status)
     {
         const std::string details = statusMessage(status);
@@ -71,26 +92,12 @@ namespace
 #if GAMEWIP_TRACY_ENABLED
         const std::string profilingMessage =
             std::format("{}: {} (code={}, nativeCode={}:{})", action, message, status.code, nativeDomain, nativeCode);
-        GameWIP::Profiling::message(profilingMessage);
+        GameWIP::Game::Runtime::Profiling::message(profilingMessage);
 #endif
-
-        Logger::Record fields = Logger::record()
-                                    .field("action", action)
-                                    .field("error_code", status.code)
-                                    .field("native_code_domain", nativeDomain)
-                                    .field("status_message", message);
-        if(status.nativeCode.has_value())
-        {
-            fields.field("native_code", *status.nativeCode);
-        }
-        else
-        {
-            fields.field("native_code", "none");
-        }
 
         const Logger::Types::Report::Result report = Logger::reportError(
             area,
-            fields,
+            statusFields(action, status),
             "{}: \"{}\" (code={}, nativeCode={}:{})",
             action,
             Logger::quoted(message),
@@ -114,23 +121,9 @@ namespace
         const std::string_view message = status.message.empty() ? std::string_view{"<none>"} : status.message;
         const std::string_view nativeDomain = status.nativeDomain.empty() ? std::string_view{"none"} : status.nativeDomain;
         const std::string nativeCode = status.nativeCode.has_value() ? std::to_string(*status.nativeCode) : "none";
-        Logger::Record fields = Logger::record()
-                                    .field("action", action)
-                                    .field("error_code", status.code)
-                                    .field("native_code_domain", nativeDomain)
-                                    .field("status_message", message);
-        if(status.nativeCode.has_value())
-        {
-            fields.field("native_code", *status.nativeCode);
-        }
-        else
-        {
-            fields.field("native_code", "none");
-        }
-
         Logger::warn(
             area,
-            fields,
+            statusFields(action, status),
             "{}: \"{}\" (code={}, nativeCode={}:{})",
             action,
             Logger::quoted(message),

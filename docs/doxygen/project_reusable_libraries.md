@@ -17,6 +17,9 @@ project_structure.
 - @subpage status - Shared operation outcomes, optional diagnostics, and value-bearing results.
 - @subpage unicode - Strict Unicode validation, conversion, scalar traversal,
   and grapheme traversal.
+- @subpage hid - Portable HID descriptor parsing, canonical generation, report codecs,
+  and versioned usage data.
+- @subpage hid_device - Native HID device discovery and report transport.
 - @subpage io - Shared byte-reader, byte-writer, transfer, status, and UTF-8
   text contracts.
 - @subpage filesystem - Paths, files, directories, metadata, locking, sharing,
@@ -32,6 +35,7 @@ project_structure.
 ## Engine libraries
 
 - @subpage input_library - Portable frame capture, device discovery, raw controls, and optional Windows attachment.
+- @subpage action_library - Declarative actions, editable bindings, contexts, and frame evaluation over Input.
 - @subpage desktop_library - Native windows, displays, events, clipboard and
   drag/drop data exchange, dialogs, shell integration, accessibility, and
   renderer/native integration.

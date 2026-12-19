@@ -361,6 +361,7 @@ void testDragDropTargetLifecycle(TestSupport::Context &context)
     std::thread wrongThread(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("wrongThread");
             wrongThreadClose = target.close().status().code();
             wrongThreadRegions = target.setRegions(regions).status().code();
             DD::Event event;
@@ -406,6 +407,7 @@ void testDragDropTargetLifecycle(TestSupport::Context &context)
             std::thread destroyOnWrongThread(
                 [first = std::move(deferredTargetA), second = std::move(deferredTargetB)] mutable
                 {
+                    GameWIP::Base::setCurrentThreadName("destroyOnWrongT");
                     first.reset();
                     second.reset();
                 });

@@ -4,6 +4,7 @@
 #include "input/platform/win32/internal/device_helpers.h"
 
 #include <algorithm>
+#include <thread>
 
 namespace GameWIP::Input::Platform::Win32
 {
@@ -49,33 +50,32 @@ namespace GameWIP::Input::Platform::Win32
         return state.findElement(id);
     }
 
-    [[nodiscard]] DeviceBinding *findDevice(AttachmentState &attachment, DeviceRole role, std::uint32_t slot) noexcept
+    [[nodiscard]] DeviceBinding *findDevice(
+        DeviceRegistry &registry,
+        Types::BackendKind backend,
+        Types::DeviceCategory category,
+        std::uint32_t slot) noexcept
     {
         auto entry = std::find_if(
-            attachment.devices.begin(),
-            attachment.devices.end(),
-            [role, slot](const DeviceBinding &device)
+            registry.devices.begin(),
+            registry.devices.end(),
+            [backend, category, slot](const DeviceBinding &device)
             {
-                return device.role == role && device.nativeSlot == slot;
+                return device.sourceBackend == backend && Types::hasCategory(device.categories, category) && device.nativeSlot == slot;
             });
-        return entry == attachment.devices.end() ? nullptr : &(*entry);
+        return entry == registry.devices.end() ? nullptr : &(*entry);
     }
 
-    [[nodiscard]] DeviceBinding *findNativeDevice(AttachmentState &attachment, DeviceRole role, void *nativeDevice) noexcept
+    [[nodiscard]] DeviceBinding *findNativeDevice(DeviceRegistry &registry, Types::BackendKind backend, void *nativeDevice) noexcept
     {
         auto entry = std::find_if(
-            attachment.devices.begin(),
-            attachment.devices.end(),
-            [role, nativeDevice](const DeviceBinding &device)
+            registry.devices.begin(),
+            registry.devices.end(),
+            [backend, nativeDevice](const DeviceBinding &device)
             {
-                return device.role == role && device.nativeDevice == nativeDevice;
+                return device.sourceBackend == backend && device.nativeDevice == nativeDevice;
             });
-        return entry == attachment.devices.end() ? nullptr : &(*entry);
-    }
-
-    [[nodiscard]] DeviceBinding *findHidDevice(AttachmentState &attachment, void *nativeDevice) noexcept
-    {
-        return findNativeDevice(attachment, DeviceRole::Hid, nativeDevice);
+        return entry == registry.devices.end() ? nullptr : &(*entry);
     }
 
     [[nodiscard]] ElementBinding *findHidElement(DeviceBinding &device, Types::HidControlId hid) noexcept
@@ -108,16 +108,21 @@ namespace GameWIP::Input::Platform::Win32
 
     [[nodiscard]] GameWIP::Status::Types::Status checkAttached(const AttachmentState &attachment) noexcept
     {
-        if(!attachment.attached || attachment.system == nullptr)
+        if(!attachment.attached || attachment.system == nullptr || attachment.state == nullptr)
         {
             return status(Code::NotOpen);
         }
 
-        if(!attachment.system->isOpen())
+        if(!attachment.state->open)
         {
             return status(Code::NotOpen);
         }
-        return attachment.system->ownedByCurrentThread() ? GameWIP::Status::Types::Status{} : status(Code::ResourceBusy);
+        if(attachment.state->closing || attachment.state->ownerThread != std::this_thread::get_id())
+        {
+            return status(Code::ResourceBusy);
+        }
+
+        return {};
     }
 
     /// ------------------------------------------------------------

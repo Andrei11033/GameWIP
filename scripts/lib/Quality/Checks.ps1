@@ -74,10 +74,10 @@ function Invoke-GameWipQualityCheck
     $tools = $Tools
 
     $fileSelection = Get-GameWipQualityFileSelections -ScopeInfo $ScopeInfo
-    $cppFiles = $fileSelection.Cpp
-    $pythonFiles = $fileSelection.Python
-    $powerShellFiles = $fileSelection.PowerShell
-    $jsFiles = $fileSelection.JavaScript
+    $cppFiles = @($fileSelection.Cpp)
+    $pythonFiles = @($fileSelection.Python)
+    $powerShellFiles = @($fileSelection.PowerShell)
+    $jsFiles = @($fileSelection.JavaScript)
     $eslintConfigFile = 'config/quality/eslint.config.js'
 
     if ($jsFiles.Count -ne 0 -and $jsFiles -notcontains $eslintConfigFile)
@@ -86,17 +86,17 @@ function Invoke-GameWipQualityCheck
     }
     # PowerShell uses the guarded candidate/fallback path in the fix workflow;
     # the regular Prettier command must never write directly to repository PS files.
-    $prettierFiles = $fileSelection.Prettier
-    $specialJsonFiles = $fileSelection.SpecialJson
-    $cmakeFiles = $fileSelection.CMake
-    $yamlFiles = $fileSelection.Yaml
-    $markdownFiles = $fileSelection.Markdown
+    $prettierFiles = @($fileSelection.Prettier)
+    $specialJsonFiles = @($fileSelection.SpecialJson)
+    $cmakeFiles = @($fileSelection.CMake)
+    $yamlFiles = @($fileSelection.Yaml)
+    $markdownFiles = @($fileSelection.Markdown)
 
     # Resolve shared tool paths once for all check actions.
     $nodePath = Get-GameWipNpmManagedModuleRoot
     $prettierPluginArguments = @()
 
-    if ($fileSelection.Prettier.Count -ne 0 -or $specialJsonFiles.Count -ne 0)
+    if ($prettierFiles.Count -ne 0 -or $specialJsonFiles.Count -ne 0)
     {
         $prettierPluginArguments = Get-GameWipPrettierPluginArguments
     }
@@ -422,7 +422,7 @@ function Invoke-GameWipQualityFix
     {
         foreach ($file in $scope)
         {
-            $sourceDocumentationArguments.Add([string]$file.FullName) | Out-Null
+            $sourceDocumentationArguments.Add([string]$file) | Out-Null
         }
     }
     Invoke-GameWipQualityNative `
@@ -432,12 +432,12 @@ function Invoke-GameWipQualityFix
 
     $fileSelection = Get-GameWipQualityFileSelections -ScopeInfo $ScopeInfo
     $useChangedScope = $fileSelection.UseChangedScope
-    $cppFiles = $fileSelection.Cpp
-    $pythonFiles = $fileSelection.Python
-    $powerShellFiles = $fileSelection.PowerShell
-    $prettierFiles = $fileSelection.Prettier
-    $specialJsonFiles = $fileSelection.SpecialJson
-    $cmakeFiles = $fileSelection.CMake
+    $cppFiles = @($fileSelection.Cpp)
+    $pythonFiles = @($fileSelection.Python)
+    $powerShellFiles = @($fileSelection.PowerShell)
+    $prettierFiles = @($fileSelection.Prettier)
+    $specialJsonFiles = @($fileSelection.SpecialJson)
+    $cmakeFiles = @($fileSelection.CMake)
     $prettierPluginArguments = Get-GameWipPrettierPluginArguments
 
     $ruff = $Tools.ruff

@@ -28,6 +28,7 @@ gamewip_generate_export_header(
 
 # Keep installation and generated API documentation on the same header inventory.
 set(INPUT_PUBLIC_HEADERS
+    "${CMAKE_CURRENT_SOURCE_DIR}/decoder.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/frame.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/input.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/query.h"
@@ -35,13 +36,14 @@ set(INPUT_PUBLIC_HEADERS
     "${CMAKE_CURRENT_SOURCE_DIR}/synthetic.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/system.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/types.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/win32.h"
 )
 
 add_subdirectory(core)
+add_subdirectory(backends)
 add_subdirectory(internal)
-add_subdirectory(native)
 add_subdirectory(platform)
+add_subdirectory(desktop)
+add_subdirectory(extensions)
 
 target_sources(
     Input
@@ -61,7 +63,7 @@ target_include_directories(
 )
 
 target_compile_features(Input PUBLIC cxx_std_23)
-target_link_libraries(Input PUBLIC Status PRIVATE Unicode)
+target_link_libraries(Input PUBLIC Status PRIVATE Unicode GameWIP::HIDDevice $<BUILD_INTERFACE:GameWIP::Base>)
 
 set_target_properties(
     Input

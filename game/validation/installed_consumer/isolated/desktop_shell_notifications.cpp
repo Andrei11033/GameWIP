@@ -1,7 +1,7 @@
 /// @file desktop_shell_notifications.cpp
-/// @brief Verifies the installed desktop/shell_notifications.h header in isolation.
+/// @brief Verifies the installed desktop/shell/notifications.h header in isolation.
 
-#include "desktop/shell_notifications.h"
+#include "desktop/shell/notifications.h"
 
 #include <type_traits>
 

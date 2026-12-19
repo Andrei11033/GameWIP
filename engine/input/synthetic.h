@@ -10,25 +10,33 @@
 #include <string_view>
 #include <vector>
 
+namespace GameWIP::Input::Internal
+{
+    struct SyntheticSourceState;
+} // namespace GameWIP::Input::Internal
+
 namespace GameWIP::Input::Types
 {
     /// @brief Description used to create one synthetic element.
     struct SyntheticElementDescription
     {
-        std::string name{};                                ///< Human-readable UTF-8 element name.
-        std::string persistentKey{};                       ///< Stable binding key within the synthetic source.
-        ControlIdentity identity{};                        ///< Optional standard or canonical HID identity.
-        ValueKind kind = ValueKind::None;                  ///< Typed value kind.
-        ReportingMode reporting = ReportingMode::Absolute; ///< Absolute or relative reporting mode.
-        std::vector<ComponentInfo> components{};           ///< Optional component metadata; defaults are generated when empty.
+        std::string name{};                                 ///< Human-readable UTF-8 element name.
+        std::string persistentKey{};                        ///< Stable binding key within the synthetic source.
+        ControlIdentity identity{};                         ///< Optional standard or canonical HID identity.
+        ControlCategory categories = ControlCategory::None; ///< Optional known control categories.
+        ControlKind controlKind = ControlKind::Unknown;     ///< Optional explicit generic control class.
+        ValueKind kind = ValueKind::None;                   ///< Typed value kind.
+        ReportingMode reporting = ReportingMode::Absolute;  ///< Absolute state or relative numeric delta/Boolean sample.
+        std::vector<ComponentInfo> components{};            ///< Optional component metadata; defaults are generated when empty.
     };
 
     /// @brief Description used to create one synthetic device.
     struct SyntheticDeviceDescription
     {
-        std::string name{};                                  ///< Human-readable UTF-8 device name.
-        std::string persistentKey{};                         ///< Stable binding key for the synthetic device.
-        std::vector<SyntheticElementDescription> elements{}; ///< Elements exposed by the device.
+        std::string name{};                                                    ///< Human-readable UTF-8 device name.
+        std::string persistentKey{};                                           ///< Stable binding key for the synthetic device.
+        std::vector<SyntheticElementDescription> elements{};                   ///< Elements exposed by the device.
+        IdentityConfidence identityConfidence = IdentityConfidence::ModelOnly; ///< Confidence supplied for the device key.
     };
 } // namespace GameWIP::Input::Types
 
@@ -79,6 +87,14 @@ namespace GameWIP::Input::Synthetic
         [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<Types::DeviceId> addDevice(
             const Types::SyntheticDeviceDescription &description) noexcept;
 
+        /// @brief Finds one control owned by a synthetic device using its descriptor key.
+        /// @param device Runtime device identity returned by addDevice.
+        /// @param persistentKey Stable element key from the synthetic descriptor.
+        /// @return Runtime element identity, including when a decoder hides the native element from public device descriptors.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<Types::ElementId> findElement(
+            Types::DeviceId device,
+            std::string_view persistentKey) const noexcept;
+
         /// @brief Disconnects one virtual device owned by this source.
         /// @param device Runtime device identity to remove.
         /// @return Operation status.
@@ -90,10 +106,11 @@ namespace GameWIP::Input::Synthetic
 
         /// @brief Publishes an observation for one element.
         /// @param element Runtime element identity to update.
-        /// @param value Absolute value or relative delta, as selected by the element descriptor's reporting mode.
+        /// @param value Absolute value or relative numeric delta/Boolean sample, as selected by the descriptor.
         /// @param when Optional observation timestamp; zero uses the portable clock.
         /// @return Operation status.
-        /// @details Absolute elements replace their value; relative elements add this report to the current frame's accumulated value.
+        /// @details Absolute elements replace their value. Relative numeric elements accumulate within the frame; relative Boolean elements
+        ///          retain the latest sample and report changes between samples.
         [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> setValue(
             Types::ElementId element,
             const Types::Value &value,
@@ -109,9 +126,9 @@ namespace GameWIP::Input::Synthetic
             const Types::Value &value,
             Types::Timestamp when = {}) noexcept;
 
-        /// @brief Adds a relative delta to an element for the current frame.
+        /// @brief Adds a relative numeric delta or reports a relative Boolean sample for the current frame.
         /// @param element Runtime element identity to update.
-        /// @param delta Typed delta matching a relative element descriptor.
+        /// @param delta Typed delta/sample matching a relative element descriptor.
         /// @param when Optional observation timestamp; zero uses the portable clock.
         /// @return Operation status.
         [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> addRelativeDelta(
@@ -130,6 +147,10 @@ namespace GameWIP::Input::Synthetic
         /// @param when Optional observation timestamp; zero uses the portable clock.
         /// @return Operation status.
         [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> invalidate(Types::ElementId element, Types::Timestamp when = {}) noexcept;
+
+        /// @brief Marks the next captured frame as potentially incomplete.
+        /// @details Useful for simulating source loss and testing consumer recovery without discarding a value observation.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> markDiscontinuity() noexcept;
 
         // ------------------------------------------------------------
         // Text input
@@ -151,6 +172,10 @@ namespace GameWIP::Input::Synthetic
         [[nodiscard]] GameWIP::Status::Types::Status addDeviceStatus(
             const Types::SyntheticDeviceDescription &description,
             Types::DeviceId &outDevice) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Status findElementStatus(
+            Types::DeviceId device,
+            std::string_view persistentKey,
+            Types::ElementId &outElement) const noexcept;
         [[nodiscard]] GameWIP::Status::Types::Status removeDeviceStatus(Types::DeviceId device) noexcept;
         [[nodiscard]] GameWIP::Status::Types::Status setValueStatus(
             Types::ElementId element,
@@ -166,6 +191,7 @@ namespace GameWIP::Input::Synthetic
             Types::Timestamp when) noexcept;
         [[nodiscard]] GameWIP::Status::Types::Status repeatStatus(Types::ElementId element, Types::Timestamp when) noexcept;
         [[nodiscard]] GameWIP::Status::Types::Status invalidateStatus(Types::ElementId element, Types::Timestamp when) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Status markDiscontinuityStatus() noexcept;
         [[nodiscard]] GameWIP::Status::Types::Status commitTextStatus(
             Types::SurfaceId surface,
             std::string_view utf8,
@@ -178,7 +204,6 @@ namespace GameWIP::Input::Synthetic
             std::optional<Types::ReportingMode> expectedReporting,
             Types::Timestamp when) noexcept;
 
-        struct Impl;
-        std::unique_ptr<Impl> impl_{};
+        std::unique_ptr<Internal::SyntheticSourceState> impl_{};
     };
 } // namespace GameWIP::Input::Synthetic

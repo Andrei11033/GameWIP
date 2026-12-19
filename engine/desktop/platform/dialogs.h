@@ -28,6 +28,7 @@ namespace GameWIP::Desktop::Platform
     using FileDialogListResult = GameWIP::Status::Types::Result<Types::Dialogs::File::SelectionList>;
     using MessageDialogResult = GameWIP::Status::Types::Result<Types::Dialogs::Message::Selection>;
     using PromptDialogResult = GameWIP::Status::Types::Result<Types::Dialogs::Prompt::Selection>;
+    using NumberInputResult = GameWIP::Status::Types::Result<Types::Dialogs::NumberInput::Selection>;
 
     /// @brief Whether a progress close released its native resources.
     using ProgressCloseResult = GameWIP::Status::Types::Result<bool>;
@@ -50,6 +51,8 @@ namespace GameWIP::Desktop::Platform
     [[nodiscard]] MessageDialogResult showMessage(const Types::Dialogs::Message::Description &description) noexcept;
     /// @brief Shows a native text prompt.
     [[nodiscard]] PromptDialogResult showPrompt(const Types::Dialogs::Prompt::Description &description) noexcept;
+    /// @brief Shows a native bounded decimal-value prompt.
+    [[nodiscard]] NumberInputResult showNumberInput(const Types::Dialogs::NumberInput::Description &description) noexcept;
 
     /// ------------------------------------------------------------
     /// Progress dialog lifecycle

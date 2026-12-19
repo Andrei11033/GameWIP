@@ -1,2 +1,2 @@
-target_sources(FileSystem PRIVATE platform.h helpers.h)
+target_sources(FileSystem PRIVATE helpers.h platform_state.h)
 add_subdirectory(helpers)

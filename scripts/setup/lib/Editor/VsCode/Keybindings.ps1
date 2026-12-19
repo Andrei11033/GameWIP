@@ -48,7 +48,7 @@ function Install-GameWipVsCodeKeybinding
                 ($legacyBackupAttributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)
             {
                 Copy-Item -LiteralPath $legacyBackupPath -Destination $backupPath
-                Remove-Item -LiteralPath $legacyBackupPath -Force
+                Remove-Item -LiteralPath $legacyBackupPath -Force -ProgressAction SilentlyContinue
             }
             else
             {

@@ -1,7 +1,7 @@
 /// @file entries.cpp
 /// @brief Win32 FileSystem entry queries and mutations.
 
-#include "filesystem/internal/platform.h"
+#include "filesystem/platform/backend.h"
 #include "filesystem/platform/win32/internal/helpers.h"
 
 #include <new>

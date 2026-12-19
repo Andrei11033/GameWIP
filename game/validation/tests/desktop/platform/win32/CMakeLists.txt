@@ -22,6 +22,7 @@ target_sources(
         desktop_apartment_tests.inl
         desktop_message_dialog_tests.inl
         desktop_prompt_dialog_tests.inl
+        desktop_number_input_tests.inl
         desktop_progress_dialog_support.inl
         desktop_progress_dialog_tests.inl
         desktop_progress_dialog_ownership_tests.inl

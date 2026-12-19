@@ -3,12 +3,12 @@
   "dependencies": {
     "tracy": {
       "repository": "https://github.com/wolfpld/tracy",
-      "commit": "30997d5ca6bb632cc10807a1da8a6d3de0aeeb3c",
+      "commit": "f2a4f2529e7e71844c9e434b877770a21ecf7587",
       "cacheDirectory": "tracy"
     },
     "benchmark": {
       "repository": "https://github.com/google/benchmark.git",
-      "commit": "192ef10025eb2c4cdd392bc502f0c852196baa48",
+      "commit": "a6b4a9f00b36c19af9997d68a1cf6e0b5b3d032c",
       "cacheDirectory": "benchmark"
     },
     "gameinput": {

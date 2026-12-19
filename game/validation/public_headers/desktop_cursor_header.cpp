@@ -1,7 +1,7 @@
 /// @file desktop_cursor_header.cpp
 /// @brief Verifies the source-tree focused Window custom cursor header.
 
-#include "desktop/cursor.h"
+#include "desktop/window/cursor.h"
 
 #include <span>
 #include <type_traits>

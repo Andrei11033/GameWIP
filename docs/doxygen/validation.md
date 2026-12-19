@@ -254,8 +254,8 @@ validation-module code.
 | `profile` | Embedded correctness tests available for profiled `--startup-tests` execution. |
 | `release` | Validation, benchmarks, and development assertions disabled. |
 | `coverage` | Standalone correctness tests with coverage instrumentation; the high-level helper recreates the preset tree. |
-| `asan` | Standalone correctness tests with AddressSanitizer instrumentation; the high-level helper recreates the preset tree. |
-| `ubsan` | Standalone correctness tests with UndefinedBehaviorSanitizer instrumentation; the high-level helper recreates the preset tree. |
+| `asan` | Standalone correctness tests with AddressSanitizer instrumentation; `gamewip asan -BuildGame` also builds the instrumented runtime executable. The helper recreates the preset tree. |
+| `ubsan` | Standalone correctness tests with UndefinedBehaviorSanitizer instrumentation; `gamewip ubsan -BuildGame` also builds the instrumented runtime executable. The helper recreates the preset tree. |
 | `docs` | Doxygen only; validation execution disabled. |
 
 ## Maintainer notes

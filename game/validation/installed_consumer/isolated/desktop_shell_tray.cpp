@@ -1,7 +1,7 @@
 /// @file desktop_shell_tray.cpp
-/// @brief Verifies the installed desktop/shell_tray.h header in isolation.
+/// @brief Verifies the installed desktop/shell/tray.h header in isolation.
 
-#include "desktop/shell_tray.h"
+#include "desktop/shell/tray.h"
 
 #include <type_traits>
 

@@ -9,6 +9,8 @@
 #define TERMINAL_INTERNAL_TEST_HOOKS 0
 #endif
 
+#include "base/thread_name.h"
+
 #include "validation/tests/terminal/platform.h"
 
 #include "validation/executable_path.h"

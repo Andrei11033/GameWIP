@@ -1,0 +1,7 @@
+GameWIP::Input::Attachment::Attachment
+GameWIP::Input::Attachment::~Attachment
+GameWIP::Input::Attachment::attach
+GameWIP::Input::Attachment::backends
+GameWIP::Input::Attachment::detach
+GameWIP::Input::Attachment::isAttached
+GameWIP::Input::Attachment::surfaceId

@@ -13,7 +13,7 @@
 #endif
 
 /// @brief Colors shared by profiling zones so related phases look consistent on the Tracy timeline.
-namespace GameWIP::Profiling::Color
+namespace GameWIP::Game::Runtime::Profiling::Color
 {
     inline constexpr auto kProcess = 0x4C78A8;
     inline constexpr auto kRuntime = 0x4C78A8;
@@ -24,9 +24,9 @@ namespace GameWIP::Profiling::Color
     inline constexpr auto kShutdown = 0xE45756;
     inline constexpr auto kValidation = 0xF58518;
     inline constexpr auto kBenchmark = 0xB279A2;
-} // namespace GameWIP::Profiling::Color
+} // namespace GameWIP::Game::Runtime::Profiling::Color
 
-namespace GameWIP::Profiling
+namespace GameWIP::Game::Runtime::Profiling
 {
     /// @brief Records a text message on the Tracy timeline; Tracy copies the text before this returns.
     inline void message(std::string_view text) noexcept
@@ -45,7 +45,7 @@ namespace GameWIP::Profiling
         FrameMark;
 #endif
     }
-} // namespace GameWIP::Profiling
+} // namespace GameWIP::Game::Runtime::Profiling
 
 #if GAMEWIP_TRACY_ENABLED
 /// @brief Opens a colored profiling zone that ends at the end of the enclosing scope.

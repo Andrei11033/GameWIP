@@ -145,6 +145,7 @@ void testShellQueueAndCapabilities(TestSupport::Context &context)
     std::thread foreignThread(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("foreignThread");
             ShellTypes::Event event;
             foreignPop.store(queue.popEvent(event));
             foreignCloseCode.store(queue.close().status().code());
@@ -182,6 +183,7 @@ void testShellPumpingWithoutWindow(TestSupport::Context &context)
     std::thread ownerThread(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("ownerThread");
             constexpr UINT markerMessage = WM_APP + 0x377;
             const auto checkPump = [&](bool wait)
             {

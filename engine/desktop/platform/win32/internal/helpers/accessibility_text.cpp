@@ -1,7 +1,7 @@
 /// @file accessibility_text.cpp
 /// @brief Allocates retained UI Automation text ranges.
 
-#include "desktop/platform/win32/internal/win32_accessibility_text_helpers.h"
+#include "desktop/platform/win32/internal/accessibility_text_helpers.h"
 
 namespace GameWIP::Desktop::Platform
 {

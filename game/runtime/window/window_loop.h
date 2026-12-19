@@ -17,6 +17,8 @@ namespace GameWIP::Game::Runtime
 {
     namespace Input = GameWIP::Input;
 
+    class RuntimeActions;
+
     /// @brief Aggregate timing, pump, and event counts for one window session.
     struct EventLoopSummary
     {
@@ -30,8 +32,9 @@ namespace GameWIP::Game::Runtime
         std::size_t skippedTicks = 0;         ///< Cadence ticks skipped after a slow runtime cycle.
 
         // Work dropped
-        std::uint64_t eventsDropped = 0;      ///< Events reported dropped across pump calls.
-        std::uint64_t inputEventsDropped = 0; ///< Input events dropped before captured frames.
+        std::uint64_t eventsDropped = 0;            ///< Events reported dropped across pump calls.
+        std::uint64_t inputEventsDropped = 0;       ///< Input events dropped before captured frames.
+        std::uint64_t inputObservationsDropped = 0; ///< Backend observations dropped before Input events.
 
         // Wait timing
         double totalWaitMilliseconds = 0.0;   ///< Total elapsed time waiting for the next cadence tick.
@@ -53,10 +56,12 @@ namespace GameWIP::Game::Runtime
     [[nodiscard]] bool pumpWindowEvents(
         Desktop::Window &window,
         Input::System &input,
+        RuntimeActions &actions,
         Input::Types::Frame &inputFrame,
         std::chrono::nanoseconds loopInterval,
         bool includeWindowEventDetails,
         bool includeInputTraceDetails,
         bool includeInputControlEvents,
+        bool includeInputSensorEvents,
         EventLoopSummary &summary);
 } // namespace GameWIP::Game::Runtime

@@ -97,7 +97,6 @@ function Show-GameWipGitWorkspaceMenu
         }
     }
 }
-
 function Show-GameWipGitHubWorkflowsMenu
 {
     while ($true)
@@ -259,42 +258,6 @@ function Show-GameWipRunHistoryMenu
                     -Label 'history-clean' `
                     -Body {
                     Invoke-GameWipRunCleanup -Selector all
-                } |
-                    Out-Null
-            }
-        }
-    }
-}
-
-function Show-GameWipDependencyMenu
-{
-    while ($true)
-    {
-        $choice = Read-GameWipConfiguredMenuItem -MenuId dependencies
-
-        if ($choice.Status -eq 'Cancelled')
-        {
-            return
-        }
-
-        switch ([string]$choice.Value)
-        {
-            'deps-check'
-            {
-                Invoke-GameWipInteractiveOperation `
-                    -Label 'deps-check' `
-                    -Body {
-                    Test-GameWipDependencyCache -ThrowOnFailure | Out-Null
-                } |
-                    Out-Null
-            }
-
-            'deps-prepare'
-            {
-                Invoke-GameWipInteractiveOperation `
-                    -Label 'deps-prepare' `
-                    -Body {
-                    Invoke-GameWipDependencyPreparationOperation
                 } |
                     Out-Null
             }

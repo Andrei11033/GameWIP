@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "desktop/display_info.h"
+#include "desktop/display/info.h"
 #include "desktop/internal/window_state.h"
 #include "status/result.h"
 

@@ -7,12 +7,13 @@ captured when a behavior needs a real Window.
 ## Automated suite
 
 The `desktop` validation module retains coverage for closed and default behavior, description validation, fixed event queues, coalescing and overflow,
-sticky close intent, ownership and thread affinity, native handles and messages, controls, DPI policy, monitor, mode, color inspection, renderer
-integration, fullscreen recovery, file drops, redraw, unexpected native destruction, deferred cleanup, and pump reentrancy. Focused coverage also
+sticky close intent, ownership and thread affinity, native handles and messages, controls, DPI policy, monitor, mode, color inspection, renderer integration,
+fullscreen recovery, file drops, redraw, unexpected native destruction, deferred cleanup, and pump reentrancy. Focused coverage also
 exercises custom cursor validation and lifetime; Clipboard validation, native round trips, transactions, timeouts, and cleanup precedence; ChildSurface
 parent loss, geometry, queues, DPI, ordering, and native hosting; and DragDrop descriptions, negotiation, regions, conflicts, queues, Window loss, and
-registration rollback. Dialog coverage validates one-shot file/folder, Message, and Prompt contracts through deterministic native-boundary fixtures,
-and exercises the real modeless ProgressDialog HWND, controls, owner blocking, DPI relayout, cancellation, thread affinity, and cleanup.
+registration rollback. Dialog coverage validates one-shot file/folder, Message, Prompt, and bounded decimal-input contracts through deterministic
+native-boundary fixtures. It also exercises the real modeless ProgressDialog HWND, controls, owner blocking, DPI relayout, cancellation, thread affinity,
+and cleanup.
 
 Shell coverage validates the fixed-capacity `ShellEventQueue`, FIFO sequence and overflow rules, owner-thread enforcement, reopen behavior, descriptor
 validation, one-taskbar-binding enforcement, tray and notification queue borrowing, notification identity lifecycle, and deterministic native-open,
@@ -86,27 +87,27 @@ mixed-monitor physical observations; those are opt-in manual checks.
 Repository validation compiles each supported Desktop entry header independently:
 
 - `desktop/types.h`
-- `desktop/icon_types.h`
-- `desktop/description.h`
-- `desktop/events.h`
+- `desktop/window/icon_types.h`
+- `desktop/window/description.h`
+- `desktop/window/events.h`
 - `desktop/display.h`
-- `desktop/display_info.h`
-- `desktop/cursor.h`
-- `desktop/child_surface.h`
+- `desktop/display/info.h`
+- `desktop/window/cursor.h`
+- `desktop/window/child_surface.h`
 - `desktop/accessibility.h`
-- `desktop/data_transfer.h`
-- `desktop/drag_drop.h`
-- `desktop/clipboard.h`
+- `desktop/transfer/types.h`
+- `desktop/transfer/drag_drop.h`
+- `desktop/transfer/clipboard.h`
 - `desktop/dialogs.h`
 - `desktop/window.h`
-- `desktop/renderer_bridge.h`
+- `desktop/window/renderer_bridge.h`
 - `desktop/shell.h`
-- `desktop/shell_types.h`
-- `desktop/shell_taskbar.h`
-- `desktop/shell_tray.h`
-- `desktop/shell_notifications.h`
-- `desktop/shell_jump_lists.h`
-- `desktop/shell_registration.h`
+- `desktop/shell/types.h`
+- `desktop/shell/taskbar.h`
+- `desktop/shell/tray.h`
+- `desktop/shell/notifications.h`
+- `desktop/shell/jump_lists.h`
+- `desktop/shell/registration.h`
 - `desktop/native/win32.h` on Win32
 
 Installed-consumer validation additionally proves exact-version package discovery, `GameWIP::Desktop` linking, public dependency propagation,

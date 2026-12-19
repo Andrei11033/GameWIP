@@ -196,7 +196,7 @@ function Invoke-GameWipRunCleanup
     foreach ($target in $targets)
     {
         Assert-GameWipSafeChildPath -Path $target.FullName -OwnedRoot $root | Out-Null
-        Remove-Item -LiteralPath $target.FullName -Recurse -Force
+        Remove-Item -LiteralPath $target.FullName -Recurse -Force -ProgressAction SilentlyContinue
         Add-GameWipOperationChange -Message "Removed retained run $($target.Name)"
     }
 

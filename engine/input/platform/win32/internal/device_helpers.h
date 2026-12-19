@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "input/platform/win32/internal/win32_attachment_state.h"
+#include "input/platform/win32/internal/attachment_state.h"
 
 #include <cstdint>
 #include <optional>
@@ -30,9 +30,12 @@ namespace GameWIP::Input::Platform::Win32
 
     [[nodiscard]] Types::ElementState *findState(SystemState &state, Types::ElementId id) noexcept;
     [[nodiscard]] Types::ElementInfo *findElement(SystemState &state, Types::ElementId id) noexcept;
-    [[nodiscard]] DeviceBinding *findDevice(AttachmentState &attachment, DeviceRole role, std::uint32_t slot) noexcept;
-    [[nodiscard]] DeviceBinding *findNativeDevice(AttachmentState &attachment, DeviceRole role, void *nativeDevice) noexcept;
-    [[nodiscard]] DeviceBinding *findHidDevice(AttachmentState &attachment, void *nativeDevice) noexcept;
+    [[nodiscard]] DeviceBinding *findDevice(
+        DeviceRegistry &registry,
+        Types::BackendKind backend,
+        Types::DeviceCategory category,
+        std::uint32_t slot) noexcept;
+    [[nodiscard]] DeviceBinding *findNativeDevice(DeviceRegistry &registry, Types::BackendKind backend, void *nativeDevice) noexcept;
     [[nodiscard]] ElementBinding *findHidElement(DeviceBinding &device, Types::HidControlId hid) noexcept;
     [[nodiscard]] ElementBinding *findRole(DeviceBinding &device, ElementRole role) noexcept;
     [[nodiscard]] ElementBinding *standardElement(DeviceBinding &device, Types::StandardId standard) noexcept;
@@ -47,15 +50,8 @@ namespace GameWIP::Input::Platform::Win32
     /// Device state and registration
     /// ------------------------------------------------------------
 
-    void appendElementEvent(
-        SystemState &state,
-        Types::ElementId id,
-        Types::Value value,
-        Types::Value previous,
-        bool previousKnown,
-        Types::EventCause cause = Types::EventCause::Reported) noexcept;
-    void invalidateDevice(SystemState &state, AttachmentState &attachment, DeviceBinding &device, Types::EventCause cause) noexcept;
-    void reconnectDevice(SystemState &state, DeviceBinding &device) noexcept;
+    void invalidateDevice(SystemState &state, DeviceRegistry &registry, DeviceBinding &device, Types::EventCause cause) noexcept;
+    void reconnectDevice(SystemState &state, DeviceRegistry &registry, DeviceBinding &device) noexcept;
     Types::ElementId addElement(
         SystemState &state,
         Types::DeviceInfo &device,
@@ -67,18 +63,27 @@ namespace GameWIP::Input::Platform::Win32
         Types::ReportingMode reporting,
         std::vector<Types::ComponentInfo> components,
         ElementRole role,
+        Types::ControlCategory categories = Types::ControlCategory::None,
         std::optional<Types::HidControlId> hid = std::nullopt);
+    [[nodiscard]] GameWIP::Status::Types::Status findOrAddKeyboardElement(
+        SystemState &state,
+        DeviceBinding &binding,
+        std::uint32_t usage,
+        ElementBinding *&outElement) noexcept;
     void addDevice(
         SystemState &state,
-        AttachmentState &attachment,
-        DeviceRole role,
+        DeviceRegistry &registry,
+        Types::DeviceCategory category,
         std::uint32_t slot,
         std::string name,
         std::string manufacturer,
         bool connected,
         Types::SourceInfo source = {},
         std::string_view logicalPersistentKey = {},
-        Types::IdentityConfidence logicalIdentityConfidence = Types::IdentityConfidence::None);
+        Types::IdentityConfidence logicalIdentityConfidence = Types::IdentityConfidence::None,
+        Types::DeviceOrigin origin = Types::DeviceOrigin::Physical,
+        Types::DeviceCategory standardControls = Types::DeviceCategory::None,
+        Types::ValueProvenance provenance = Types::ValueProvenance::NativeDecoded);
 
     /// ------------------------------------------------------------
     /// Logical device registration

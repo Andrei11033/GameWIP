@@ -522,6 +522,10 @@ namespace GameWIP::IO
 
     using namespace Internal::Core;
 
+    // ------------------------------------------------------------
+    // Whole-stream reads
+    // ------------------------------------------------------------
+
     [[nodiscard]] ResultTypes::Result<std::vector<std::byte>> readAllBytes(Reader &reader, std::uint64_t maxBytes, std::size_t bufferSize) noexcept
     {
         if(bufferSize == 0)
@@ -656,6 +660,10 @@ namespace GameWIP::IO
 
         return finalizeReadAllText(readAllTextWithScratch(reader, scratchBuffer, maxBytes));
     }
+
+    // ------------------------------------------------------------
+    // Whole-stream writes
+    // ------------------------------------------------------------
 
     [[nodiscard]] ResultTypes::Result<Types::WriteProgress> writeAllBytes(Writer &writer, std::span<const std::byte> bytes) noexcept
     {

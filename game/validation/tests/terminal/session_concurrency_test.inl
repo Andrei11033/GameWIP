@@ -18,6 +18,7 @@ void testSessionConcurrency(TestSupport::Context &context, const Terminal::Types
     std::jthread sessionWriter(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("Test Worker");
             sessionSerializedWrite = concurrencySession.writeText("session-first");
         });
     const bool writeReachedBlock = Hooks::waitUntilTextWriteBlocked();
@@ -25,6 +26,7 @@ void testSessionConcurrency(TestSupport::Context &context, const Terminal::Types
     std::jthread globalWriter(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("Test Worker");
             globalSerializedWrite = Terminal::writeText("-global-second");
         });
     Hooks::releaseBlockedTextWrite();
@@ -46,6 +48,7 @@ void testSessionConcurrency(TestSupport::Context &context, const Terminal::Types
     std::jthread formatterThread(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("Test Worker");
             blockedFormatStatus =
                 concurrencySession.print("{}", TerminalSessionBlockingFormat{.entered = &formatterEntered, .release = &releaseFormatter});
         });
@@ -57,6 +60,7 @@ void testSessionConcurrency(TestSupport::Context &context, const Terminal::Types
     std::jthread formattingCloser(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("Test Worker");
             formattingCloseStarted.count_down();
             formattingCloseStatus = concurrencySession.close();
             formattingCloseFinished.store(true, std::memory_order_release);
@@ -84,6 +88,7 @@ void testSessionConcurrency(TestSupport::Context &context, const Terminal::Types
     std::jthread reader(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("Test Worker");
             blockedRead = concurrencySession.readText();
         });
     const bool readReachedBlock = Hooks::waitUntilReadBlocked();
@@ -101,6 +106,7 @@ void testSessionConcurrency(TestSupport::Context &context, const Terminal::Types
     std::jthread closer(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("Test Worker");
             closeStarted.count_down();
             concurrentCloseStatus = concurrencySession.close();
             closeFinished.store(true, std::memory_order_release);

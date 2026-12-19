@@ -1,0 +1,17 @@
+target_sources(
+    GameWIP
+    PRIVATE
+        control_changes.cpp
+        control_events.h
+        control_names.cpp
+        control_trace.cpp
+        device_format.cpp
+        device_trace.cpp
+        devices.cpp
+        event_format.h
+        event_labels.cpp
+        events.cpp
+        reports.cpp
+        reports.h
+        value_format.cpp
+)

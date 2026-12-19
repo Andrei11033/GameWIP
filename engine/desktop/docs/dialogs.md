@@ -35,6 +35,11 @@ opaque, may overlap platform IDs, and are remapped by the backend. Windows may s
 text as TaskDialog command links; that is not part of the contract. Final option and checkbox state is returned for both
 accepted and cancelled outcomes.
 
+@c Dialogs::showNumberInput() displays a decimal edit field and the inclusive
+range it accepts. The decimal separator is always a period, independent of the
+host locale. Invalid or out-of-range text keeps the dialog open; cancellation
+is a successful @c Types::Dialogs::Outcome::Cancelled outcome.
+
 The Windows backend uses @c TaskDialogIndirect, so the final executable
 must opt into Common Controls v6 through the manifest helper; applications that also create @c Window objects normally attach
 both requirements in one call:

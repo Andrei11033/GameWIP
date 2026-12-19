@@ -4,8 +4,11 @@ GameWIP reusable libraries keep platform-specific behavior behind internal
 backend contracts; the public API stays portable unless the platform concept is
 itself part of the public contract.
 
-FileSystem, Terminal, Logger, Assert, TestSupport, Input, Desktop, and future
-platform-dependent components use the same backend shape. This page covers
+FileSystem, Terminal, Logger, Assert, TestSupport, HIDDevice, Desktop, and most
+future platform-dependent components use the platform backend shape described
+here. Input uses the module-oriented provider catalog documented under
+@ref input_library; the catalog still keeps native code behind a portable
+contract, but provider modules own their policies and lifecycle. This page covers
 layout, platform selection, error translation, cleanup, and test seams so each
 library has a consistent boundary.
 
@@ -19,16 +22,20 @@ runtime policy, or public library APIs.
 
 Native APIs should stay out of installed public headers. An intentional native
 interop header may expose them when the public contract documents that boundary.
-Platform-specific sources must live under the owning library's
-`platform/<platform-id>/` directory. Portable core code must call the internal
-backend contract instead of operating-system APIs directly. Native failures
+Platform-specific sources normally live under the owning library's
+`platform/<platform-id>/` directory. Each platform-aware library normally has a
+private `platform/backend.h` entry point that declares the portable operations
+supplied by its backends. A large contract may keep focused headers and include
+them from that entry point. Portable core code must call the contract instead
+of operating-system APIs directly. Native failures
 must be translated into the owning library's status or result model. Validation
 hooks must remain source-tree-only and disabled in consumer builds. An unrelated
 library must not gain a platform branch just to avoid defining its own backend
 contract.
 
 Capability fallback follows @ref project_public_api_contract. Do not add empty
-placeholder backends; a missing selected backend is a configuration error.
+placeholder implementations; a missing selected backend is a configuration
+error unless the owning library explicitly uses a compiled capability catalog.
 
 ## Platform selection
 
@@ -42,6 +49,18 @@ provided `GAMEWIP_PLATFORM_ID` must be a lowercase backend identifier made from
 letters, digits, and single hyphens; the validator remains extensible and does
 not claim that a valid identifier is implemented by every library.
 
+Input's provider modules follow a different selection model. The immediate
+subdirectories of `engine/input/backends/` are discovered and registered by
+CMake in sorted order. Each module adds only the implementation whose platform
+folder matches `GAMEWIP_PLATFORM_ID`; modules without one remain in the
+generated registry as unavailable entries. Selecting an unavailable Input
+provider is reported through `System::backends()` instead of failing CMake.
+The registry is compiled into Input, so runtime selection performs no folder
+scanning or dynamic loading. Its single shared module contract is
+`engine/input/backends/backend.h`; the generic Win32 attachment facade remains
+under `engine/input/platform/win32/` and does not own provider-specific
+operations.
+
 Add a new platform ID only when CMake cannot already map the target environment.
 Platform IDs must be stable, lowercase, and suitable for directory names.
 
@@ -49,7 +68,8 @@ Platform IDs must be stable, lowercase, and suitable for directory names.
 
 Folder roles are defined in @ref project_structure. CMake selection and source
 registration are defined in @ref project_cmake_infrastructure. Backend source
-names describe the native area they implement.
+names describe the native area they implement; the containing path supplies the
+platform name, so implementation filenames do not repeat it.
 
 ## Public API boundary
 
@@ -70,6 +90,9 @@ thread-safety or process-state constraints, and validation seams for behavior
 that public APIs cannot test directly.
 
 Portable core code must not depend on implementation details of one backend.
+Keep the contract limited to operations that require a platform implementation;
+portable policy and reusable mechanics stay in core. Portable libraries do not
+receive artificial `backend.h` files or placeholder backends.
 
 ## Unicode and path rules
 
@@ -143,8 +166,9 @@ When adding a backend:
 - Run the relevant validation, installed-consumer, and documentation workflows.
 
 Unicode and IO are portable foundation libraries and do not receive artificial
-backend directories. Action and WindowManager are unbuilt reference
-sources outside the supported backend-completeness contract.
+backend directories. Action currently has no native backend; WindowManager
+remains unbuilt reference source outside the supported backend-completeness
+contract.
 
 ## Allowed exceptions
 

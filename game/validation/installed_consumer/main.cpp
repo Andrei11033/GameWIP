@@ -5,5 +5,5 @@
 
 int main()
 {
-    return runConsumer();
+    return GameWIP::Validation::runInstalledConsumer();
 }

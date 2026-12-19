@@ -191,6 +191,7 @@ void testCursorWindowIntegration(TestSupport::Context &context)
     std::thread wrongThread(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("wrongThread");
             wrongThreadCode.store(Desktop::setCursor(window, first.value()).status().code(), std::memory_order_relaxed);
         });
     wrongThread.join();
@@ -201,6 +202,7 @@ void testCursorWindowIntegration(TestSupport::Context &context)
     std::thread wrongThreadQuery(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("wrongThreadQuer");
             wrongThreadHasCustomCursor.store(Desktop::hasCustomCursor(window), std::memory_order_relaxed);
         });
     wrongThreadQuery.join();
@@ -365,6 +367,7 @@ void testCursorLifecycle(TestSupport::Context &context)
     std::thread destroyer(
         [owned = std::move(deferred)] mutable
         {
+            GameWIP::Base::setCurrentThreadName("destroyer");
             owned.reset();
         });
     destroyer.join();

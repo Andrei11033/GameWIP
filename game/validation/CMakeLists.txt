@@ -10,6 +10,7 @@ if(GAMEWIP_TESTS_REQUIRED OR GAMEWIP_BENCHMARKS_REQUIRED)
     target_compile_features(GameWIPValidationProcess PUBLIC cxx_std_23)
     target_include_directories(GameWIPValidationProcess PUBLIC "${PROJECT_SOURCE_DIR}/game")
     set(GAMEWIP_VALIDATION_RUN_RUNTIME_PROBE OFF)
+    add_subdirectory(core)
     add_subdirectory(platform)
 endif()
 

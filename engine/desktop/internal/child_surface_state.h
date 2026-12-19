@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "desktop/child_surface.h"
+#include "desktop/window/child_surface.h"
 #include "desktop/internal/helpers/event_storage.h"
 
 #include <cstddef>

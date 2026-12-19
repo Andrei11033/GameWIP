@@ -129,7 +129,7 @@ function Select-GameWipEditor
             Write-Host "$($option.Key). [$mark] $($option.Name)$recommended"
         }
         Write-Host 'S. Save selection'
-        Write-Host 'Q. Cancel'
+        Write-Host 'ESC. Cancel'
         $allowedKeys = @($availableOptions | ForEach-Object { [string]$_.Key }) + @('S', 's')
         $choiceResult = Read-GameWipActionChoice -Prompt 'Choose:' -AllowedKeys $allowedKeys -AllowCancel
 
@@ -161,7 +161,7 @@ function Select-GameWipEditor
 
         if (-not $option)
         {
-            Write-GameWipHost 'Enter a listed number or S, then press Enter; Q cancels.' -ForegroundColor Yellow
+            Write-GameWipHost 'Enter a listed number or S, then press Enter.' -ForegroundColor Yellow
             continue
         }
 

@@ -16,15 +16,24 @@ endif()
 set(supported_packages
     Status
     Unicode
+    HID
+    HIDDevice
     IO
     FileSystem
     Terminal
     Desktop
     Input
+    Action
     Logger
     Assert
     TestSupport
 )
+
+if(GAMEWIP_INPUT_EXTENSIONS_ENABLED)
+    list(APPEND supported_packages InputDualSense)
+    list(APPEND supported_packages InputDigitizer)
+    list(APPEND supported_packages InputHidControls)
+endif()
 
 # Reject misspelled package selectors before configuring any target sources.
 if(NOT GAMEWIP_CONSUMER_PACKAGE IN_LIST supported_packages)
@@ -39,7 +48,7 @@ find_package(${GAMEWIP_CONSUMER_PACKAGE} ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG
 # Consumer target and focused probes
 # ------------------------------------------------------------
 
-add_executable(GameWIPIsolatedConsumer main.cpp ../consumer_probe.h)
+add_executable(GameWIPIsolatedConsumer main.cpp ../consumer_probe.cpp ../consumer_probe.h)
 # Add focused header probes only for the selected package so every installed
 # target is checked independently.
 if(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Logger")
@@ -49,6 +58,8 @@ if(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Logger")
     )
 elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Terminal")
     target_sources(GameWIPIsolatedConsumer PRIVATE terminal_style.cpp)
+elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Action")
+    target_sources(GameWIPIsolatedConsumer PRIVATE action_api.cpp)
 elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Desktop")
     target_sources(
         GameWIPIsolatedConsumer

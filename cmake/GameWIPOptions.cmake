@@ -30,13 +30,15 @@ option(GAMEWIP_BUILD_TESTS "Build the standalone GameWIPTests executable" ${_gam
 
 option(GAMEWIP_BUILD_BENCHMARKS "Build the standalone GameWIPBenchmarks executable" ${_gamewip_default_build_benchmarks})
 
+option(GAMEWIP_BUILD_INPUT_EXTENSIONS "Build available Input extensions" ON)
+
 # Startup validation
 option(GAMEWIP_ENABLE_STARTUP_TESTS "Compile correctness tests into the game for opt-in --startup-tests execution" ${_gamewip_default_startup_tests})
 
 option(GAMEWIP_RUN_BENCHMARKS_AT_STARTUP "Compile and run benchmarks before game startup" ${_gamewip_default_startup_benchmarks})
 
 # Profiling
-option(GAMEWIP_ENABLE_TRACY "Enable Tracy profiler instrumentation" ${_gamewip_default_enable_tracy})
+option(GAMEWIP_ENABLE_TRACY "Enable Tracy profiling for the GameWIP runtime" ${_gamewip_default_enable_tracy})
 
 # Build and validation settings
 option(GAMEWIP_DEPENDENCIES_OFFLINE "Disallow dependency downloads and require the local cache" OFF)

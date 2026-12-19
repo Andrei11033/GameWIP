@@ -5,6 +5,8 @@
 /// validation or benchmark runs before handing runtime execution to
 /// GameWIP::Game::run(). Runtime composition lives in runtime/game.cpp.
 
+#include "base/thread_name.h"
+
 #include "runtime/game.h"
 #include "runtime/profiling.h"
 #include "validation/process_arguments.h"
@@ -52,8 +54,8 @@ namespace
     {
         return argument == "--logLevel" || argument.starts_with("--logLevel=") || argument == "--inputDevices" ||
                argument.starts_with("--inputDevices=") || argument == "--inputDebug" || argument.starts_with("--inputDebug=") ||
-               argument == "--windowEvents" || argument.starts_with("--windowEvents=") || argument == "--inputBackends" ||
-               argument.starts_with("--inputBackends=");
+               argument == "--sensorDebug" || argument.starts_with("--sensorDebug=") || argument == "--windowEvents" ||
+               argument.starts_with("--windowEvents=") || argument == "--inputBackends" || argument.starts_with("--inputBackends=");
     }
 
     /// @brief Removes runtime-owned arguments before forwarding to startup validation and benchmarks.
@@ -94,8 +96,9 @@ namespace
         std::puts("  GameWIP --logLevel=<trace|debug|info|warn|error|fatal>");
         std::puts("  GameWIP --inputDevices");
         std::puts("  GameWIP --inputDebug");
+        std::puts("  GameWIP --sensorDebug");
         std::puts("  GameWIP --inputBackends=<list>");
-        std::puts("    Backends: rawInput, hid, xinput, gameInput, directInput, windowMessages, or none.");
+        std::puts("    Backends: rawInput, hid, xinput, gameInput, directInput, windowMessages, precisionTouchpad, or none.");
         std::puts("  GameWIP --windowEvents");
 #if GAMEWIP_STARTUP_TESTS_ENABLED
         std::puts("  GameWIP --startup-tests [GameWIPTests options]");
@@ -119,8 +122,9 @@ namespace
 
 int main(int argc, char **argv)
 {
+    GameWIP::Base::setCurrentThreadName("GameWIP Main");
     GAMEWIP_PROFILE_THREAD_NAME("GameWIP Main");
-    GAMEWIP_PROFILE_ZONE("GameWIP process", GameWIP::Profiling::Color::kProcess);
+    GAMEWIP_PROFILE_ZONE("GameWIP process", GameWIP::Game::Runtime::Profiling::Color::kProcess);
 
     // Keep utility-only invocations independent from validation so packaging and
     // smoke-test scripts can query metadata from any build configuration.
@@ -150,8 +154,8 @@ int main(int argc, char **argv)
 
     if(GameWIP::Validation::shouldRunTests(startupArgumentCount, startupArgumentValues))
     {
-        GameWIP::Profiling::frameMark();
-        GAMEWIP_PROFILE_ZONE("Startup validation", GameWIP::Profiling::Color::kValidation);
+        GameWIP::Game::Runtime::Profiling::frameMark();
+        GAMEWIP_PROFILE_ZONE("Startup validation", GameWIP::Game::Runtime::Profiling::Color::kValidation);
         tests = GameWIP::Validation::runTests(startupArgumentCount, startupArgumentValues);
     }
 
@@ -169,8 +173,8 @@ int main(int argc, char **argv)
     // collected from a build whose reusable-library checks already failed.
     GameWIP::Validation::BenchmarkResult benchmarks;
     {
-        GameWIP::Profiling::frameMark();
-        GAMEWIP_PROFILE_ZONE("Startup benchmarks", GameWIP::Profiling::Color::kBenchmark);
+        GameWIP::Game::Runtime::Profiling::frameMark();
+        GAMEWIP_PROFILE_ZONE("Startup benchmarks", GameWIP::Game::Runtime::Profiling::Color::kBenchmark);
         benchmarks = GameWIP::Validation::runBenchmarks(startupArgumentCount, startupArgumentValues);
     }
 

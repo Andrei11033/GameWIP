@@ -431,7 +431,7 @@ function Start-GameWipOwnedProcess
         [string]$RedirectStandardError
     )
     Assert-GameWipNotCancelled
-    $launch = Resolve-GameWipOwnedProcessLaunch -FilePath $FilePath -Arguments $Arguments
+    $launch = Resolve-GameWipOwnedProcessLaunch -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory
     $start = @{
         FilePath = $launch.FilePath
         WorkingDirectory = $WorkingDirectory

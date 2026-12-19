@@ -3,6 +3,7 @@
 add_subdirectory(status)
 add_subdirectory(base)
 add_subdirectory(unicode)
+add_subdirectory(hid)
 
 add_subdirectory(io)
 

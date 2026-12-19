@@ -89,7 +89,7 @@ function Write-GameWipManagedToolShim
     {
         if (Test-Path -LiteralPath $temporary)
         {
-            Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $temporary -Force -ProgressAction SilentlyContinue -ErrorAction SilentlyContinue
         }
     }
 }

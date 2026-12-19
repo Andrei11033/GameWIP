@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "input/win32.h"
+#include "input/system.h"
 
 namespace GameWIP::Game::Runtime::Platform::Win32
 {
@@ -12,5 +12,5 @@ namespace GameWIP::Game::Runtime::Platform::Win32
     /// ------------------------------------------------------------
 
     /// @brief Logs selected and available Win32 input backend states at Trace.
-    void logInputBackends(const GameWIP::Input::Platform::Win32::Attachment &attachment);
+    void logInputBackends(const GameWIP::Input::System &system);
 } // namespace GameWIP::Game::Runtime::Platform::Win32

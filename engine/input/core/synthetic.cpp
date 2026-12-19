@@ -4,6 +4,7 @@
 #include "input/internal/system_state.h"
 #include "input/internal/results.h"
 #include "input/internal/value.h"
+#include "input/internal/backend_writer.h"
 #include "input/synthetic.h"
 
 #include "unicode/unicode.h"
@@ -12,16 +13,29 @@
 #include <new>
 #include <utility>
 
-namespace GameWIP::Input::Synthetic
+namespace GameWIP::Input::Internal
 {
-    struct Source::Impl
+    struct SyntheticSourceState
     {
+        // Attached session
         System *system = nullptr;
         std::weak_ptr<void> systemLifetime{};
         std::uint64_t systemInstance = 0;
         bool attached = false;
-        std::vector<Types::DeviceId> devices{};
+
+        // Devices and controls owned by this source
+        struct OwnedDevice
+        {
+            Types::DeviceId id{};
+            std::string sourcePersistentKey{};
+            std::vector<Types::ElementId> elements{};
+        };
+        std::vector<OwnedDevice> devices{};
     };
+} // namespace GameWIP::Input::Internal
+
+namespace GameWIP::Input::Synthetic
+{
 
     namespace
     {
@@ -32,9 +46,40 @@ namespace GameWIP::Input::Synthetic
             return GameWIP::Status::Types::Status(code);
         }
 
-        template <typename SourceState> [[nodiscard]] bool ownsDevice(const SourceState &source, Types::DeviceId id) noexcept
+        [[nodiscard]] bool ownsDevice(const Internal::SyntheticSourceState &source, const Internal::SystemState &state, Types::DeviceId id) noexcept
         {
-            return std::find(source.devices.begin(), source.devices.end(), id) != source.devices.end();
+            const Types::DeviceId current = state.resolveDeviceId(id);
+            return std::any_of(
+                source.devices.begin(),
+                source.devices.end(),
+                [&state, current](const auto &device)
+                {
+                    return state.resolveDeviceId(device.id) == current;
+                });
+        }
+
+        [[nodiscard]] bool ownsElement(const Internal::SyntheticSourceState &source, const Internal::SystemState &state, Types::ElementId id) noexcept
+        {
+            id = state.resolveElementId(id);
+            const Types::DeviceId device = state.resolveDeviceId(id.device);
+            return std::any_of(
+                source.devices.begin(),
+                source.devices.end(),
+                [&state, device, id](const auto &ownedDevice)
+                {
+                    if(state.resolveDeviceId(ownedDevice.id) != device)
+                    {
+                        return false;
+                    }
+
+                    return std::any_of(
+                        ownedDevice.elements.begin(),
+                        ownedDevice.elements.end(),
+                        [&state, id](Types::ElementId ownedElement)
+                        {
+                            return state.resolveElementId(ownedElement) == id;
+                        });
+                });
         }
 
         [[nodiscard]] Types::Timestamp timestampOrNow(Types::Timestamp timestamp) noexcept
@@ -60,7 +105,7 @@ namespace GameWIP::Input::Synthetic
     /// ------------------------------------------------------------
 
     Source::Source() noexcept
-        : impl_(std::unique_ptr<Impl>(new (std::nothrow) Impl{}))
+        : impl_(std::unique_ptr<Internal::SyntheticSourceState>(new (std::nothrow) Internal::SyntheticSourceState{}))
     {
     }
 
@@ -93,6 +138,17 @@ namespace GameWIP::Input::Synthetic
         return GameWIP::Status::Types::Result<Types::DeviceId>::success(device);
     }
 
+    GameWIP::Status::Types::Result<Types::ElementId> Source::findElement(Types::DeviceId device, std::string_view persistentKey) const noexcept
+    {
+        Types::ElementId element{};
+        GameWIP::Status::Types::Status operationStatus = findElementStatus(device, persistentKey, element);
+        if(!operationStatus.ok())
+        {
+            return Internal::failedResult<Types::ElementId>(std::move(operationStatus));
+        }
+        return GameWIP::Status::Types::Result<Types::ElementId>::success(element);
+    }
+
     GameWIP::Status::Types::Result<void> Source::removeDevice(Types::DeviceId device) noexcept
     {
         return Internal::result(removeDeviceStatus(device));
@@ -121,6 +177,11 @@ namespace GameWIP::Input::Synthetic
     GameWIP::Status::Types::Result<void> Source::invalidate(Types::ElementId element, Types::Timestamp when) noexcept
     {
         return Internal::result(invalidateStatus(element, when));
+    }
+
+    GameWIP::Status::Types::Result<void> Source::markDiscontinuity() noexcept
+    {
+        return Internal::result(markDiscontinuityStatus());
     }
 
     GameWIP::Status::Types::Result<void> Source::commitText(Types::SurfaceId surface, std::string_view utf8, Types::Timestamp when) noexcept
@@ -226,7 +287,7 @@ namespace GameWIP::Input::Synthetic
         // Remove owned devices before clearing the live session binding.
         while(!impl_->devices.empty())
         {
-            const GameWIP::Status::Types::Status removeStatus = removeDeviceStatus(impl_->devices.back());
+            const GameWIP::Status::Types::Status removeStatus = removeDeviceStatus(impl_->devices.back().id);
             if(!removeStatus.ok())
             {
                 return removeStatus;
@@ -260,7 +321,8 @@ namespace GameWIP::Input::Synthetic
             return attachedStatus;
         }
 
-        if(description.name.empty() || description.persistentKey.empty() || description.elements.empty())
+        if(description.name.empty() || description.persistentKey.empty() || description.elements.empty() ||
+           description.identityConfidence > Types::IdentityConfidence::DeviceUnique)
         {
             return status(Code::InvalidArgument);
         }
@@ -271,7 +333,6 @@ namespace GameWIP::Input::Synthetic
             if(descriptionElement.name.empty() || descriptionElement.persistentKey.empty() || descriptionElement.kind == Types::ValueKind::None ||
                (descriptionElement.identity.standard.has_value() && !descriptionElement.identity.standard->isValid()) ||
                (descriptionElement.identity.hid.has_value() && !descriptionElement.identity.hid->isValid()) ||
-               (descriptionElement.reporting == Types::ReportingMode::Relative && descriptionElement.kind == Types::ValueKind::Boolean) ||
                (descriptionElement.reporting == Types::ReportingMode::Relative &&
                 (descriptionElement.kind == Types::ValueKind::QuaternionF32 || descriptionElement.kind == Types::ValueKind::QuaternionF64 ||
                  descriptionElement.kind == Types::ValueKind::Spatial)) ||
@@ -308,79 +369,38 @@ namespace GameWIP::Input::Synthetic
             }
         }
 
-        // Snapshot published state so allocation failures can roll back cleanly.
         Internal::SystemState &state = *impl_->system->impl_;
-
-        // Record collection sizes.
-        const std::size_t initialDeviceCount = state.devices.size();
-        const std::size_t initialStateCount = state.states.size();
-        const std::size_t initialSourceDeviceCount = impl_->devices.size();
-        const std::size_t initialEventCount = state.pendingEvents.size();
-
-        // Record identity and revision counters.
-        const std::uint32_t initialDeviceSlot = state.nextDeviceSlot;
-        const std::uint32_t initialElementSlot = state.nextElementSlot;
-        const std::uint64_t initialDeviceRevision = state.deviceRevision;
-
-        // Record pending event state and session health.
-        const std::uint64_t initialDroppedEvents = state.pendingDroppedEvents;
-        const bool initialDiscontinuity = state.pendingDiscontinuity;
-        const Types::Health initialHealth = state.health;
-
-        const auto rollback = [&] noexcept
-        {
-            // Restore published collections.
-            state.devices.resize(initialDeviceCount);
-            state.states.resize(initialStateCount);
-            impl_->devices.resize(initialSourceDeviceCount);
-            state.pendingEvents.resize(initialEventCount);
-
-            // Restore identity and revision counters.
-            state.nextDeviceSlot = initialDeviceSlot;
-            state.nextElementSlot = initialElementSlot;
-            state.deviceRevision = initialDeviceRevision;
-
-            // Restore pending event state and health.
-            state.pendingDroppedEvents = initialDroppedEvents;
-            state.pendingDiscontinuity = initialDiscontinuity;
-            state.health = initialHealth;
-        };
 
         try
         {
-            // Reserve destination storage before assigning device and element IDs.
-            state.devices.reserve(state.devices.size() + 1);
-            state.states.reserve(state.states.size() + description.elements.size());
+            // Reserve local ownership before registering the device.
             impl_->devices.reserve(impl_->devices.size() + 1);
+            std::string sourcePersistentKey = "synthetic:" + description.persistentKey;
 
-            // Build the descriptor and initial unknown element states.
-            const Types::DeviceId deviceId{state.instance, state.nextDeviceSlot++, 1};
             Types::DeviceInfo device{
-                .id = deviceId,
                 .origin = Types::DeviceOrigin::Virtual,
                 .name = description.name,
                 .manufacturer = "GameWIP",
                 .persistentKey = description.persistentKey,
-                .identityConfidence = Types::IdentityConfidence::ModelOnly,
+                .identityConfidence = description.identityConfidence,
                 .connected = true,
-                .descriptorRevision = ++state.deviceRevision,
                 .sources = {{
                     .backend = Types::BackendKind::Synthetic,
                     .backendName = "Synthetic",
                     .active = true,
+                    .persistentKey = sourcePersistentKey,
                 }},
             };
-            std::vector<Types::ElementState> newStates;
-            newStates.reserve(description.elements.size());
+            device.elements.reserve(description.elements.size());
 
             for(const Types::SyntheticElementDescription &descriptionElement : description.elements)
             {
-                const Types::ElementId elementId{deviceId, state.nextElementSlot++, 1};
                 Types::ElementInfo element{
-                    .id = elementId,
                     .name = descriptionElement.name,
                     .persistentKey = descriptionElement.persistentKey,
                     .identity = descriptionElement.identity,
+                    .categories = descriptionElement.categories,
+                    .controlKind = descriptionElement.controlKind,
                     .kind = descriptionElement.kind,
                     .reporting = descriptionElement.reporting,
                     .components = descriptionElement.components,
@@ -399,38 +419,33 @@ namespace GameWIP::Input::Synthetic
                 }
 
                 device.elements.push_back(std::move(element));
-                newStates.push_back({
-                    .id = elementId,
-                    .reporting = descriptionElement.reporting,
-                    .value = Internal::zeroValue(descriptionElement.kind),
-                    .validity = Types::ValueValidity::Unknown,
-                });
             }
 
-            // Publish the descriptor and initial element states.
-            state.devices.push_back(std::move(device));
-            for(Types::ElementState &newState : newStates)
+            Internal::SyntheticSourceState::OwnedDevice ownedDevice{};
+            ownedDevice.sourcePersistentKey = std::move(sourcePersistentKey);
+            ownedDevice.elements.reserve(device.elements.size());
+
+            // Register the descriptor and retain its runtime identity.
+            const auto registerResult = Internal::BackendWriter{state}.registerDevice(device, Types::EventCause::Synthesized);
+            if(!registerResult.ok())
             {
-                state.states.push_back(newState);
+                return registerResult.status();
             }
 
-            // Add source ownership and update the active device count.
-            impl_->devices.push_back(deviceId);
-            ++state.health.activeDeviceCount;
+            ownedDevice.id = registerResult.value();
+            for(const Types::ElementInfo &element : device.elements)
+            {
+                ownedDevice.elements.push_back(element.id);
+            }
 
-            state.appendEvent({
-                .timestamp = timestampOrNow({}),
-                .kind = Types::EventKind::DeviceConnected,
-                .cause = Types::EventCause::Synthesized,
-                .data = Types::DeviceEvent{deviceId, state.deviceRevision},
-            });
-
+            const Types::DeviceId deviceId = ownedDevice.id;
+            impl_->devices.push_back(std::move(ownedDevice));
             outDevice = deviceId;
+            Internal::processDecodersImmediately(state);
             return GameWIP::Status::Types::Status{};
         }
         catch(const std::bad_alloc &)
         {
-            rollback();
             return status(Code::OutOfMemory);
         }
     }
@@ -448,71 +463,101 @@ namespace GameWIP::Input::Synthetic
             return attachedStatus;
         }
 
-        if(!ownsDevice(*impl_, device))
+        Internal::SystemState &state = *impl_->system->impl_;
+        if(!ownsDevice(*impl_, state, device))
+        {
+            return status(Code::NotFound);
+        }
+        const auto owned = std::find_if(
+            impl_->devices.begin(),
+            impl_->devices.end(),
+            [device](const auto &entry)
+            {
+                return entry.id == device;
+            });
+        if(owned == impl_->devices.end())
         {
             return status(Code::NotFound);
         }
 
-        // Resolve the logical descriptor before invalidating its elements.
-        Internal::SystemState &state = *impl_->system->impl_;
-        const std::size_t deviceIndex = state.findDeviceIndex(device);
+        const Types::DeviceId currentId = state.resolveDeviceId(device);
+        const std::size_t deviceIndex = state.findDeviceIndex(currentId);
         if(deviceIndex == state.devices.size())
         {
             return status(Code::NotFound);
         }
-
-        try
-        {
-            // Mark each current element unavailable before removing the device.
-            for(const Types::ElementInfo &element : state.devices[deviceIndex].elements)
+        const auto source = std::find_if(
+            state.devices[deviceIndex].sources.begin(),
+            state.devices[deviceIndex].sources.end(),
+            [&owned](const Types::SourceInfo &candidate)
             {
-                const std::size_t stateIndex = state.findStateIndex(element.id);
-                if(stateIndex == state.states.size())
-                {
-                    continue;
-                }
-
-                Types::ElementState &elementState = state.states[stateIndex];
-                elementState.validity = Types::ValueValidity::Unavailable;
-                state.appendEvent({
-                    .timestamp = timestampOrNow({}),
-                    .kind = Types::EventKind::ElementInvalidated,
-                    .cause = Types::EventCause::Disconnected,
-                    .data =
-                        Types::ElementEvent{
-                            .id = element.id,
-                            .value = elementState.value,
-                            .previousValue = elementState.value,
-                            .previousKnown = false,
-                        },
-                });
-            }
-
-            // Remove the descriptor and update the active device count.
-            const std::uint64_t revision = ++state.deviceRevision;
-            state.devices.erase(state.devices.begin() + static_cast<std::ptrdiff_t>(deviceIndex));
-
-            if(state.health.activeDeviceCount != 0)
-            {
-                --state.health.activeDeviceCount;
-            }
-
-            // Publish the disconnect event and release source ownership.
-            state.appendEvent({
-                .timestamp = timestampOrNow({}),
-                .kind = Types::EventKind::DeviceDisconnected,
-                .cause = Types::EventCause::Disconnected,
-                .data = Types::DeviceEvent{device, revision},
+                return candidate.backend == Types::BackendKind::Synthetic && candidate.persistentKey == owned->sourcePersistentKey;
             });
-
-            const auto owned = std::find(impl_->devices.begin(), impl_->devices.end(), device);
-            impl_->devices.erase(owned);
-            return GameWIP::Status::Types::Status{};
+        if(source == state.devices[deviceIndex].sources.end())
+        {
+            return status(Code::NotFound);
         }
-        catch(const std::bad_alloc &)
+
+        const std::size_t sourceIndex = static_cast<std::size_t>(source - state.devices[deviceIndex].sources.begin());
+        const auto removeResult = Internal::BackendWriter{state}.removeSource(currentId, sourceIndex, Types::EventCause::Disconnected);
+        if(!removeResult.ok())
+        {
+            return removeResult;
+        }
+
+        impl_->devices.erase(owned);
+        Internal::processDecodersImmediately(state);
+        return {};
+    }
+
+    GameWIP::Status::Types::Status Source::findElementStatus(Types::DeviceId device, std::string_view persistentKey, Types::ElementId &outElement)
+        const noexcept
+    {
+        outElement = {};
+        if(impl_ == nullptr)
         {
             return status(Code::OutOfMemory);
         }
+
+        const GameWIP::Status::Types::Status attachedStatus = checkAttached();
+        if(!attachedStatus.ok())
+        {
+            return attachedStatus;
+        }
+        if(persistentKey.empty())
+        {
+            return status(Code::InvalidArgument);
+        }
+
+        const Internal::SystemState &state = *impl_->system->impl_;
+        const Types::DeviceId resolvedDevice = state.resolveDeviceId(device);
+        const auto owned = std::find_if(
+            impl_->devices.begin(),
+            impl_->devices.end(),
+            [&state, resolvedDevice](const Internal::SyntheticSourceState::OwnedDevice &candidate)
+            {
+                return state.resolveDeviceId(candidate.id) == resolvedDevice;
+            });
+        if(owned == impl_->devices.end())
+        {
+            return status(Code::NotFound);
+        }
+
+        const auto element = std::find_if(
+            owned->elements.begin(),
+            owned->elements.end(),
+            [&state, persistentKey](Types::ElementId candidate)
+            {
+                const Types::ElementInfo *info = state.findElement(candidate);
+                return info != nullptr && info->persistentKey == persistentKey;
+            });
+        if(element == owned->elements.end())
+        {
+            return status(Code::NotFound);
+        }
+
+        outElement = *element;
+        return {};
     }
 
     /// ------------------------------------------------------------
@@ -551,16 +596,14 @@ namespace GameWIP::Input::Synthetic
             return attachedStatus;
         }
 
+        Internal::SystemState &state = *impl_->system->impl_;
         // Resolve ownership, descriptor metadata, and current state.
-        if(!ownsDevice(*impl_, element.device))
+        if(!ownsElement(*impl_, state, element))
         {
             return status(Code::NotFound);
         }
-
-        Internal::SystemState &state = *impl_->system->impl_;
         const Types::ElementInfo *info = state.findElement(element);
-        const std::size_t stateIndex = state.findStateIndex(element);
-        if(info == nullptr || stateIndex == state.states.size())
+        if(info == nullptr)
         {
             return status(Code::NotFound);
         }
@@ -575,68 +618,8 @@ namespace GameWIP::Input::Synthetic
             return status(Code::InvalidArgument);
         }
 
-        try
-        {
-            // Resolve absolute values directly and accumulate relative values when the prior value is valid.
-            Types::ElementState &elementState = state.states[stateIndex];
-            const bool previousKnown = elementState.validity == Types::ValueValidity::Valid;
-            const Types::Value previousValue = elementState.value;
-            Types::Value nextValue = value;
-            const bool relative = info->reporting == Types::ReportingMode::Relative;
-            if(relative)
-            {
-                if(previousKnown)
-                {
-                    nextValue = elementState.value;
-                    if(!Internal::addRelative(nextValue, value))
-                    {
-                        return status(Code::InvalidArgument);
-                    }
-                }
-
-                if(!previousKnown)
-                {
-                    nextValue = value;
-                }
-            }
-
-            // Track boolean transitions independently of the event payload.
-            const bool *previousBool = previousKnown ? std::get_if<bool>(&previousValue) : nullptr;
-            const bool *nextBool = std::get_if<bool>(&nextValue);
-            if(nextBool != nullptr)
-            {
-                if(*nextBool && (previousBool == nullptr || !*previousBool))
-                {
-                    ++elementState.becameTrueCount;
-                }
-                else if(previousBool != nullptr && *previousBool && !*nextBool)
-                {
-                    ++elementState.becameFalseCount;
-                }
-            }
-
-            // Store the accepted value and publish its change event.
-            elementState.value = nextValue;
-            elementState.validity = Types::ValueValidity::Valid;
-            elementState.lastObservation = timestampOrNow(when);
-            state.appendEvent({
-                .timestamp = elementState.lastObservation,
-                .kind = Types::EventKind::ElementChanged,
-                .cause = Types::EventCause::Synthesized,
-                .data =
-                    Types::ElementEvent{
-                        .id = element,
-                        .value = relative ? value : elementState.value,
-                        .previousValue = previousValue,
-                        .previousKnown = previousKnown,
-                    },
-            });
-            return GameWIP::Status::Types::Status{};
-        }
-        catch(const std::bad_alloc &)
-        {
-            return status(Code::OutOfMemory);
-        }
+        return Internal::BackendWriter{state}
+            .report(element, value, info->reporting == Types::ReportingMode::Relative, timestampOrNow(when), Types::EventCause::Synthesized, true);
     }
 
     GameWIP::Status::Types::Status Source::repeatStatus(Types::ElementId element, Types::Timestamp when) noexcept
@@ -652,12 +635,11 @@ namespace GameWIP::Input::Synthetic
             return attachedStatus;
         }
 
-        if(!ownsDevice(*impl_, element.device))
+        Internal::SystemState &state = *impl_->system->impl_;
+        if(!ownsElement(*impl_, state, element))
         {
             return status(Code::NotFound);
         }
-
-        Internal::SystemState &state = *impl_->system->impl_;
         if(state.findElement(element) == nullptr)
         {
             return status(Code::NotFound);
@@ -700,34 +682,30 @@ namespace GameWIP::Input::Synthetic
             return attachedStatus;
         }
 
-        if(!ownsDevice(*impl_, element.device))
+        Internal::SystemState &state = *impl_->system->impl_;
+        if(!ownsElement(*impl_, state, element))
         {
             return status(Code::NotFound);
+        }
+        return Internal::BackendWriter{state}.invalidate(element, timestampOrNow(when), Types::EventCause::Synthesized);
+    }
+
+    GameWIP::Status::Types::Status Source::markDiscontinuityStatus() noexcept
+    {
+        if(impl_ == nullptr)
+        {
+            return status(Code::OutOfMemory);
+        }
+
+        const GameWIP::Status::Types::Status attachedStatus = checkAttached();
+        if(!attachedStatus.ok())
+        {
+            return attachedStatus;
         }
 
         Internal::SystemState &state = *impl_->system->impl_;
-        const std::size_t stateIndex = state.findStateIndex(element);
-        if(state.findElement(element) == nullptr || stateIndex == state.states.size())
-        {
-            return status(Code::NotFound);
-        }
-
-        Types::ElementState &elementState = state.states[stateIndex];
-        elementState.validity = Types::ValueValidity::Unavailable;
-        elementState.lastObservation = timestampOrNow(when);
-        state.appendEvent({
-            .timestamp = elementState.lastObservation,
-            .kind = Types::EventKind::ElementInvalidated,
-            .cause = Types::EventCause::Synthesized,
-            .data =
-                Types::ElementEvent{
-                    .id = element,
-                    .value = elementState.value,
-                    .previousValue = elementState.value,
-                    .previousKnown = false,
-                },
-        });
-        return GameWIP::Status::Types::Status{};
+        Internal::BackendWriter{state}.markDiscontinuity();
+        return {};
     }
 
     /// ------------------------------------------------------------

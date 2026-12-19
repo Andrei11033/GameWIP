@@ -1,7 +1,7 @@
 /// @file desktop_shell_types.cpp
-/// @brief Verifies the installed desktop/shell_types.h header in isolation.
+/// @brief Verifies the installed desktop/shell/types.h header in isolation.
 
-#include "desktop/shell_types.h"
+#include "desktop/shell/types.h"
 
 #include <type_traits>
 

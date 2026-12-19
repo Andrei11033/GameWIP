@@ -1,7 +1,7 @@
-/// @file win32_unicode.cpp
+/// @file unicode.cpp
 /// @brief UTF-8 and Windows wide-string conversion helpers.
 
-#include "input/platform/win32/internal/win32_unicode.h"
+#include "input/platform/win32/internal/unicode.h"
 
 #include "unicode/unicode.h"
 

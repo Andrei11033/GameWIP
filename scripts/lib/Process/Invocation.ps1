@@ -64,7 +64,7 @@ function Invoke-GameWipProcess
     # Preserve caller-session commands; otherwise own the launched process group.
     $launch = if ($InheritConsole -or $PreserveConsoleSession)
     {
-        $sessionLaunch = Resolve-GameWipProcessLaunch -FilePath $FilePath -Arguments $Arguments
+        $sessionLaunch = Resolve-GameWipProcessLaunch -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory
         [pscustomobject]@{
             FilePath = $sessionLaunch.FilePath
             ArgumentLine = $sessionLaunch.ArgumentLine
@@ -73,7 +73,7 @@ function Invoke-GameWipProcess
     }
     else
     {
-        Resolve-GameWipOwnedProcessLaunch -FilePath $FilePath -Arguments $Arguments
+        Resolve-GameWipOwnedProcessLaunch -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory
     }
 
     # Apply requested environment overrides temporarily in this helper process.

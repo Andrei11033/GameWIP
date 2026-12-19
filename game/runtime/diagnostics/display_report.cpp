@@ -261,7 +261,7 @@ namespace GameWIP::Game
 
     Status::Types::Result<std::vector<Desktop::Types::Display::Info>> inspectDisplays()
     {
-        GAMEWIP_PROFILE_ZONE("Enumerate displays, display modes, and HDR state", Profiling::Color::kInitialization);
+        GAMEWIP_PROFILE_ZONE("Enumerate displays, display modes, and HDR state", GameWIP::Game::Runtime::Profiling::Color::kInitialization);
         auto monitors = Desktop::Display::getMonitors();
         if(!monitors.hasValue())
         {

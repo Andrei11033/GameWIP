@@ -415,6 +415,35 @@
       "references": []
     },
     {
+      "id": "pypdf",
+      "name": "pypdf",
+      "category": "data",
+      "provider": {
+        "kind": "python",
+        "package": "pypdf"
+      },
+      "versionPolicy": "exact",
+      "requiredVersion": "5.4.0",
+      "detection": {
+        "command": "python",
+        "versionArguments": ["-c", "from importlib.metadata import version; print(version('pypdf'))"],
+        "versionPattern": "([0-9.]+)"
+      },
+      "capabilities": {
+        "detectInstalled": true,
+        "checkLatest": true,
+        "update": true
+      },
+      "references": [
+        {
+          "path": "docs/doxygen/project_tools.md",
+          "kind": "text",
+          "pattern": "| pypdf | {version} | Python |",
+          "expectedCount": 1
+        }
+      ]
+    },
+    {
       "id": "node",
       "name": "Node.js",
       "category": "runtime",

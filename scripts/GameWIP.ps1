@@ -33,10 +33,12 @@ param(
     [string[]]$PassThroughArgs = @(),
     [ValidateSet('default', 'trace', 'debug', 'info', 'warn', 'error', 'fatal')][string]$LogLevel = 'default',
     [switch]$InputDebug,
+    [switch]$SensorDebug,
     [switch]$InputDevices,
     [switch]$WindowEvents,
     [string]$InputBackends,
     [switch]$BuildBeforeRun,
+    [switch]$BuildGame,
     [switch]$SkipBuild,
     [switch]$CleanBuild,
     [switch]$Offline,
@@ -77,6 +79,7 @@ $Parallel = $WorkerCount
 $ExtraArgs = @($PassThroughArgs)
 $RuntimeLogLevel = $LogLevel
 $RuntimeInputDebug = $InputDebug
+$RuntimeSensorDebug = $SensorDebug
 $RuntimeInputDevices = $InputDevices
 $RuntimeWindowEvents = $WindowEvents
 $RuntimeInputBackends = $InputBackends
@@ -251,6 +254,54 @@ $result = Invoke-GameWipOperation `
             else
             {
                 Invoke-GameWipUnicodeAction -Name $verb
+            }
+        }
+
+        'hid-usage'
+        {
+            $verb = if ([string]::IsNullOrWhiteSpace($Command))
+            {
+                'status'
+            }
+            else
+            {
+                $Command
+            }
+
+            if ($verb -notin @('status', 'verify', 'regenerate'))
+            {
+                throw "Unknown HID Usage Tables command '$verb'."
+            }
+
+            if ($verb -eq 'regenerate')
+            {
+                Invoke-GameWipMutation `
+                    -Summary 'Regenerate the tracked HID Usage Tables data.' `
+                    -Risk tracked `
+                    -Plan @(
+                    'Verify pinned source files in the owned cache.',
+                    'Generate a candidate from the pinned attachment.',
+                    'Replace the tracked table only when content differs.'
+                ) `
+                    -Body { Invoke-GameWipHidUsageAction -Name $verb -Offline:$Offline } |
+                    Out-Null
+            }
+            elseif ($verb -eq 'verify')
+            {
+                Invoke-GameWipMutation `
+                    -Summary 'Verify reproducible HID Usage Tables data.' `
+                    -Risk local `
+                    -Plan @(
+                    'Verify pinned source files in the owned cache.',
+                    'Generate an operation-owned candidate.',
+                    'Compare the candidate with the checked-in table.'
+                ) `
+                    -Body { Invoke-GameWipHidUsageAction -Name $verb -Offline:$Offline } |
+                    Out-Null
+            }
+            else
+            {
+                Invoke-GameWipHidUsageAction -Name status
             }
         }
 
@@ -433,12 +484,36 @@ $result = Invoke-GameWipOperation `
                 $Command
             }
 
-            if ($verb -notin @('check', 'prepare'))
+            if ($verb -notin @('check', 'prepare', 'check-updates', 'update'))
             {
-                throw "Unknown deps command '$verb'. Use 'check' or 'prepare'."
+                throw "Unknown deps command '$verb'. Use 'check', 'prepare', 'check-updates', or 'update'."
             }
 
-            if ($verb -eq 'prepare')
+            if ($verb -in @('check-updates', 'update'))
+            {
+                $dependencyIds = if ([string]::IsNullOrWhiteSpace($Target))
+                {
+                    @('all')
+                }
+                else
+                {
+                    @($Target -split '[,;]')
+                }
+            }
+
+            if ($verb -eq 'check-updates')
+            {
+                Write-GameWipSection 'Upstream source dependency versions'
+                $updatePlan = @(
+                    Get-GameWipDependencyUpdatePlan -DependencyId $dependencyIds
+                )
+                Show-GameWipDependencyUpdatePlan -Plan $updatePlan
+            }
+            elseif ($verb -eq 'update')
+            {
+                Invoke-GameWipDependencyUpdate -DependencyId $dependencyIds -PreviewOnly:$Preview
+            }
+            elseif ($verb -eq 'prepare')
             {
                 Invoke-GameWipDependencyPreparationOperation
             }
@@ -664,6 +739,7 @@ $result = Invoke-GameWipOperation `
                     -Command $projectCommand `
                     -LogLevel $RuntimeLogLevel `
                     -InputDebug:$RuntimeInputDebug `
+                    -SensorDebug:$RuntimeSensorDebug `
                     -InputDevices:$RuntimeInputDevices `
                     -WindowEvents:$RuntimeWindowEvents `
                     -InputBackends $RuntimeInputBackends)
@@ -696,6 +772,7 @@ $result = Invoke-GameWipOperation `
                     -Arguments $ExtraArgs `
                     -LogLevel $RuntimeLogLevel `
                     -InputDebug:$RuntimeInputDebug `
+                    -SensorDebug:$RuntimeSensorDebug `
                     -InputDevices:$RuntimeInputDevices `
                     -WindowEvents:$RuntimeWindowEvents `
                     -InputBackends $RuntimeInputBackends `
@@ -795,37 +872,27 @@ $result = Invoke-GameWipOperation `
 
         'asan'
         {
-            $relativeBuildDirectory = Get-GameWipRepositoryRelativePath -Path (Get-GameWipBuildDirectory -PresetName asan)
+            $operation = Get-GameWipSanitizerValidationOperation -Name asan -BuildGame:$BuildGame
+
             Invoke-GameWipMutation `
-                -Summary 'Run AddressSanitizer validation from a clean build tree.' `
+                -Summary $operation.Summary `
                 -Risk local `
-                -Plan @(
-                "Remove '$relativeBuildDirectory' completely.",
-                'Configure/build asan.',
-                'Run CTest.'
-            ) `
+                -Plan $operation.Plan `
                 -Body {
-                Invoke-GameWipConfigurePreset -Name asan -Fresh
-                Invoke-GameWipBuildPreset -Name asan
-                Invoke-GameWipTestPreset -Name asan -UseWorkspaceTemp -NoBuild
+                Invoke-GameWipSanitizerValidation -Name asan -BuildGame:$BuildGame
             } | Out-Null
         }
 
         'ubsan'
         {
-            $relativeBuildDirectory = Get-GameWipRepositoryRelativePath -Path (Get-GameWipBuildDirectory -PresetName ubsan)
+            $operation = Get-GameWipSanitizerValidationOperation -Name ubsan -BuildGame:$BuildGame
+
             Invoke-GameWipMutation `
-                -Summary 'Run UndefinedBehaviorSanitizer validation from a clean build tree.' `
+                -Summary $operation.Summary `
                 -Risk local `
-                -Plan @(
-                "Remove '$relativeBuildDirectory' completely.",
-                'Configure/build ubsan.',
-                'Run CTest.'
-            ) `
+                -Plan $operation.Plan `
                 -Body {
-                Invoke-GameWipConfigurePreset -Name ubsan -Fresh
-                Invoke-GameWipBuildPreset -Name ubsan
-                Invoke-GameWipTestPreset -Name ubsan -UseWorkspaceTemp -NoBuild
+                Invoke-GameWipSanitizerValidation -Name ubsan -BuildGame:$BuildGame
             } | Out-Null
         }
 

@@ -12,18 +12,18 @@ The normal Window surface is:
 #include "desktop/window.h"
 ```
 
-Include `desktop/display_info.h`, `desktop/cursor.h`, `desktop/child_surface.h`,
-`desktop/clipboard.h`, `desktop/drag_drop.h`, `desktop/renderer_bridge.h`, or `desktop/native/win32.h`
+Include `desktop/display/info.h`, `desktop/window/cursor.h`, `desktop/window/child_surface.h`,
+`desktop/transfer/clipboard.h`, `desktop/transfer/drag_drop.h`, `desktop/window/renderer_bridge.h`, or `desktop/native/win32.h`
 only when using rich display inspection, custom native cursors, native child
 hosts, Clipboard/data transfer, native drag and drop, renderer integration, or
 Win32 interop.
 
 Include `desktop/dialogs.h` for native dialogs and modeless progress, or
 `desktop/accessibility.h` for semantic snapshots and the Window accessibility
-façade. Include `desktop/shell.h`, `desktop/shell_types.h`, and the
-focused `desktop/shell_taskbar.h`, `desktop/shell_tray.h`,
-`desktop/shell_notifications.h`, `desktop/shell_jump_lists.h`, or
-`desktop/shell_registration.h` headers only when using shell capability queries,
+façade. Include `desktop/shell.h`, `desktop/shell/types.h`, and the
+focused `desktop/shell/taskbar.h`, `desktop/shell/tray.h`,
+`desktop/shell/notifications.h`, `desktop/shell/jump_lists.h`, or
+`desktop/shell/registration.h` headers only when using shell capability queries,
 typed shell events, or the corresponding shell resources.
 
 ## Installed CMake

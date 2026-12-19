@@ -72,6 +72,8 @@ void testFilterStatusesAndConcurrency(TestContext &context, const LoggerTestOpti
     std::thread producer(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("Test Worker");
+
             while(!start.load(std::memory_order_acquire))
             {
                 std::this_thread::yield();
@@ -85,6 +87,8 @@ void testFilterStatusesAndConcurrency(TestContext &context, const LoggerTestOpti
     std::thread filter(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("Test Worker");
+
             while(!start.load(std::memory_order_acquire))
             {
                 std::this_thread::yield();

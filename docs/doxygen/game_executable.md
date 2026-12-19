@@ -30,27 +30,27 @@ integration code and reusable libraries.
 | `game/runtime/diagnostics/runtime_diagnostics.h` | Internal runtime status, input-device, and window-event reporting helpers. |
 | `game/runtime/diagnostics/runtime_status.cpp` | Emergency output and structured operation-status reporting. |
 | `game/runtime/diagnostics/window_reports.cpp` | Window event labels, event details, and startup-state reporting. |
-| `game/runtime/diagnostics/input_devices.cpp` | Connected device count at Info and per-device inventory at Debug. |
-| `game/runtime/diagnostics/input_device_trace.cpp` | Bounded device descriptors and native source details at Trace. |
-| `game/runtime/diagnostics/input_control_events.h` | Internal entry points for opt-in control logging. |
-| `game/runtime/diagnostics/input_control_changes.cpp` | Compact control and raw value changes at Debug. |
-| `game/runtime/diagnostics/input_control_trace.cpp` | Detailed control and text events at Trace. |
+| `game/runtime/diagnostics/input/devices.cpp` | Connected device count at Info and per-device inventory at Debug. |
+| `game/runtime/diagnostics/input/device_trace.cpp` | Bounded device descriptors and native source details at Trace. |
+| `game/runtime/diagnostics/input/control_events.h` | Internal entry points for opt-in control logging. |
+| `game/runtime/diagnostics/input/control_changes.cpp` | Compact control and raw value changes at Debug. |
+| `game/runtime/diagnostics/input/control_trace.cpp` | Detailed control and text events at Trace. |
 | `game/runtime/diagnostics/internal/input_control_helpers.h` | Private declarations shared by control reports. |
 | `game/runtime/diagnostics/internal/helpers/input_control_helpers.cpp` | Shared device lookup, control classification, and event metadata. |
-| `game/runtime/diagnostics/input_reports.h` | Shared entry point for bounded raw report diagnostics. |
-| `game/runtime/diagnostics/input_reports.cpp` | Bounded per-device report previews and platform-detail dispatch at Trace. |
-| `game/runtime/diagnostics/input_event_format.h` | Shared names and value-formatting declarations for Input diagnostics. |
-| `game/runtime/diagnostics/input_control_names.cpp` | Standard and HID control-name formatting. |
-| `game/runtime/diagnostics/input_value_format.cpp` | Formatting for typed Input values. |
-| `game/runtime/diagnostics/input_device_format.cpp` | Backend summaries, standard-control counts, and device classification. |
-| `game/runtime/diagnostics/input_event_labels.cpp` | Stable event, source, and metadata labels. |
-| `game/runtime/diagnostics/input_events.cpp` | Device changes, event dispatch, and incomplete-interval warnings. |
+| `game/runtime/diagnostics/input/reports.h` | Shared entry point for bounded raw report diagnostics. |
+| `game/runtime/diagnostics/input/reports.cpp` | Bounded per-device report previews and platform-detail dispatch at Trace. |
+| `game/runtime/diagnostics/input/event_format.h` | Shared names and value-formatting declarations for Input diagnostics. |
+| `game/runtime/diagnostics/input/control_names.cpp` | Standard and HID control-name formatting. |
+| `game/runtime/diagnostics/input/value_format.cpp` | Formatting for typed Input values. |
+| `game/runtime/diagnostics/input/device_format.cpp` | Backend summaries, standard-control counts, and device classification. |
+| `game/runtime/diagnostics/input/event_labels.cpp` | Stable event, source, and metadata labels. |
+| `game/runtime/diagnostics/input/events.cpp` | Device changes, event dispatch, and incomplete-interval warnings. |
 | `game/runtime/lifecycle/input_lifecycle.cpp` | Input health, source detachment, and session cleanup. |
 | `game/runtime/lifecycle/logger_lifecycle.h` | Internal Logger lifecycle operations for the runtime. |
 | `game/runtime/lifecycle/logger_lifecycle.cpp` | Logger setup, initialization failure detail, session summary, and shutdown. |
 | `game/runtime/runtime_input.h` | Selects the runtime Input session for the active platform. |
 | `game/runtime/platform/CMakeLists.txt` | Selects the runtime platform backend. |
-| `game/runtime/platform/input_reports.h` | Internal contract for native report details. |
+| `game/runtime/platform/backend.h` | Internal contract for native report details. |
 | `game/runtime/platform/win32/CMakeLists.txt` | Registers Win32 runtime sources. |
 | `game/runtime/platform/win32/input_backends.h` | Internal Win32 backend-status reporting declaration. |
 | `game/runtime/platform/win32/input_backends.cpp` | Win32 backend availability and status reporting at Trace. |
@@ -58,6 +58,15 @@ integration code and reusable libraries.
 | `game/runtime/platform/win32/input_reports.cpp` | Win32 keyboard and mouse report decoding. |
 | `game/runtime/options/runtime_options.h` | Environment-backed settings used by runtime startup. |
 | `game/runtime/options/runtime_options.cpp` | Runtime option parsing and fallback handling. |
+| `game/runtime/settings/defaults.h` | Build-selected default log level and event-loop cadence. |
+| `game/runtime/settings/window.h` | Default runtime window title, mode label, and presentation options. |
+| `game/runtime/settings/window.cpp` | Builds the initial window description from those settings. |
+| `game/runtime/actions/runtime_actions.h` | Runtime facade for application Action callbacks, evaluation, and profile reporting. |
+| `game/runtime/actions/runtime_actions.cpp` | Builds the fixed application Action map and evaluates captured Input frames. |
+| `game/runtime/actions/settings/action_map.h` | Runtime Action callback groups and map factory declaration. |
+| `game/runtime/actions/settings/action_map.cpp` | Application context, actions, and Escape/Enter bindings. |
+| `game/runtime/actions/action_reports.h` | Internal dispatch for requested Action profile reports. |
+| `game/runtime/actions/action_reports.cpp` | Logs the current profile when its report action fires. |
 | `game/runtime/window/window_loop.h` | Event-pump summary and runtime loop interface. |
 | `game/runtime/window/window_loop.cpp` | Window event draining, Input-frame capture, pump failures, and aggregate loop telemetry. |
 | `game/runtime/logging.h` | Typed runtime log areas and their compile-time names and colors. |
@@ -89,9 +98,10 @@ These paths use the helper's default Windows AMD64 target. Direct CMake builds u
 | `--help`, `-h`, or `-?` | Every game build, as the only argument | Prints usage and build-dependent startup-validation availability, then exits successfully. |
 | `--version` | Every game build, as the only argument | Prints `GameWIP::Version::productDisplay`, then exits successfully. |
 | `--logLevel=<level>` | Every game build | Sets the runtime log level to `trace`, `debug`, `info`, `warn`, `error`, or `fatal`. Dev and profile default to Debug; Release and MinSizeRel default to Info. The option overrides `GAMEWIP_LOG_LEVEL`. |
-| `--inputDebug` | Every game build | Logs live keyboard, button, axis, mouse-delta, and pointer-position changes at Debug; Trace adds event details. |
+| `--inputDebug` | Every game build | Logs non-sensor keyboard, button, axis, mouse-delta, and pointer-position changes at Debug; Trace adds event details and bounded raw reports. |
+| `--sensorDebug` | Every game build | Logs sensor-control changes at Debug; Trace adds event details. Sensor decoding remains enabled independently. |
 | `--inputDevices` | Every game build | Adds bounded grouped device descriptors at Trace. |
-| `--inputBackends=<list>` | Windows | Selects comma-separated `rawInput`, `hid`, `xinput`, `gameInput`, `directInput`, or `windowMessages` providers; `none` disables them all. Without it, all available providers are tried. |
+| `--inputBackends=<list>` | Windows | Selects comma-separated `rawInput`, `hid`, `xinput`, `gameInput`, `directInput`, `windowMessages`, or `precisionTouchpad` providers; `none` disables them all. Without it, all available providers are tried. |
 | `--windowEvents` | Every game build | Logs each Window event with its details at Debug and Trace. |
 | `--startup-tests` | `dev`, `profile`, or a custom startup-test build | Runs embedded correctness validation before runtime. Options for the separately built `GameWIPTests` executable may accompany it. |
 | `--benchmark_*` or `--v=<level>` | A custom build with startup benchmarks | Forwards Google Benchmark options to the embedded benchmark runner. |
@@ -112,7 +122,7 @@ backends (@ref project_build).
 The direct `run` action accepts the same options:
 
 ```powershell
-.\gamewip.bat run game-dev -BuildBeforeRun -LogLevel trace -InputDebug -WindowEvents
+.\gamewip.bat run game-dev -BuildBeforeRun -LogLevel trace -InputDebug -SensorDebug -WindowEvents
 ```
 
 `-BuildBeforeRun` rebuilds the selected preset before launch. Without it, the
@@ -137,17 +147,22 @@ ordinary game runtime begins.
 6. Run startup benchmarks when they were compiled into the executable.
 7. Stop startup when Google Benchmark rejects its arguments.
 8. Enter `GameWIP::Game::run()`, which composes Desktop and Input services,
-   opens the game window, attaches Input on Windows, and runs the event loop.
+   opens the game window, connects Input when the selected platform provides a
+   window-input adapter, and runs the event loop.
 9. Return the runtime facade's exit code.
 
 ## Input and Desktop integration
 
-`game/runtime/game.cpp` initializes Input before opening the Desktop window. On
-Windows it calls `GameWIP::Input::Platform::Win32::attachToWindow()` to route
-native window messages to Input. The runtime captures Input frames to report
-device changes and input activity, but does not map controls to game actions.
-See @ref input_library and @ref desktop_native_interop for contracts and error
-handling.
+`game/runtime/game.cpp` initializes Input before opening the Desktop window.
+When the selected platform has a window-input adapter, it uses
+`GameWIP::Input::Attachment` to connect Input to the window. The runtime captures
+Input frames for device diagnostics and passes them to the executable's Action
+processor. Its fixed application map binds Escape to exit and Enter to log the
+current profile. Runtime-wide defaults and window presentation settings live
+under `game/runtime/settings/`; Action map settings live under
+`game/runtime/actions/settings/`. Command-line and environment overrides remain
+under `game/runtime/options/`. See @ref input_library for the Input contract and
+error handling.
 
 Tracy-enabled builds emit frame marks before startup validation, startup
 benchmarks, and runtime execution. The enclosing named zones identify those
@@ -193,27 +208,35 @@ startup wiring into runtime composition.
 3. Open Input and a visible, focused borderless fullscreen window. By default,
    Desktop selects the display. `GAMEWIP_DISPLAY_INDEX` can select a zero-based
    entry from the enumerated display list. Desktop owns mode application and
-   restoration; see @ref desktop_fullscreen_monitors. On Windows, attach Input
-   to the window. Info logs the device count and connection changes. Debug
+   restoration; see @ref desktop_fullscreen_monitors. When the selected platform
+   provides a window-input adapter, attach Input to the window. Info logs the
+   device count and connection changes. Debug
    lists each connected logical device once with its reported name, inferred
    type, source backends, total control count, and count with standard IDs.
    Key, button, wheel, and axis changes identify their device number when
    `--inputDebug` is enabled. Win32
-   uses HID product and manufacturer strings when available, with generic labels
-   as fallback. Interfaces are grouped by Windows device-container identity
-   when available, with each interface path retained under its source.
+   uses HID product and manufacturer strings when available; missing product
+   names are reported as `Unknown`. Interfaces are grouped by Windows
+   device-container identity when available, with each interface path retained
+   under its source.
    Controls without a standard ID can still be reported by HID identity.
    `--inputDevices` adds bounded grouped source, path, and control details at
    Trace, including reported ranges. Keyboard controls are counted rather than
    expanded.
-   `--inputDebug` logs raw axis values, mouse movement and wheel deltas, and
-   window-relative pointer position at Debug; Trace adds event metadata, raw
-   keyboard fields, mouse-button flags, and one bounded report preview per
-   device and backend. Text contents are never logged. Repeated control invalidations are Trace-only.
+   `--inputDebug` logs non-sensor raw axes, relative values such as mouse
+   movement and wheel deltas (`value:`), and window-relative pointer position
+   at Debug; Trace adds event
+   metadata, raw keyboard fields, mouse-button flags, and one bounded report
+   preview per device and backend. `--sensorDebug` logs sensor-control changes
+   separately at Debug, with structured event details at Trace. It does not
+   enable or disable sensor decoding. Text contents are never logged. Repeated
+   control invalidations are Trace-only.
    Dropped events and final Input health issues produce warnings.
-4. The Runtime area reports when the session is ready, gives the manual exit
-   path, and logs the loop rate, display, and enabled diagnostic switches at
-   Debug. The Window area logs close requests at Info with their source and
+4. The Runtime area reports when the session is ready and logs the loop rate,
+   display, and enabled diagnostic switches at Debug. In the runtime sample,
+   `Escape` triggers Exit by default, and `Enter` logs the current Action
+   bindings at Debug. `Alt+F4` also closes the window. Action trigger details
+   appear at Trace. The Window area logs close requests at Info with their source and
    event sequence, then logs when the window closes successfully. Debug also
    adds the window's actual mode, monitor, visibility, focus, client size, and
    framebuffer size. A `user` close source identifies a user-originated
@@ -241,11 +264,13 @@ that standalone color discovery, `WM_CLOSE`, and owner-thread cleanup do not
 replace the intended successful process exit code.
 
 Failure to initialize Logger, enumerate displays, open Input, open or close the
-window, attach Input, pump events, or close Input returns `EXIT_FAILURE`. Once
-Logger has started, it is flushed and shut down on every runtime result. A
-normal-path flush or shutdown failure also changes the result to
-`EXIT_FAILURE`. Undelivered operation failures retain their original status on
-stderr.
+window, attach Input, pump events, or close Input returns `EXIT_FAILURE`. An
+exception escaping the runtime session is reported through Logger and converted
+to `EXIT_FAILURE`; Logger is then flushed and shut down through the normal
+runtime path. This boundary handles C++ exceptions. It does not handle
+operating-system exceptions or process termination. A normal-path flush or
+shutdown failure also changes the result to `EXIT_FAILURE`. Undelivered
+operation failures retain their original status on stderr.
 
 Runtime messages use the registered area IDs, so the console can group and
 color each subsystem consistently. The default line layout places the padded

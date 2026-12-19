@@ -173,6 +173,7 @@ void testDragDropContracts(TestSupport::Context &context)
     std::thread compatibleApartmentThread(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("compatibleApart");
             const HRESULT initialized = OleInitialize(nullptr);
 
             if(initialized == S_OK || initialized == S_FALSE)
@@ -190,6 +191,7 @@ void testDragDropContracts(TestSupport::Context &context)
     std::thread incompatibleApartmentThread(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("incompatibleApa");
             const HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 
             if(initialized == S_OK || initialized == S_FALSE)

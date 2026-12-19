@@ -4,9 +4,9 @@
 #pragma once
 
 #include "desktop/desktop_export.h"
-#include "desktop/events.h"
+#include "desktop/window/events.h"
 #include "status/result.h"
-#include "desktop/shell_types.h"
+#include "desktop/shell/types.h"
 
 #include <cstddef>
 #include <cstdint>

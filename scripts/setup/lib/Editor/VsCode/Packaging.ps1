@@ -70,7 +70,7 @@ function Invoke-GameWipVsCodeExtensionPackaging
         # Create the package from the staged files.
         if (Test-Path -LiteralPath $Destination)
         {
-            Remove-Item -LiteralPath $Destination -Force
+            Remove-Item -LiteralPath $Destination -Force -ProgressAction SilentlyContinue
         }
 
         $archive = [IO.Compression.ZipFile]::Open($Destination, [IO.Compression.ZipArchiveMode]::Create)

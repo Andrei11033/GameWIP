@@ -2,7 +2,7 @@
 /// @brief Shared FileSystem option and parent-path validation.
 
 #include "filesystem/internal/helpers.h"
-#include "filesystem/internal/platform.h"
+#include "filesystem/platform/backend.h"
 
 #include <new>
 #include <utility>

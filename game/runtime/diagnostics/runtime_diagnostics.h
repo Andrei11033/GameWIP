@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "desktop/events.h"
+#include "desktop/window/events.h"
 #include "desktop/window.h"
 #include "input/system.h"
 #include "runtime/logging.h"
@@ -60,7 +60,12 @@ namespace GameWIP::Game::RuntimeDiagnostics
         std::uint64_t captureSequence = 0);
 
     /// @brief Logs device changes and optional control events.
-    void logInputEvents(const Input::System &input, const Input::Types::Frame &frame, bool includeTraceDetails, bool includeControlEvents);
+    void logInputEvents(
+        const Input::System &input,
+        const Input::Types::Frame &frame,
+        bool includeTraceDetails,
+        bool includeControlEvents,
+        bool includeSensorEvents);
 
     /// ------------------------------------------------------------
     /// Input cleanup

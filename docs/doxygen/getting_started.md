@@ -60,8 +60,10 @@ without arguments to open the development window.
 
 The executable reports connected-display modes and HDR/color capabilities,
 then opens a borderless-fullscreen window at the desktop resolution. Press
-`Alt+F4` to close it. See @ref project_game_executable for the complete runtime
-sequence and failure behavior.
+`Escape` or `Alt+F4` to close it. Press `Enter` to log the runtime's default
+Action bindings at Debug. Action trigger details appear at Trace. See
+@ref project_game_executable for the complete runtime sequence and failure
+behavior.
 
 The `dev` preset also compiles embedded tests for `--startup-tests`. Release
 builds exclude validation, benchmarks, assertions, and Tracy. All commands,

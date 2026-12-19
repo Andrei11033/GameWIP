@@ -8,6 +8,8 @@ foreach(
         WORK_DIR
         CONSUMER_SOURCE_DIR
         GENERATOR
+        MAKE_PROGRAM
+        RC_COMPILER
         BUILD_TYPE
         PACKAGE_VERSION
         GAMEWIP_CMAKE_MINIMUM_VERSION
@@ -27,7 +29,7 @@ set(consumer_build_dir "${WORK_DIR}/consumer")
 file(REMOVE_RECURSE "${WORK_DIR}")
 
 # ------------------------------------------------------------
-# Configure, build, and install the project
+# Configure the project and install Assert only
 # ------------------------------------------------------------
 
 set(configure_command
@@ -38,6 +40,7 @@ set(configure_command
     "${project_build_dir}"
     -G
     "${GENERATOR}"
+    "-DCMAKE_MAKE_PROGRAM=${MAKE_PROGRAM}"
     "-DCMAKE_CXX_COMPILER=${CXX_COMPILER}"
     "-DCMAKE_CXX_FLAGS=${CXX_FLAGS}"
     -DGAMEWIP_BUILD_GAME=OFF
@@ -48,6 +51,9 @@ set(configure_command
     -DGAMEWIP_ENABLE_ASSERTS=OFF
     -DGAMEWIP_ENABLE_TRACY=OFF
 )
+if(RC_COMPILER)
+    list(APPEND configure_command "-DCMAKE_RC_COMPILER=${RC_COMPILER}")
+endif()
 if(NOT MULTI_CONFIG)
     list(APPEND configure_command "-DCMAKE_BUILD_TYPE=${BUILD_TYPE}")
 endif()
@@ -58,23 +64,15 @@ if(NOT configure_result EQUAL 0)
 endif()
 
 execute_process(
-    COMMAND "${CMAKE_COMMAND}" --build "${project_build_dir}" --config "${BUILD_TYPE}" --parallel 2
-    RESULT_VARIABLE build_result
-    OUTPUT_VARIABLE build_output
-    ERROR_VARIABLE build_error
+    COMMAND
+        "${CMAKE_COMMAND}" "-DCMAKE_INSTALL_PREFIX=${install_prefix}" "-DCMAKE_INSTALL_CONFIG_NAME=${BUILD_TYPE}" -P
+        "${project_build_dir}/tools/debug/assert/cmake_install.cmake"
+    RESULT_VARIABLE install_result
+    OUTPUT_VARIABLE install_output
+    ERROR_VARIABLE install_error
 )
-if(NOT build_result EQUAL 0)
-    message(FATAL_ERROR "Interface-only Assert build failed.\n${build_output}\n${build_error}")
-endif()
-
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" --install "${project_build_dir}" --prefix "${install_prefix}" --config "${BUILD_TYPE}"
-    RESULT_VARIABLE prefix_install_result
-    OUTPUT_VARIABLE prefix_install_output
-    ERROR_VARIABLE prefix_install_error
-)
-if(NOT prefix_install_result EQUAL 0)
-    message(FATAL_ERROR "Interface-only Assert prefix installation failed.\n" "${prefix_install_output}\n${prefix_install_error}")
+if(NOT install_result EQUAL 0)
+    message(FATAL_ERROR "Interface-only Assert installation failed.\n${install_output}\n${install_error}")
 endif()
 
 # ------------------------------------------------------------
@@ -89,6 +87,7 @@ set(consumer_configure_command
     "${consumer_build_dir}"
     -G
     "${GENERATOR}"
+    "-DCMAKE_MAKE_PROGRAM=${MAKE_PROGRAM}"
     "-DCMAKE_CXX_COMPILER=${CXX_COMPILER}"
     "-DCMAKE_CXX_FLAGS=${CXX_FLAGS}"
     "-DCMAKE_PREFIX_PATH=${install_prefix}"
@@ -97,6 +96,9 @@ set(consumer_configure_command
     -DGAMEWIP_CONSUMER_PACKAGE=Assert
     -DGAMEWIP_ASSERT_INTERFACE_ONLY=ON
 )
+if(RC_COMPILER)
+    list(APPEND consumer_configure_command "-DCMAKE_RC_COMPILER=${RC_COMPILER}")
+endif()
 if(NOT MULTI_CONFIG)
     list(APPEND consumer_configure_command "-DCMAKE_BUILD_TYPE=${BUILD_TYPE}")
 endif()

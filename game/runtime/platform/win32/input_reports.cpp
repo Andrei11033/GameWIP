@@ -1,7 +1,7 @@
 /// @file input_reports.cpp
 /// @brief Decodes Win32 keyboard and mouse details from retained Input reports.
 
-#include "runtime/platform/input_reports.h"
+#include "runtime/platform/backend.h"
 
 #include "logger/logging.h"
 #include "logger/message_format.h"

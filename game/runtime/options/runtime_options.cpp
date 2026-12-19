@@ -4,6 +4,7 @@
 #include "runtime_options.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstdint>
 #include <cstdlib>
@@ -23,6 +24,8 @@ namespace
     constexpr std::string_view kInputDevicesPrefix = "--inputDevices=";
     constexpr std::string_view kInputDebugOption = "--inputDebug";
     constexpr std::string_view kInputDebugPrefix = "--inputDebug=";
+    constexpr std::string_view kSensorDebugOption = "--sensorDebug";
+    constexpr std::string_view kSensorDebugPrefix = "--sensorDebug=";
     constexpr std::string_view kWindowEventsOption = "--windowEvents";
     constexpr std::string_view kWindowEventsPrefix = "--windowEvents=";
     constexpr std::string_view kInputBackendsOption = "--inputBackends";
@@ -76,37 +79,59 @@ namespace
     /// Backend list parsing
     /// ------------------------------------------------------------
 
+    struct InputBackendOption
+    {
+        GameWIP::Input::Types::BackendKind backend;
+        std::string_view name;
+        bool selectable;
+    };
+
+    constexpr std::array kInputBackendOptions{
+        InputBackendOption{GameWIP::Input::Types::BackendKind::Win32RawInput, "rawInput", true},
+        InputBackendOption{GameWIP::Input::Types::BackendKind::Win32Hid, "hid", true},
+        InputBackendOption{GameWIP::Input::Types::BackendKind::XInput, "xinput", true},
+        InputBackendOption{GameWIP::Input::Types::BackendKind::GameInput, "gameInput", true},
+        InputBackendOption{GameWIP::Input::Types::BackendKind::DirectInput, "directInput", true},
+        InputBackendOption{GameWIP::Input::Types::BackendKind::Win32WindowMessage, "windowMessages", true},
+        InputBackendOption{GameWIP::Input::Types::BackendKind::Win32PrecisionTouchpad, "precisionTouchpad", true},
+        InputBackendOption{GameWIP::Input::Types::BackendKind::Evdev, "evdev", false},
+        InputBackendOption{GameWIP::Input::Types::BackendKind::Hidraw, "hidraw", false},
+        InputBackendOption{GameWIP::Input::Types::BackendKind::Synthetic, "unsupported", false},
+        InputBackendOption{GameWIP::Input::Types::BackendKind::OpenXr, "unsupported", false}};
+
+    [[nodiscard]] const InputBackendOption *findInputBackendOption(std::string_view name) noexcept
+    {
+        for(const InputBackendOption &option : kInputBackendOptions)
+        {
+            if(option.name == name)
+            {
+                return &option;
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] const InputBackendOption *findInputBackendOption(GameWIP::Input::Types::BackendKind backend) noexcept
+    {
+        for(const InputBackendOption &option : kInputBackendOptions)
+        {
+            if(option.backend == backend)
+            {
+                return &option;
+            }
+        }
+        return nullptr;
+    }
+
     [[nodiscard]] bool parseInputBackendName(std::string_view value, GameWIP::Input::Types::BackendKind &backend) noexcept
     {
-        using Backend = GameWIP::Input::Types::BackendKind;
-        if(value == "rawInput")
-        {
-            backend = Backend::Win32RawInput;
-        }
-        else if(value == "hid")
-        {
-            backend = Backend::Win32Hid;
-        }
-        else if(value == "xinput")
-        {
-            backend = Backend::XInput;
-        }
-        else if(value == "gameInput")
-        {
-            backend = Backend::GameInput;
-        }
-        else if(value == "directInput")
-        {
-            backend = Backend::DirectInput;
-        }
-        else if(value == "windowMessages")
-        {
-            backend = Backend::Win32WindowMessage;
-        }
-        else
+        const InputBackendOption *option = findInputBackendOption(value);
+        if(option == nullptr || !option->selectable)
         {
             return false;
         }
+
+        backend = option->backend;
         return true;
     }
 
@@ -120,7 +145,7 @@ namespace
         }
 
         // Parse the full list before changing the selected backends.
-        std::array<GameWIP::Input::Types::BackendKind, 6> backends{};
+        std::array<GameWIP::Input::Types::BackendKind, 7> backends{};
         std::size_t count = 0;
         std::size_t offset = 0;
         while(offset < value.size())
@@ -163,6 +188,12 @@ namespace
 
 namespace GameWIP::Game::Runtime
 {
+    std::string_view inputBackendOptionName(InputTypes::BackendKind backend) noexcept
+    {
+        const InputBackendOption *option = findInputBackendOption(backend);
+        return option != nullptr ? option->name : std::string_view{"unsupported"};
+    }
+
     Options readOptions(int argc, char *const *argv) noexcept
     {
         Options options;
@@ -246,6 +277,20 @@ namespace GameWIP::Game::Runtime
                 {
                     const std::string_view value = argument.substr(kInputDebugPrefix.size());
                     options.invalidInputDebug = value.empty() ? "<unexpected value>" : value;
+                    continue;
+                }
+
+                if(argument == kSensorDebugOption)
+                {
+                    options.sensorDebug = true;
+                    options.invalidSensorDebug = {};
+                    continue;
+                }
+
+                if(argument.starts_with(kSensorDebugPrefix))
+                {
+                    const std::string_view value = argument.substr(kSensorDebugPrefix.size());
+                    options.invalidSensorDebug = value.empty() ? "<unexpected value>" : value;
                     continue;
                 }
 

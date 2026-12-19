@@ -97,6 +97,7 @@ void testGeometryAndExceptionalLifetime(Context &context)
     std::thread destroyer(
         [owned = std::move(window)] mutable
         {
+            GameWIP::Base::setCurrentThreadName("destroyer");
             owned.reset();
         });
     destroyer.join();
@@ -130,6 +131,7 @@ void testConcurrentQueries(Context &context)
     std::thread client(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("client");
             while(!stop.load())
             {
                 VARIANT value{};
@@ -151,6 +153,7 @@ void testConcurrentQueries(Context &context)
     std::thread publisher(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("publisher");
             for(A::Generation generation = 2; generation < 100; ++generation)
             {
                 tree.nodes[1].name = (generation & 1U) != 0 ? "Odd" : "Even";

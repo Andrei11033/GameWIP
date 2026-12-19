@@ -1,6 +1,6 @@
 /// @file desktop_shell_registration_header.cpp
-/// @brief Verifies desktop/shell_registration.h in isolation.
+/// @brief Verifies desktop/shell/registration.h in isolation.
 
-#include "desktop/shell_registration.h"
+#include "desktop/shell/registration.h"
 
 static_assert(noexcept(GameWIP::Desktop::Registration::registerFileExtension({})));

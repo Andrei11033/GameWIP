@@ -66,7 +66,7 @@ function Invoke-GameWipEditorIntegrationRemoval
 
         if ($updated -match '^\s*\[\s*\]\s*$' -and -not $hasOriginalKeybindings)
         {
-            Remove-Item -LiteralPath $keybindings -Force
+            Remove-Item -LiteralPath $keybindings -Force -ProgressAction SilentlyContinue
         }
     }
 
@@ -77,7 +77,7 @@ function Invoke-GameWipEditorIntegrationRemoval
         ($legacyBackupAttributes -band [IO.FileAttributes]::Directory) -eq 0 -and
         ($legacyBackupAttributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)
     {
-        Remove-Item -LiteralPath $legacyBackup -Force
+        Remove-Item -LiteralPath $legacyBackup -Force -ProgressAction SilentlyContinue
     }
     elseif ($null -ne $legacyBackupAttributes)
     {

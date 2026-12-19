@@ -15,6 +15,8 @@ foreach(
         CONSUMER_SOURCE_DIR
         CONSUMER_BUILD_DIR
         GENERATOR
+        MAKE_PROGRAM
+        RC_COMPILER
         BUILD_TYPE
         PACKAGE_VERSION
         GAMEWIP_CMAKE_MINIMUM_VERSION
@@ -26,6 +28,8 @@ foreach(
         UNDEFINED_BEHAVIOR_SANITIZER_ENABLED
         EXECUTABLE_SUFFIX
         RUN_RUNTIME_PROBE
+        INPUT_EXTENSIONS_ENABLED
+        INPUT_DESKTOP_ENABLED
 )
     if(NOT DEFINED ${required_variable})
         message(FATAL_ERROR "${required_variable} is required for installed-consumer validation.")
@@ -49,9 +53,10 @@ endif()
 execute_process(
     COMMAND
         "${CMAKE_COMMAND}" "-DPROJECT_SOURCE_DIR=${PROJECT_SOURCE_DIR}" "-DWORK_DIR=${CONSUMER_BUILD_DIR}/application-manifests"
-        "-DMODULE_DIR=${INSTALL_PREFIX}/${INSTALL_LIBDIR}/cmake/GameWIPApplication" "-DGENERATOR=${GENERATOR}" "-DCXX_COMPILER=${CXX_COMPILER}"
-        "-DCXX_FLAGS=${CXX_FLAGS}" "-DBUILD_TYPE=${BUILD_TYPE}" "-DGAMEWIP_CMAKE_MINIMUM_VERSION=${GAMEWIP_CMAKE_MINIMUM_VERSION}"
-        "-DRUN_RUNTIME_PROBE=${RUN_RUNTIME_PROBE}" -P "${PROJECT_SOURCE_DIR}/cmake/TestGameWIPApplication.cmake"
+        "-DMODULE_DIR=${INSTALL_PREFIX}/${INSTALL_LIBDIR}/cmake/GameWIPApplication" "-DGENERATOR=${GENERATOR}" "-DMAKE_PROGRAM=${MAKE_PROGRAM}"
+        "-DRC_COMPILER=${RC_COMPILER}" "-DCXX_COMPILER=${CXX_COMPILER}" "-DCXX_FLAGS=${CXX_FLAGS}" "-DBUILD_TYPE=${BUILD_TYPE}"
+        "-DGAMEWIP_CMAKE_MINIMUM_VERSION=${GAMEWIP_CMAKE_MINIMUM_VERSION}" "-DRUN_RUNTIME_PROBE=${RUN_RUNTIME_PROBE}" -P
+        "${PROJECT_SOURCE_DIR}/cmake/TestGameWIPApplication.cmake"
     RESULT_VARIABLE manifest_result
     OUTPUT_VARIABLE manifest_output
     ERROR_VARIABLE manifest_error
@@ -67,6 +72,14 @@ endif()
 set(expected_gamewip_headers
     debug/assert/assert.h
     debug/assert/assert_export.h
+    hid/builder.h
+    hid/descriptor.h
+    hid/device.h
+    hid/hid.h
+    hid/report.h
+    hid/types.h
+    hid/usage.h
+    hid/version.h
     filesystem/directory.h
     filesystem/entry.h
     filesystem/file.h
@@ -107,7 +120,7 @@ set(expected_gamewip_headers
     test_support/test_support.h
     test_support/types.h
     unicode/unicode.h
-    desktop/child_surface.h
+    desktop/window/child_surface.h
     desktop/accessibility.h
     desktop/accessibility/actions.h
     desktop/accessibility/collections.h
@@ -119,40 +132,52 @@ set(expected_gamewip_headers
     desktop/accessibility/snapshot_types.h
     desktop/accessibility/text.h
     desktop/accessibility/types.h
-    desktop/clipboard.h
-    desktop/cursor.h
-    desktop/data_transfer.h
-    desktop/description.h
+    desktop/transfer/clipboard.h
+    desktop/window/cursor.h
+    desktop/transfer/types.h
+    desktop/window/description.h
     desktop/dialogs.h
     desktop/display.h
-    desktop/display_info.h
-    desktop/drag_drop.h
-    desktop/events.h
-    desktop/icon_types.h
+    desktop/display/info.h
+    desktop/transfer/drag_drop.h
+    desktop/window/events.h
+    desktop/window/icon_types.h
     desktop/native/win32.h
-    desktop/renderer_bridge.h
+    desktop/window/renderer_bridge.h
     desktop/shell.h
-    desktop/shell_jump_lists.h
-    desktop/shell_notifications.h
-    desktop/shell_registration.h
-    desktop/shell_taskbar.h
-    desktop/shell_tray.h
-    desktop/shell_types.h
+    desktop/shell/jump_lists.h
+    desktop/shell/notifications.h
+    desktop/shell/registration.h
+    desktop/shell/taskbar.h
+    desktop/shell/tray.h
+    desktop/shell/types.h
     desktop/types.h
     desktop/window.h
     desktop/desktop_export.h
     input/frame.h
+    input/decoder.h
     input/input.h
     input/input_export.h
-    input/native/desktop_win32.h
     input/query.h
     input/standard.h
     input/synthetic.h
     input/system.h
     input/types.h
-    input/win32.h
+    action/action.h
+    action/types.h
+    action/action_export.h
 )
 list(SORT expected_gamewip_headers)
+if(INPUT_DESKTOP_ENABLED)
+    list(APPEND expected_gamewip_headers input/desktop/attachment.h input/desktop/input_desktop_export.h)
+    list(SORT expected_gamewip_headers)
+endif()
+if(INPUT_EXTENSIONS_ENABLED)
+    list(APPEND expected_gamewip_headers input/extensions/dualsense/decoder.h)
+    list(APPEND expected_gamewip_headers input/extensions/digitizer/decoder.h)
+    list(APPEND expected_gamewip_headers input/extensions/hid_controls/decoder.h)
+    list(SORT expected_gamewip_headers)
+endif()
 
 file(GLOB_RECURSE installed_gamewip_headers RELATIVE "${INSTALL_PREFIX}/include" "${INSTALL_PREFIX}/include/*")
 list(FILTER installed_gamewip_headers EXCLUDE REGEX "^tracy/")
@@ -210,6 +235,7 @@ function(
         "${build_dir}"
         -G
         "${GENERATOR}"
+        "-DCMAKE_MAKE_PROGRAM=${MAKE_PROGRAM}"
         "-DCMAKE_CXX_COMPILER=${CXX_COMPILER}"
         "-DCMAKE_CXX_FLAGS=${CXX_FLAGS}"
         "-DCMAKE_PREFIX_PATH=${escaped_prefix_path}"
@@ -218,7 +244,12 @@ function(
         "-DGAMEWIP_CONSUMER_LINK_COVERAGE=${COVERAGE_ENABLED}"
         "-DGAMEWIP_CONSUMER_ENABLE_ADDRESS_SANITIZER=${ADDRESS_SANITIZER_ENABLED}"
         "-DGAMEWIP_CONSUMER_ENABLE_UNDEFINED_BEHAVIOR_SANITIZER=${UNDEFINED_BEHAVIOR_SANITIZER_ENABLED}"
+        "-DGAMEWIP_INPUT_EXTENSIONS_ENABLED=${INPUT_EXTENSIONS_ENABLED}"
+        "-DGAMEWIP_INPUT_DESKTOP_ENABLED=${INPUT_DESKTOP_ENABLED}"
     )
+    if(RC_COMPILER)
+        list(APPEND configure_command "-DCMAKE_RC_COMPILER=${RC_COMPILER}")
+    endif()
     if(NOT MULTI_CONFIG)
         list(APPEND configure_command "-DCMAKE_BUILD_TYPE=${BUILD_TYPE}")
     endif()
@@ -261,11 +292,28 @@ endfunction()
 
 run_installed_consumer("${CONSUMER_SOURCE_DIR}" "${CONSUMER_BUILD_DIR}/combined" GameWIPInstalledConsumer "combined" "${INSTALL_PREFIX}")
 
-foreach(
-    package_name
-    IN
-    ITEMS Status Unicode IO FileSystem Terminal Desktop Input Logger Assert TestSupport
+set(installed_consumer_packages
+    Status
+    Unicode
+    HID
+    HIDDevice
+    IO
+    FileSystem
+    Terminal
+    Desktop
+    Input
+    Action
+    Logger
+    Assert
+    TestSupport
 )
+if(INPUT_EXTENSIONS_ENABLED)
+    list(APPEND installed_consumer_packages InputDualSense)
+    list(APPEND installed_consumer_packages InputDigitizer)
+    list(APPEND installed_consumer_packages InputHidControls)
+endif()
+
+foreach(package_name IN LISTS installed_consumer_packages)
     string(TOLOWER "${package_name}" package_directory)
     run_installed_consumer(
         "${CONSUMER_SOURCE_DIR}/isolated"

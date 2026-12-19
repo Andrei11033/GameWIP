@@ -8,9 +8,12 @@
 
 #include "validation/executable_path.h"
 #include "validation/process_arguments.h"
-#include "validation/tests/internal/runner_test_hooks.h"
-#include "validation/tests/runner/platform.h"
 #include "validation/tests/internal/helpers/runner_helpers.h"
+#include "validation/tests/internal/runner_test_hooks.h"
+
+#if defined(_WIN32)
+#include "validation/tests/runner/platform/win32/report_paths.h"
+#endif
 
 #include "test_support/test_support.h"
 

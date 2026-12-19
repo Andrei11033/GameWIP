@@ -251,6 +251,7 @@ void testChildSurfaces(TestSupport::Context &context)
     std::thread wrongThread(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("wrongThread");
             wrongThreadOwnership = surface.ownedByCurrentThread();
             wrongThreadMutation = surface.setPosition({1, 2}).status().code();
             wrongThreadClose = surface.close().status().code();
@@ -485,6 +486,7 @@ void testChildSurfaces(TestSupport::Context &context)
         std::thread destroyer(
             [ownedSurface = std::move(abandoned)] mutable
             {
+                GameWIP::Base::setCurrentThreadName("destroyer");
                 ownedSurface.reset();
             });
         destroyer.join();

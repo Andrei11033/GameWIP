@@ -22,6 +22,7 @@ int runStartGateChild()
             std::jthread workers(
                 [&]
                 {
+                    GameWIP::Base::setCurrentThreadName("workers");
                     TestSupport::runWorkers(
                         4,
                         [&](std::size_t)

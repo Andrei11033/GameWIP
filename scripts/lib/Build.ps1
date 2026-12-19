@@ -71,7 +71,7 @@ function Reset-GameWipPresetBuildTree
     }
 
     Write-GameWipOperationEvent -Phase execute -Step "fresh-$Name" -Severity info -Message "Removing build tree '$relativePresetRoot'."
-    Remove-Item -LiteralPath $presetRoot -Recurse -Force
+    Remove-Item -LiteralPath $presetRoot -Recurse -Force -ProgressAction SilentlyContinue
 }
 
 function Test-GameWipPresetConfigured
@@ -131,7 +131,8 @@ function Invoke-GameWipConfigurePreset
     param(
         [Parameter(Mandatory = $true)][string]$Name,
         [switch]$Fresh,
-        [switch]$Offline
+        [switch]$Offline,
+        [switch]$BuildGame
     )
 
     # Build target-specific CMake arguments and output paths.
@@ -157,6 +158,12 @@ function Invoke-GameWipConfigurePreset
         $toolchainRoot = Get-GameWipBuildTargetToolchainRoot -Target $target
         $arguments += "-D$toolchainRootVariable=$toolchainRoot"
     }
+
+    if ($BuildGame)
+    {
+        $arguments += '-DGAMEWIP_BUILD_GAME=ON'
+    }
+
     $offlineValue = if ($Offline)
     {
         'ON'
@@ -560,6 +567,7 @@ function New-GameWipRuntimeArguments
         [Parameter(Mandatory = $true)][hashtable]$Command,
         [ValidateSet('default', 'trace', 'debug', 'info', 'warn', 'error', 'fatal')][string]$LogLevel = 'default',
         [switch]$InputDebug,
+        [switch]$SensorDebug,
         [switch]$InputDevices,
         [switch]$WindowEvents,
         [string]$InputBackends = ''
@@ -572,6 +580,7 @@ function New-GameWipRuntimeArguments
     {
         $hasRuntimeOptions = (
             $InputDebug -or
+            $SensorDebug -or
             $InputDevices -or
             $WindowEvents -or
             -not [string]::IsNullOrWhiteSpace($InputBackends)
@@ -599,6 +608,11 @@ function New-GameWipRuntimeArguments
         $arguments.Add('--inputDebug') | Out-Null
     }
 
+    if ($SensorDebug)
+    {
+        $arguments.Add('--sensorDebug') | Out-Null
+    }
+
     if ($InputDevices)
     {
         $arguments.Add('--inputDevices') | Out-Null
@@ -622,7 +636,7 @@ function New-GameWipRuntimeArguments
         $selectedBackends = @($InputBackends.Split(',') | ForEach-Object { $_.Trim() })
         $validBackends = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 
-        foreach ($backend in @('rawInput', 'hid', 'xinput', 'gameInput', 'directInput', 'windowMessages'))
+        foreach ($backend in @('rawInput', 'hid', 'xinput', 'gameInput', 'directInput', 'windowMessages', 'precisionTouchpad'))
         {
             $validBackends.Add($backend) | Out-Null
         }
@@ -634,7 +648,7 @@ function New-GameWipRuntimeArguments
 
         if ($selectedBackends.Count -eq 0 -or $hasUnsupportedBackend)
         {
-            throw "Invalid -InputBackends list '$InputBackends'. Use rawInput, hid, xinput, gameInput, directInput, windowMessages, or none."
+            throw "Invalid -InputBackends list '$InputBackends'. Use rawInput, hid, xinput, gameInput, directInput, windowMessages, precisionTouchpad, or none."
         }
 
         if (($selectedBackends -contains 'none' -and $selectedBackends.Count -ne 1) -or
@@ -656,6 +670,7 @@ function Invoke-GameWipProjectCommand
         [string[]]$Arguments = @(),
         [ValidateSet('default', 'trace', 'debug', 'info', 'warn', 'error', 'fatal')][string]$LogLevel = 'default',
         [switch]$InputDebug,
+        [switch]$SensorDebug,
         [switch]$InputDevices,
         [switch]$WindowEvents,
         [string]$InputBackends = '',
@@ -669,6 +684,7 @@ function Invoke-GameWipProjectCommand
             -Command $command `
             -LogLevel $LogLevel `
             -InputDebug:$InputDebug `
+            -SensorDebug:$SensorDebug `
             -InputDevices:$InputDevices `
             -WindowEvents:$WindowEvents `
             -InputBackends $InputBackends)

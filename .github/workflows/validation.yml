@@ -18,6 +18,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GAMEWIP_CLANG_FORMAT_VERSION: 23.1.8
+
 concurrency:
   group: validation-${{ github.ref }}
   cancel-in-progress: true
@@ -425,7 +428,13 @@ jobs:
       - name: Static analysis
         shell: msys2 {0}
         run: |
-          cmake --preset ci-analyze
+          clang_format_version="$(clang-format --version | sed -E 's/.*version ([0-9.]+).*/\1/')"
+          if [[ "$clang_format_version" != "$GAMEWIP_CLANG_FORMAT_VERSION" ]]; then
+            echo "Expected clang-format $GAMEWIP_CLANG_FORMAT_VERSION, found $clang_format_version." >&2
+            exit 1
+          fi
+          clang_format_path="$(cygpath -w "$(command -v clang-format)")"
+          cmake --preset ci-analyze "-DGAMEWIP_CLANG_FORMAT_EXECUTABLE:FILEPATH=$clang_format_path"
           cmake --build build/native/ci-analyze --target static-analysis --parallel
 
       - name: Upload build diagnostics
@@ -475,7 +484,7 @@ jobs:
           python3 -m venv "$quality_python"
           pip_packages=()
           if [[ "${{ needs.change_scope.outputs.needs_cpp }}" == true ]]; then
-            pip_packages+=("clang-format==22.1.8")
+            pip_packages+=("clang-format==${GAMEWIP_CLANG_FORMAT_VERSION}")
           fi
           if [[ "${{ needs.change_scope.outputs.needs_python }}" == true ]]; then
             pip_packages+=("ruff==$(version ruff)")
@@ -581,6 +590,7 @@ jobs:
           $env:PATH = "$qualityPython$([IO.Path]::PathSeparator)$env:PATH"
           ./.github/scripts/WorkflowHelper.Tests.ps1
           ./.github/scripts/ProjectHelper.Tests.ps1
+          ./.github/scripts/CrashDumps.Tests.ps1
           ./.github/scripts/SetupHelper.Tests.ps1
 
       - name: Check changed JSON

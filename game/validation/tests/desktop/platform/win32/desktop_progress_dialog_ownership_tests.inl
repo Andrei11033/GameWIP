@@ -178,6 +178,7 @@ void testProgressDialogExceptionalLifetime(TestSupport::Context &context)
     std::thread foreign(
         [&]
         {
+            GameWIP::Base::setCurrentThreadName("foreign");
             foreignOpen = progress.isOpen();
             foreignOwned = progress.ownedByCurrentThread();
             foreignCancel = progress.hasCancelRequest();
@@ -207,6 +208,7 @@ void testProgressDialogExceptionalLifetime(TestSupport::Context &context)
     std::thread destroyForeign(
         [owned = std::move(deferredOne)] mutable
         {
+            GameWIP::Base::setCurrentThreadName("destroyForeign");
             owned.reset();
         });
     destroyForeign.join();
@@ -225,6 +227,7 @@ void testProgressDialogExceptionalLifetime(TestSupport::Context &context)
     std::thread destroyChain(
         [first = std::move(deferredFirst), second = std::move(deferredSecond)] mutable
         {
+            GameWIP::Base::setCurrentThreadName("destroyChain");
             first.reset();
             second.reset();
         });
