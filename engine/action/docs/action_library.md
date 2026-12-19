@@ -25,6 +25,19 @@ a logical identity need `captureSourceDetails` for the same recovery path.
 Call `wantsTextInput()` to learn whether an active Text binding needs text
 events; the caller enables or disables text capture through Input.
 
+## Threading
+
+`BindingBuilder`, `Profile`, `Processor`, `BindingCapture`, and `BindingSession`
+are externally synchronized; Action does not lock these objects. Concurrent
+access to an instance requires caller-provided synchronization. A
+`BindingSession` and its referenced `Processor` must use the same serialized
+call stream. Processor callbacks run synchronously on the calling thread and
+follow the reentrancy restrictions below. A `BindingBuilder` also requires
+external synchronization with its Profile through `commit()`.
+
+The immutable definition held by a `Map` can be read concurrently, provided
+the same Map object is not assigned or moved while those reads are in progress.
+
 ```cpp
 #include "action/action.h"
 namespace Action = GameWIP::Action;

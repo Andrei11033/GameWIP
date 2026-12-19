@@ -58,12 +58,13 @@ namespace
             static_cast<void>(system.close());
         }
 
-        [[nodiscard]] bool start()
+        [[nodiscard]] bool start(bool captureSourceDetails = false)
         {
             Input::Types::Configuration configuration{};
             configuration.enabledBackends.emplace();
             configuration.captureDeviceStates = false;
             configuration.captureControlStates = true;
+            configuration.captureSourceDetails = captureSourceDetails;
             configuration.enableText = true;
             if(!system.open(configuration).ok() || !source.attach(system).ok())
             {

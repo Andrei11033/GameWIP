@@ -49,6 +49,7 @@ namespace GameWIP::Action
     // ------------------------------------------------------------
 
     /// @brief Fluent builder for one editable profile binding.
+    /// @details Externally synchronized with its Profile. Calls on the builder and access to its Profile must not overlap across threads.
     class ACTION_EXPORT BindingBuilder final
     {
     public:
@@ -112,6 +113,7 @@ namespace GameWIP::Action
     // ------------------------------------------------------------
 
     /// @brief Editable binding data associated with one immutable map.
+    /// @details Externally synchronized; concurrent reads and edits require caller-provided synchronization.
     class ACTION_EXPORT Profile final
     {
     public:
@@ -239,7 +241,7 @@ namespace GameWIP::Action
     /// @brief Evaluates one map and profile against caller-captured Input frames.
     /// @details The Processor does not own or capture Input. Callbacks run synchronously during update and context changes. They may change context
     ///          activation, but must not recursively update, recursively change contexts, or apply a profile during an update or context change.
-    ///          Callbacks must not throw.
+    ///          Calls from separate threads must be externally serialized. Callbacks run on the calling thread and must not throw.
     class ACTION_EXPORT Processor final
     {
     public:
@@ -307,6 +309,7 @@ namespace GameWIP::Action
     // ------------------------------------------------------------
 
     /// @brief Captures discrete controls in press order or a numeric component without editing a profile.
+    /// @details Externally synchronized; calls on one capture instance must not overlap across threads.
     class ACTION_EXPORT BindingCapture final
     {
     public:
@@ -357,7 +360,8 @@ namespace GameWIP::Action
     // ------------------------------------------------------------
 
     /// @brief Captures a control for one binding and optionally applies it to a Processor.
-    /// @details The Processor must outlive the session. Capture keeps the Map's marked binding-capture context active until binding or cancellation.
+    /// @details Externally synchronized with the referenced Processor. Calls through the session and Processor must be serialized, and the Processor
+    ///          must outlive the session. Capture keeps the Map's marked binding-capture context active until binding or cancellation.
     class ACTION_EXPORT BindingSession final
     {
     public:

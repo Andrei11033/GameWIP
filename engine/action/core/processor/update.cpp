@@ -120,6 +120,20 @@ namespace GameWIP::Action
         Internal::advanceGestures(*state_, elapsed.count());
         for(const Input::Types::Event &event : frame.events())
         {
+            if(const auto *elementEvent = std::get_if<Input::Types::ElementEvent>(&event.data))
+            {
+                const Input::Types::ElementState *sourceState = frame.state(elementEvent->id);
+                if(sourceState != nullptr && sourceState->reporting == Input::Types::ReportingMode::Relative &&
+                   sourceState->validity == Input::Types::ValueValidity::Valid && !std::holds_alternative<bool>(sourceState->value) &&
+                   !std::holds_alternative<std::monostate>(sourceState->value))
+                {
+                    // Source-specific relative events may include several reports; the frame state holds their interval sum.
+                    Input::Types::Event accumulatedEvent = event;
+                    std::get<Input::Types::ElementEvent>(accumulatedEvent.data).value = sourceState->value;
+                    Internal::processInputEvent(*state_, accumulatedEvent, devices, !frame.discontinuity());
+                    continue;
+                }
+            }
             Internal::processInputEvent(*state_, event, devices, !frame.discontinuity());
         }
 

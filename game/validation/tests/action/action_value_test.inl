@@ -245,6 +245,56 @@ void testValuesAndText(TestSupport::Context &context)
     static_cast<void>(context.expectTrue(
         "generic value state clears on device disconnect",
         genericState != nullptr && std::holds_alternative<std::monostate>(genericState->value)));
+
+    InputFixture sourceDetailFixture;
+    if(!context.expectTrue("source-detail Input fixture starts", sourceDetailFixture.start(true)))
+    {
+        return;
+    }
+
+    CallbackCounts sourceDetailCallbacks{};
+    Action::ActionDefinition sourceDetailAction{
+        .key = "camera.delta",
+        .kind = Action::Types::ActionKind::Scalar,
+        .settings = {.clampValue = false, .activationThreshold = 0.49F},
+        .callbacks = callbacks(sourceDetailCallbacks),
+    };
+    Action::MapDefinition sourceDetailDefinition = baseDefinition({std::move(sourceDetailAction)});
+    sourceDetailDefinition.bindings.push_back({
+        .actionKey = "camera.delta",
+        .source = valueBinding(
+            sourceDetailFixture
+                .selector("relative-axis", Input::Types::ControlKind::Axis, Input::Types::ValueKind::Float32, Input::Types::ReportingMode::Relative)),
+    });
+
+    auto sourceDetailMapResult = Action::Map::create(std::move(sourceDetailDefinition));
+    if(!context.expectTrue("source-detail relative map is valid", sourceDetailMapResult.ok()))
+    {
+        return;
+    }
+    Action::Map sourceDetailMap = std::move(sourceDetailMapResult).value();
+    const auto sourceDetailActionId = sourceDetailMap.findAction("camera.delta");
+    auto sourceDetailProfile = sourceDetailMap.makeDefaultProfile();
+    if(!context.expectTrue("source-detail relative action and profile resolve", sourceDetailActionId.has_value() && sourceDetailProfile.ok()))
+    {
+        return;
+    }
+    auto sourceDetailProcessorResult = Action::Processor::create(sourceDetailMap, std::move(sourceDetailProfile).value());
+    if(!context.expectTrue("source-detail relative processor is created", sourceDetailProcessorResult.ok()))
+    {
+        return;
+    }
+    Action::Processor sourceDetailProcessor = std::move(sourceDetailProcessorResult).value();
+    static_cast<void>(sourceDetailFixture.source.addRelativeDelta(sourceDetailFixture.relativeAxis, 0.75F));
+    static_cast<void>(sourceDetailFixture.source.addRelativeDelta(sourceDetailFixture.relativeAxis, -0.25F));
+    static_cast<void>(context.expectTrue("source-detail relative reports process", sourceDetailFixture.update(sourceDetailProcessor)));
+
+    const Action::Types::ActionState *sourceDetailState = sourceDetailProcessor.state(*sourceDetailActionId);
+    const auto *sourceDetailValue = sourceDetailState == nullptr ? nullptr : std::get_if<float>(&sourceDetailState->value);
+    static_cast<void>(context.expectTrue(
+        "relative reports use the accumulated frame delta without transient activation",
+        sourceDetailValue != nullptr && std::fabs(*sourceDetailValue - 0.5F) < 0.0001F && sourceDetailState->active &&
+            sourceDetailCallbacks.activated == 1 && sourceDetailCallbacks.deactivated == 0));
 }
 
 /// @brief Restores captured absolute state after profile edits and device reconnects.
