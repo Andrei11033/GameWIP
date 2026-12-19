@@ -18,6 +18,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GAMEWIP_CLANG_FORMAT_VERSION: 22.1.8
+
 concurrency:
   group: validation-${{ github.ref }}
   cancel-in-progress: true
@@ -337,6 +340,16 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-pip
+
+      - name: Install pinned clang-format
+        shell: msys2 {0}
+        run: |
+          formatter_root="$PWD/build/gamewip/tools/managed/clang-format"
+          python -m pip install --disable-pip-version-check --target "$formatter_root" "clang-format==${GAMEWIP_CLANG_FORMAT_VERSION}"
+          formatter="$formatter_root/clang_format/data/bin/clang-format.exe"
+          "$formatter" --version
+          printf 'GAMEWIP_CLANG_FORMAT_EXECUTABLE=%s\n' "$(cygpath -w "$formatter")" >> "$GITHUB_ENV"
 
       - name: Restore locked dependency cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -425,7 +438,7 @@ jobs:
       - name: Static analysis
         shell: msys2 {0}
         run: |
-          cmake --preset ci-analyze
+          cmake --preset ci-analyze "-DGAMEWIP_CLANG_FORMAT_EXECUTABLE:FILEPATH=$GAMEWIP_CLANG_FORMAT_EXECUTABLE"
           cmake --build build/native/ci-analyze --target static-analysis --parallel
 
       - name: Upload build diagnostics
@@ -475,7 +488,7 @@ jobs:
           python3 -m venv "$quality_python"
           pip_packages=()
           if [[ "${{ needs.change_scope.outputs.needs_cpp }}" == true ]]; then
-            pip_packages+=("clang-format==22.1.8")
+            pip_packages+=("clang-format==${GAMEWIP_CLANG_FORMAT_VERSION}")
           fi
           if [[ "${{ needs.change_scope.outputs.needs_python }}" == true ]]; then
             pip_packages+=("ruff==$(version ruff)")
