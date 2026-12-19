@@ -221,9 +221,9 @@ function Get-GameWipDependencyUpdatePlan
         elseif (
             $latestTag.Version -gt $currentTag.Version `
                 -or (
-                    $latestTag.Version -eq $currentTag.Version `
-                        -and $latestTag.Commit -ne $dependency.Commit
-                )
+                $latestTag.Version -eq $currentTag.Version `
+                    -and $latestTag.Commit -ne $dependency.Commit
+            )
         )
         {
             'update available'
