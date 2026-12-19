@@ -1181,7 +1181,7 @@ namespace
                                 },
                         },
                     },
-            };
+        };
         const auto deviceResult = source.addDevice(description);
         if(!context.expectTrue("normalization device adds", deviceResult.ok()))
         {

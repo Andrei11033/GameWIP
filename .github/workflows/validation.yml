@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 env:
-  GAMEWIP_CLANG_FORMAT_VERSION: 22.1.8
+  GAMEWIP_CLANG_FORMAT_VERSION: 23.1.5
 
 concurrency:
   group: validation-${{ github.ref }}
@@ -340,16 +340,6 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-python
-            mingw-w64-ucrt-x86_64-python-pip
-
-      - name: Install pinned clang-format
-        shell: msys2 {0}
-        run: |
-          formatter_root="$PWD/build/gamewip/tools/managed/clang-format"
-          python -m pip install --disable-pip-version-check --target "$formatter_root" "clang-format==${GAMEWIP_CLANG_FORMAT_VERSION}"
-          formatter="$formatter_root/clang_format/data/bin/clang-format.exe"
-          "$formatter" --version
-          printf 'GAMEWIP_CLANG_FORMAT_EXECUTABLE=%s\n' "$(cygpath -w "$formatter")" >> "$GITHUB_ENV"
 
       - name: Restore locked dependency cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -438,7 +428,13 @@ jobs:
       - name: Static analysis
         shell: msys2 {0}
         run: |
-          cmake --preset ci-analyze "-DGAMEWIP_CLANG_FORMAT_EXECUTABLE:FILEPATH=$GAMEWIP_CLANG_FORMAT_EXECUTABLE"
+          clang_format_version="$(clang-format --version | sed -E 's/.*version ([0-9.]+).*/\1/')"
+          if [[ "$clang_format_version" != "$GAMEWIP_CLANG_FORMAT_VERSION" ]]; then
+            echo "Expected clang-format $GAMEWIP_CLANG_FORMAT_VERSION, found $clang_format_version." >&2
+            exit 1
+          fi
+          clang_format_path="$(cygpath -w "$(command -v clang-format)")"
+          cmake --preset ci-analyze "-DGAMEWIP_CLANG_FORMAT_EXECUTABLE:FILEPATH=$clang_format_path"
           cmake --build build/native/ci-analyze --target static-analysis --parallel
 
       - name: Upload build diagnostics
