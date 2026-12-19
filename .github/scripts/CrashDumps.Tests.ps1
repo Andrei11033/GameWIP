@@ -222,7 +222,7 @@ if ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropS
             {
                 @('test core entry')
             }
-            elseif ($Name -eq 'crash-dumps-info')
+            elseif ($Name -eq 'crash-dump-metadata')
             {
                 @("    Executable: $script:linuxReportedExecutable", 'Signal: 11 (SEGV)')
             }
