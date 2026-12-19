@@ -147,6 +147,7 @@ namespace GameWIP::Input::Extensions::Digitizer::Internal
             case Types::ValueKind::Spatial:
                 return Types::NumericStorage::Unknown;
             }
+            return Types::NumericStorage::Unknown;
         }
 
         [[nodiscard]] Types::ComponentInfo positionComponent(
