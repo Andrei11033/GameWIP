@@ -19,7 +19,8 @@ if(GAMEWIP_BUILD_TESTS)
     # The standalone executable exposes focused module selection to developers and CTest.
     add_executable(GameWIPTests standalone_main.cpp)
     target_compile_features(GameWIPTests PRIVATE cxx_std_23)
-    target_link_libraries(GameWIPTests PRIVATE GameWIPTestModules)
+    # Package validation installs every enabled extension, including those without a dedicated test module.
+    target_link_libraries(GameWIPTests PRIVATE GameWIPTestModules GameWIP::InputExtensions)
     gamewip_attach_application_manifest(TARGET GameWIPTests COMMON_CONTROLS_V6 PER_MONITOR_V2)
     set_target_properties(GameWIPTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
     gamewip_copy_runtime_dependencies(GameWIPTests)
