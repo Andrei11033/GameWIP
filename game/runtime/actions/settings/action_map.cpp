@@ -12,7 +12,7 @@ namespace GameWIP::Game::Runtime::Settings
     Action::MapDefinition actionMap(const ActionMapCallbacks &callbacks)
     {
         return {
-            // The runtime has one active context for its application shortcuts.
+            // Binding capture temporarily disables normal application actions.
             .contexts =
                 {
                     {
@@ -21,6 +21,14 @@ namespace GameWIP::Game::Runtime::Settings
                         .priority = 0,
                         .mode = Action::Types::ContextMode::Overlay,
                         .activeByDefault = true,
+                    },
+                    {
+                        .key = "bindingCapture",
+                        .label = "Binding Capture",
+                        .priority = 100,
+                        .mode = Action::Types::ContextMode::Exclusive,
+                        .activeByDefault = false,
+                        .bindingCapture = true,
                     },
                 },
 
@@ -41,9 +49,44 @@ namespace GameWIP::Game::Runtime::Settings
                         .callbacks = callbacks.report,
                         .contexts = {"primary"},
                     },
+                    {
+                        .key = "app.rebindBoolean",
+                        .label = "Rebind Boolean test",
+                        .kind = ActionKind::Button,
+                        .callbacks = callbacks.rebindBoolean,
+                        .contexts = {"primary"},
+                    },
+                    {
+                        .key = "app.showScalar",
+                        .label = "Toggle live input monitor",
+                        .kind = ActionKind::Button,
+                        .callbacks = callbacks.showScalar,
+                        .contexts = {"primary"},
+                    },
+                    {
+                        .key = "app.rebindScalar",
+                        .label = "Rebind Scalar test",
+                        .kind = ActionKind::Button,
+                        .callbacks = callbacks.rebindScalar,
+                        .contexts = {"primary"},
+                    },
+                    {
+                        .key = "test.boolean",
+                        .label = "Boolean test",
+                        .kind = ActionKind::Button,
+                        .callbacks = callbacks.booleanTest,
+                        .contexts = {"primary"},
+                    },
+                    {
+                        .key = "test.scalar",
+                        .label = "Scalar test",
+                        .kind = ActionKind::Scalar,
+                        .settings = {.clampValue = false},
+                        .contexts = {"primary"},
+                    },
                 },
 
-            // Escape exits; Enter reports the current profile.
+            // F1 captures a Boolean, F2 captures a numeric control, and F3 toggles the live input monitor.
             .bindings =
                 {
                     {
@@ -61,6 +104,26 @@ namespace GameWIP::Game::Runtime::Settings
                                 .controls = {Action::Standard::Key::Enter},
                                 .gesture = Binding::Press{},
                             },
+                    },
+                    {
+                        .actionKey = "app.rebindBoolean",
+                        .source = Binding::Chord{.controls = {Action::Standard::Key::F1}, .gesture = Binding::Press{}},
+                    },
+                    {
+                        .actionKey = "app.rebindScalar",
+                        .source = Binding::Chord{.controls = {Action::Standard::Key::F2}, .gesture = Binding::Press{}},
+                    },
+                    {
+                        .actionKey = "app.showScalar",
+                        .source = Binding::Chord{.controls = {Action::Standard::Key::F3}, .gesture = Binding::Press{}},
+                    },
+                    {
+                        .actionKey = "test.boolean",
+                        .source = Binding::Chord{.controls = {Action::Standard::Key::Space}, .gesture = Binding::Press{}},
+                    },
+                    {
+                        .actionKey = "test.scalar",
+                        .source = Binding::Value{.control = Action::Standard::Mouse::Wheel, .sourceComponent = 0},
                     },
                 },
         };

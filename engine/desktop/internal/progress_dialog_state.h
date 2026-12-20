@@ -34,6 +34,7 @@ namespace GameWIP::Desktop::Internal
         // Dialog progress and cancellation
         Types::Dialogs::Progress::Mode mode = Types::Dialogs::Progress::Mode::Indeterminate;
         double progress = 0.0;
+        bool showProgressIndicator = true;
         bool cancelable = false;
         bool blocksOwner = true;
         bool cancelRequested = false;

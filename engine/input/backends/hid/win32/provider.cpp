@@ -638,10 +638,6 @@ namespace GameWIP::Input::Platform::Win32
             {
                 return failure(Code::InvalidArgument);
             }
-            if(provider.devices.size() >= HidProviderState::kMaximumDevices)
-            {
-                return failure(Code::SizeLimitExceeded);
-            }
             if(!nativeInfo.accessible && openedConnection == nullptr && openedRawInputDecoder == nullptr)
             {
                 return failure(Code::Unsupported);
@@ -693,11 +689,6 @@ namespace GameWIP::Input::Platform::Win32
                 {
                     return maximumValues.status();
                 }
-                if(maximumValues.value() > HidProviderState::kMaximumElementsPerDevice)
-                {
-                    return failure(Code::SizeLimitExceeded);
-                }
-
                 std::size_t maximumReportBytes = 0;
                 for(const HidReport &report : descriptor->reports)
                 {
@@ -777,9 +768,9 @@ namespace GameWIP::Input::Platform::Win32
                         {
                             continue;
                         }
-                        if(field.reportCount == 0 || field.reportCount > HidProviderState::kMaximumElementsPerDevice - binding.elements.size())
+                        if(field.reportCount == 0)
                         {
-                            return failure(Code::SizeLimitExceeded);
+                            return failure(Code::InvalidData);
                         }
 
                         const TopLevelUsage topUsage = topLevelUsage(*descriptor, field);
@@ -1582,10 +1573,7 @@ namespace GameWIP::Input::Platform::Win32
                     "Failed to prepare the attached Raw Input HID route");
                 try
                 {
-                    if(provider.rawInputFailedPaths.size() < HidProviderState::kMaximumDevices)
-                    {
-                        provider.rawInputFailedPaths.push_back(result.device.path);
-                    }
+                    provider.rawInputFailedPaths.push_back(result.device.path);
                 }
                 catch(const std::bad_alloc &)
                 {
@@ -1796,20 +1784,6 @@ namespace GameWIP::Input::Platform::Win32
                 {
                     if(!nativeInfo.accessible)
                     {
-                        continue;
-                    }
-                    if(provider.devices.size() >= HidProviderState::kMaximumDevices)
-                    {
-                        if(!provider.sizeLimitReported)
-                        {
-                            recordDroppedRawInputObservations(
-                                writer,
-                                nativeInfo.path,
-                                1,
-                                "HID device was not initialized because the provider device limit was reached",
-                                failure(Code::SizeLimitExceeded));
-                            provider.sizeLimitReported = true;
-                        }
                         continue;
                     }
                     const Status status = queueHidOpenOrRecordDrop(provider, writer, nativeInfo, HidOpenKind::DeviceConnection);
@@ -2328,7 +2302,6 @@ namespace GameWIP::Input::Platform::Win32
         provider.hid.pendingRawInputBytes = 0;
         provider.hid.systemState = nullptr;
         provider.hid.nextDeviceIndex = 0;
-        provider.hid.sizeLimitReported = false;
     }
 
     Status pollHidProvider(HidSystemProviderState &provider, Internal::BackendWriter &writer) noexcept
@@ -2402,8 +2375,6 @@ namespace GameWIP::Input::Platform::Win32
         try
         {
             auto provider = std::make_shared<HidSystemProviderState>();
-            provider->hid.devices.reserve(HidProviderState::kMaximumDevices);
-
             const auto registration = Internal::registerProvider(
                 state,
                 GameWIP::Input::Internal::Backends::Hooks{
@@ -2438,9 +2409,7 @@ namespace GameWIP::Input::Platform::Win32
                 return initialization;
             }
 
-            const std::string_view detail =
-                provider->hid.sizeLimitReported ? std::string_view{"The HID provider limit was reached"} : std::string_view{};
-            return Internal::setBackendStatus(state, Types::BackendKind::Win32Hid, Types::BackendStatus::Enabled, detail);
+            return Internal::setBackendStatus(state, Types::BackendKind::Win32Hid, Types::BackendStatus::Enabled);
         }
         catch(const std::bad_alloc &)
         {

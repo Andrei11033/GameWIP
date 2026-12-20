@@ -22,6 +22,11 @@ namespace GameWIP::Input
         using StatusCode = GameWIP::Status::Types::Code;
         using OperationStatus = GameWIP::Status::Types::Status;
         namespace SystemHelpers = Internal::Helpers;
+
+        template <typename T> void releaseStorage(std::vector<T> &values) noexcept
+        {
+            std::vector<T>{}.swap(values);
+        }
     } // namespace
 
     /// ------------------------------------------------------------
@@ -316,45 +321,50 @@ namespace GameWIP::Input
         impl_->sessionLifetime.reset();
         impl_->open = false;
         impl_->closing = false;
-        impl_->devices.clear();
-        impl_->states.clear();
-        impl_->elementSuppressionCounts.clear();
+        releaseStorage(impl_->providers);
+        releaseStorage(impl_->devices);
+        releaseStorage(impl_->states);
+        releaseStorage(impl_->elementSuppressionCounts);
         impl_->suppressedElementCount = 0;
-        impl_->exposedDevices.clear();
+        releaseStorage(impl_->exposedDevices);
         impl_->exposedDevicesValid = false;
         impl_->exposedDevicesRevision = 0;
-        impl_->deviceAliases.clear();
-        impl_->elementAliases.clear();
-        impl_->elementSourceBindings.clear();
-        impl_->deviceIdentityAliases.clear();
-        impl_->pendingEvents.clear();
-        impl_->pendingCoalescedValueEvents.clear();
-        impl_->coalescedValueEventByElementSlot.clear();
-        impl_->pendingDecoderEvents.clear();
-        impl_->pendingControlObservations.clear();
-        impl_->pendingControlEvents.clear();
-        impl_->pendingValueEvents.clear();
-        impl_->logicalControlGroups.clear();
+        releaseStorage(impl_->deviceAliases);
+        releaseStorage(impl_->elementAliases);
+        releaseStorage(impl_->elementSourceBindings);
+        releaseStorage(impl_->deviceIdentityAliases);
+        releaseStorage(impl_->pendingEvents);
+        releaseStorage(impl_->pendingCoalescedValueEvents);
+        releaseStorage(impl_->coalescedValueEventByElementSlot);
+        releaseStorage(impl_->pendingDecoderEvents);
+        releaseStorage(impl_->pendingControlObservations);
+        releaseStorage(impl_->pendingControlEvents);
+        releaseStorage(impl_->pendingValueEvents);
+        releaseStorage(impl_->logicalControlGroups);
         impl_->logicalControlGroupsRevision = 0;
         impl_->logicalControlGroupsDirty = true;
-        impl_->logicalValueGroups.clear();
-        impl_->logicalValueCandidates.clear();
-        impl_->logicalValueGroupByElementSlot.clear();
+        releaseStorage(impl_->logicalValueGroups);
+        releaseStorage(impl_->logicalValueCandidates);
+        releaseStorage(impl_->logicalValueGroupByElementSlot);
         impl_->logicalValueGroupsRevision = 0;
         impl_->logicalValueGroupsDirty = true;
         impl_->pendingControlAggregationIncomplete = false;
-        impl_->pendingRawReports.clear();
-        impl_->pendingHidFields.clear();
-        impl_->pendingRawReportFieldRanges.clear();
+        releaseStorage(impl_->pendingRawReports);
+        releaseStorage(impl_->pendingHidFields);
+        releaseStorage(impl_->pendingRawReportFieldRanges);
         impl_->captureParsedHidFields = false;
         impl_->decoderProcessedSequence = 0;
         impl_->decoderRawReportCursor = 0;
-        impl_->pendingTextUtf8.clear();
+        std::string{}.swap(impl_->pendingTextUtf8);
         impl_->pendingDecoderFailure = {};
         impl_->captureRawReportsRequested = false;
         impl_->captureDecoderSourceObservations = false;
-        impl_->backendStatuses.clear();
-        impl_->backendPriorities.clear();
+        releaseStorage(impl_->backendStatuses);
+        releaseStorage(impl_->backendPriorities);
+        releaseStorage(impl_->invalidReportFailures);
+        releaseStorage(impl_->backendFailureDetails);
+        impl_->textEnabled = false;
+        impl_->configuration = {};
         impl_->nextBackendRegistrationOrder = 1;
         impl_->health.activeDeviceCount = 0;
         return GameWIP::Status::Types::Result<void>::success();

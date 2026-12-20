@@ -56,6 +56,7 @@ void testShellRegistrationApplicationOwnership(TestSupport::Context &context, co
                         static_cast<void>(removeApplicationFixture());
                     }};
 
+    LONG seedError = ERROR_SUCCESS;
     const auto seedApplication = [&](bool withOwner)
     {
         HKEY application = nullptr;
@@ -73,6 +74,7 @@ void testShellRegistrationApplicationOwnership(TestSupport::Context &context, co
 
         if(created != ERROR_SUCCESS || application == nullptr)
         {
+            seedError = created;
             if(application != nullptr)
             {
                 RegCloseKey(application);
@@ -94,6 +96,7 @@ void testShellRegistrationApplicationOwnership(TestSupport::Context &context, co
                 static_cast<DWORD>((foreignOwnerWide.size() + 1) * sizeof(wchar_t)));
         }
         RegCloseKey(application);
+        seedError = ownerResult;
         return ownerResult == ERROR_SUCCESS;
     };
 
@@ -110,8 +113,17 @@ void testShellRegistrationApplicationOwnership(TestSupport::Context &context, co
     };
 
     // Reject foreign and unowned application records without mutating them.
-    if(!context.expectTrue("foreign application fixture seeds", seedApplication(true)))
+    const bool seeded = seedApplication(true);
+    if(!seeded)
     {
+        if(seedError == ERROR_ACCESS_DENIED)
+        {
+            context.skip("application registration ownership", "the current account cannot write its HKCU shell registration keys");
+        }
+        else
+        {
+            context.fail("foreign application fixture seeds", std::format("Win32 error {}", seedError));
+        }
         return;
     }
 

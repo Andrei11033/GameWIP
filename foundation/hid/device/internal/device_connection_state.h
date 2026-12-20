@@ -24,6 +24,7 @@ namespace GameWIP::HID::Internal
         // Queued request
         std::uint64_t id = 0;
         std::vector<std::byte> bytes{};
+        bool write = false;
     };
 
     struct FeatureReportResult
@@ -32,6 +33,7 @@ namespace GameWIP::HID::Internal
         std::uint64_t id = 0;
         GameWIP::Status::Types::Status status{};
         std::vector<std::byte> bytes{};
+        bool write = false;
     };
 
     /// ------------------------------------------------------------

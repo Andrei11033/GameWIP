@@ -76,11 +76,21 @@ non-null, that @c Window must outlive the dialog's whole open lifetime, through 
 
 Determinate mode maps [0, 1] to a stable native range. Indeterminate mode shows the native marquee while retaining the
 last numeric value, which returns on switching back. Title, heading, message, mode, and value can change while open.
+Set `Progress::Description::showProgressIndicator` to `false` for a text-only
+live presentation. The mode and value setters remain valid and retain their
+values, but no progress control is created or displayed. The default is `true`.
 
 When cancellation is enabled, the Cancel button and native close affordance set
 a sticky request without closing the dialog or cancelling work; @c clearCancelRequest() clears it. The application
 owns the work and decides when to call @c close(). A successful close fully
 resets the object for reopening.
+
+`ProgressDialog` is modeless so the application can keep updating its text
+while it is open. The fixed `Dialogs::showMessage()` and `Dialogs::showPrompt()`
+presentations are modal and return a final result when dismissed; they are not
+intended for continuously refreshed values. Set `blocksOwner` when a live
+modeless dialog should disable interaction with its owner while the event loop
+continues to run.
 
 Progress creates no worker thread or second event loop: keep pumping @c Desktop::Events on the owner thread and
 apply worker updates there through application-owned synchronization.

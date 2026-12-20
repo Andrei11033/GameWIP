@@ -299,8 +299,11 @@ namespace
         }
         Diagnostics::logInputDevices(input.system, options.inputDevices);
 
-        Logger::info(LogArea::Runtime, "Runtime started; press Escape or Alt+F4 to exit, or Enter to log Action bindings");
-        GameWIP::Game::Runtime::Profiling::message("Runtime started; press Escape or Alt+F4 to exit, or Enter to log Action bindings");
+        Logger::info(
+            LogArea::Runtime,
+            "Runtime started; Escape or Alt+F4 exits, Enter logs bindings, F1 rebinds Boolean, F2 rebinds Scalar, F3 toggles live input monitor");
+        GameWIP::Game::Runtime::Profiling::message(
+            "Runtime started; Escape or Alt+F4 exits, Enter logs bindings, F1 rebinds Boolean, F2 rebinds Scalar, F3 toggles live input monitor");
 
         // Run the event loop and report its outcome.
         const auto runStart = std::chrono::steady_clock::now();

@@ -153,6 +153,17 @@ namespace GameWIP::Action::Types
             Shadowed
         };
 
+        /// @brief Aggregate live runtime state for one profile binding.
+        struct RuntimeState
+        {
+            Status status = Status::ControlUnavailable; ///< Current descriptor and context resolution.
+            bool active = false;                        ///< True when the binding is active on at least one matched device.
+            bool rawActive = false;                     ///< True when its controls satisfy the binding before gesture timing.
+            std::size_t matchedDeviceCount = 0;         ///< Number of device runtimes currently resolved for this binding.
+            std::size_t activeDeviceCount = 0;          ///< Number of matched devices where the binding is active.
+            std::size_t shadowedDeviceCount = 0;        ///< Number of matched devices shadowed by a more-specific chord.
+        };
+
         /// @brief Deadzone geometry applied to numeric input values.
         enum class DeadzoneMode : std::uint8_t
         {

@@ -89,6 +89,18 @@ namespace GameWIP::HID
 
         [[nodiscard]] std::uint64_t readBits(std::span<const std::byte> bytes, std::uint64_t bitOffset, std::uint32_t bitCount) noexcept
         {
+            if((bitOffset % 8U) == 0 && (bitCount % 8U) == 0)
+            {
+                std::uint64_t value = 0;
+                const std::size_t byteOffset = static_cast<std::size_t>(bitOffset / 8U);
+                const std::size_t byteCount = static_cast<std::size_t>(bitCount / 8U);
+                for(std::size_t index = 0; index < byteCount; ++index)
+                {
+                    value |= static_cast<std::uint64_t>(std::to_integer<std::uint8_t>(bytes[byteOffset + index])) << (index * 8U);
+                }
+                return value;
+            }
+
             std::uint64_t value = 0;
             for(std::uint32_t bit = 0; bit < bitCount; ++bit)
             {

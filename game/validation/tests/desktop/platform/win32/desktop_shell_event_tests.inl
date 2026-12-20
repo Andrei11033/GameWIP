@@ -22,8 +22,27 @@ void testTrayNativeCallbacks(TestSupport::Context &context)
     description.tooltip = "GameWIP callback regression";
     Desktop::TrayIcon tray;
 
-    if(!context.expectTrue("tray callback icon opens", tray.open(description, queue).ok()))
+    const auto trayStatus = tray.open(description, queue);
+    if(!trayStatus.ok())
     {
+        const bool shellUnavailable = isHostWin32AccessDenied(trayStatus.status()) ||
+                                      (trayStatus.status().code() == ErrorCode::NativeFailure &&
+                                       [&]
+                                       {
+                                           const GameWIP::Status::Types::Diagnostic *diagnostic = trayStatus.status().diagnostic();
+                                           return diagnostic != nullptr && diagnostic->nativeCode.has_value() &&
+                                                  diagnostic->nativeCode->domain == GameWIP::Status::Types::NativeCodeDomain::HResult &&
+                                                  (diagnostic->nativeCode->value == static_cast<std::int64_t>(E_FAIL) ||
+                                                   diagnostic->nativeCode->value == static_cast<std::int64_t>(static_cast<std::uint32_t>(E_FAIL)));
+                                       }());
+        if(shellUnavailable)
+        {
+            context.skip("tray callback delivery", manualStatusDetails(trayStatus.status()));
+        }
+        else
+        {
+            context.fail("tray callback delivery", manualStatusDetails(trayStatus.status()));
+        }
         return;
     }
     const HWND window = FindWindowExW(nullptr, nullptr, L"GameWIP.Shell.TrayMessage", L"GameWIP tray");

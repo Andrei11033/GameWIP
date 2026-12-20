@@ -7,12 +7,16 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include <windows.h>
+#include <GameInput.h>
 
 namespace GameWIP::Input::Internal::Backends::GameInput::Win32
 {
+    namespace GameInputApi = ::GameInput::v1;
+
     using ::GameWIP::Input::Internal::Win32::DeviceRegistry;
 
     struct GameInputDeviceEvent
@@ -31,6 +35,11 @@ namespace GameWIP::Input::Internal::Backends::GameInput::Win32
         std::uint16_t keyboardElementCount = 0;
         bool hasGamepad = false;
         bool mouseHasTotals = false;
+        std::vector<float> controllerAxes{};
+        std::unique_ptr<bool[]> controllerButtons{};
+        std::size_t controllerButtonCapacity = 0;
+        std::vector<GameInputApi::GameInputSwitchPosition> controllerSwitches{};
+        std::vector<GameInputApi::GameInputKeyState> keyboardKeys{};
     };
 
     struct ProviderState : DeviceRegistry
@@ -41,8 +50,7 @@ namespace GameWIP::Input::Internal::Backends::GameInput::Win32
         using GameInputDeviceState = ::GameWIP::Input::Internal::Backends::GameInput::Win32::GameInputDeviceState;
         using GameInputDeviceEvent = ::GameWIP::Input::Internal::Backends::GameInput::Win32::GameInputDeviceEvent;
 
-        static constexpr std::size_t kMaximumGameInputDevices = 64;
-        static constexpr std::size_t kGameInputEventCapacity = kMaximumGameInputDevices * 2;
+        static constexpr std::size_t kGameInputEventCapacity = 128; ///< Bounds queued callback notifications while enumeration recovers overflow.
 
         bool gameInputEnabled = false;
         std::vector<GameInputDeviceState> gameInputDevices{};

@@ -162,6 +162,7 @@ namespace GameWIP::Desktop
             candidate->ownerId = ownerState != nullptr ? ownerState->id : Types::WindowId{};
             candidate->mode = description.presentationMode;
             candidate->progress = description.progress;
+            candidate->showProgressIndicator = description.showProgressIndicator;
             candidate->cancelable = description.cancelable;
             candidate->blocksOwner = description.blocksOwner;
             candidate->cancelRequested = false;

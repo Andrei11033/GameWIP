@@ -122,18 +122,21 @@ connection.close();
 Reuse the buffers in a hot path. Check every returned status; an opened
 interface may expose reports unsupported by a given native transport operation.
 
-Feature-report requests allocate their bounded queues and start one worker only
-when the first request is accepted. A successful request is delivered through
-`pollFeatureReport`; queue saturation returns `ResourceBusy`, and queue or
-worker creation failures are returned by `requestFeatureReport`. `close` stops
-the worker, waits for any active native request to finish, and discards queued
-requests and unread completions.
+Feature-report operations allocate their bounded queues and start one worker
+only when the first request is accepted. Use `requestFeatureReport()` to read
+one report by ID or `requestFeatureReportWrite()` to write a complete validated
+report. Both return request IDs and complete through `pollFeatureReport()`.
+Queue saturation returns `ResourceBusy`, and queue or worker creation failures
+are returned by the request call. `close` stops the worker, waits for any active
+native operation to finish, and discards queued requests and unread
+completions.
 
 `pollFeatureReport()` returns a completion record for the oldest completed
 request. The outer result reports whether polling succeeded; inspect
-`completion.operationStatus` for the native request result and use
-`completion.bytesWritten` to bound the returned bytes. A report completion may
-fail even when the poll itself succeeds.
+`completion.operationStatus` for the native operation result. For reads,
+`completion.bytesWritten` bounds the bytes copied to the supplied destination.
+For writes, it reports how many bytes were sent and the destination is unused.
+A report completion may fail even when the poll itself succeeds.
 
 Windows user-mode HID APIs expose preparsed capabilities rather than the raw
 report descriptor. Native capability layouts retain field metadata but do not

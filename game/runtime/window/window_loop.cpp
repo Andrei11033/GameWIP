@@ -209,7 +209,7 @@ namespace GameWIP::Game::Runtime
                 }
 
                 // Report profile requests after Action callbacks finish.
-                RuntimeInternal::reportActionRequests(actions);
+                RuntimeInternal::reportActionRequests(actions, window, inputFrame, devices.value(), elapsed);
             }
 
             // Stop on a pump failure, an Action exit request, or a Window close request.

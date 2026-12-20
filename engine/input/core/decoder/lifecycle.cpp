@@ -16,6 +16,11 @@ namespace GameWIP::Input
         using GameWIP::Status::Types::Status;
         using StatusCode = GameWIP::Status::Types::Code;
 
+        template <typename T> void releaseStorage(std::vector<T> &values) noexcept
+        {
+            std::vector<T>{}.swap(values);
+        }
+
         [[nodiscard]] OperationResult failure(StatusCode code) noexcept
         {
             return OperationResult::failure(Status(code));
@@ -152,16 +157,30 @@ namespace GameWIP::Input
                 iterator->decoder->stop();
                 iterator->started = false;
             }
-            iterator->featureTransports.clear();
-            iterator->pendingFeatureRequests.clear();
-            iterator->completedFeatureReports.clear();
-            iterator->featureViews.clear();
-            iterator->nativeSuppressions.clear();
-            iterator->deviceMetadata.clear();
-            iterator->standardIds.clear();
+            releaseStorage(iterator->proposals);
+            releaseStorage(iterator->elements);
+            releaseStorage(iterator->featureTransports);
+            releaseStorage(iterator->pendingFeatureRequests);
+            releaseStorage(iterator->completedFeatureReports);
+            releaseStorage(iterator->featureViews);
+            releaseStorage(iterator->nativeSuppressions);
+            releaseStorage(iterator->deviceMetadata);
+            releaseStorage(iterator->standardIds);
             iterator->outstandingFeatureRequests = 0;
         }
-        failures_.clear();
+        releaseStorage(proposalBatches_);
+        releaseStorage(sources_);
+        releaseStorage(elements_);
+        releaseStorage(elementRecordsBySlot_);
+        releaseStorage(sourceChanges_);
+        releaseStorage(elementChanges_);
+        releaseStorage(observations_);
+        releaseStorage(suppressedObservations_);
+        releaseStorage(entrySuppressedObservations_);
+        releaseStorage(entryObservations_);
+        releaseStorage(rawReports_);
+        releaseStorage(rawReportsWithoutFields_);
+        releaseStorage(failures_);
     }
 
     GameWIP::Status::Types::Result<void> Decoder::start() noexcept

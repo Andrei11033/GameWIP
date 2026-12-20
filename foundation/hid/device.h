@@ -44,19 +44,19 @@ namespace GameWIP::HID::Types
     /// Feature-report requests
     /// ------------------------------------------------------------
 
-    /// @brief Bounds for queued Feature-report reads.
+    /// @brief Bounds for queued Feature-report operations.
     struct DeviceConfiguration
     {
-        std::size_t maximumPendingFeatureRequests = 8; ///< Maximum queued, active, and completed requests.
+        std::size_t maximumPendingFeatureRequests = 8; ///< Maximum queued, active, and completed operations.
         std::size_t maximumFeatureReportBytes = 4096;  ///< Maximum bytes retained for one report.
     };
 
-    /// @brief Result of an asynchronously completed Feature-report read.
+    /// @brief Result of an asynchronously completed Feature-report operation.
     struct FeatureReportCompletion
     {
-        std::uint64_t requestId = 0;                      ///< Request token returned by requestFeatureReport.
+        std::uint64_t requestId = 0;                      ///< Request token returned by a Feature-report request.
         GameWIP::Status::Types::Status operationStatus{}; ///< Device operation status; may be a failure.
-        std::size_t bytesWritten = 0;                     ///< Bytes copied to the caller's destination.
+        std::size_t bytesWritten = 0;                     ///< Bytes read into the caller's destination or written to the device.
     };
 } // namespace GameWIP::HID::Types
 
@@ -132,7 +132,13 @@ namespace GameWIP::HID
         /// @details The first accepted request allocates queue storage and starts one worker for this connection.
         [[nodiscard]] GameWIP::Status::Types::Result<std::uint64_t> requestFeatureReport(std::uint8_t reportId) noexcept;
 
-        /// @brief Copies the oldest completed Feature report, or returns WouldBlock.
+        /// @brief Queues a bounded asynchronous Feature-report write.
+        /// @param report Complete Feature report, including its report ID when the descriptor uses report IDs.
+        /// @details The report is validated and copied before the request is accepted. Poll its completion with pollFeatureReport().
+        [[nodiscard]] GameWIP::Status::Types::Result<std::uint64_t> requestFeatureReportWrite(std::span<const std::byte> report) noexcept;
+
+        /// @brief Copies the oldest completed Feature operation, or returns WouldBlock.
+        /// @details Successful reads copy report bytes to destination. Successful writes report their written byte count without copying bytes.
         [[nodiscard]] GameWIP::Status::Types::Result<Types::FeatureReportCompletion> pollFeatureReport(std::span<std::byte> destination) noexcept;
 
     private:

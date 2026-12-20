@@ -256,6 +256,25 @@ void testProgressDialogNativeLifecycle(TestSupport::Context &context)
     static_cast<void>(context.expectEq("closed ProgressDialog unregisters", std::size_t{0}, Win32TestHooks::activeProgressDialogCount()));
     static_cast<void>(context.expectEq("closed ProgressDialog releases class", std::size_t{0}, Win32TestHooks::progressDialogClassReferenceCount()));
 
+    Desktop::ProgressDialog textOnly;
+    auto textOnlyDescription = progressDescription();
+    textOnlyDescription.showProgressIndicator = false;
+    textOnlyDescription.presentationMode = ProgressTypes::Mode::Indeterminate;
+    if(!context.expectTrue("ProgressDialog opens without a progress indicator", textOnly.open(textOnlyDescription).ok()))
+    {
+        return;
+    }
+    const auto textOnlySnapshot = Win32TestHooks::inspectProgressDialog(textOnly);
+    static_cast<void>(context.expectTrue("indicator-free ProgressDialog still owns a native window", textOnlySnapshot.nativeWindow));
+    static_cast<void>(context.expectEq("indicator-free ProgressDialog has no progress control", 0U, textOnlySnapshot.progressBounds.width));
+    static_cast<void>(context.expectEq("indicator-free ProgressDialog has no progress range", 0, textOnlySnapshot.rangeMaximum));
+    static_cast<void>(
+        context.expectTrue("indicator-free ProgressDialog accepts mode updates", textOnly.setMode(ProgressTypes::Mode::Determinate).ok()));
+    static_cast<void>(context.expectTrue("indicator-free ProgressDialog accepts value updates", textOnly.setProgress(0.5).ok()));
+    static_cast<void>(context.expectTrue("indicator-free close gesture is received", Win32TestHooks::requestProgressDialogClose(textOnly).ok()));
+    static_cast<void>(context.expectTrue("indicator-free close gesture requests close", textOnly.hasCancelRequest()));
+    static_cast<void>(context.expectTrue("indicator-free ProgressDialog closes after request", textOnly.close().ok()));
+
     if(!context.expectTrue("ProgressDialog reopens after close", progress.open(description).ok()))
     {
         return;

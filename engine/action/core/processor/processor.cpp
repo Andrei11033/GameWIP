@@ -150,6 +150,31 @@ namespace GameWIP::Action
         return runtime.status;
     }
 
+    Result<Types::Binding::RuntimeState> Processor::bindingState(Types::Binding::Id binding) const noexcept
+    {
+        if(state_ == nullptr || state_->profile.state_ == nullptr)
+        {
+            return Result<Types::Binding::RuntimeState>::failure(failure(Code::NotOpen));
+        }
+
+        const auto index = Internal::Helpers::bindingIndex(*state_->profile.state_, binding);
+        if(!index.has_value() || *index >= state_->bindings.size())
+        {
+            return Result<Types::Binding::RuntimeState>::failure(failure(Code::NotFound));
+        }
+
+        const Internal::BindingRuntime &runtime = state_->bindings[*index];
+        Types::Binding::RuntimeState result{.status = bindingStatus(binding), .matchedDeviceCount = runtime.devices.size()};
+        for(const Internal::BindingDeviceRuntime &device : runtime.devices)
+        {
+            result.activeDeviceCount += static_cast<std::size_t>(device.active);
+            result.shadowedDeviceCount += static_cast<std::size_t>(device.shadowed);
+            result.rawActive |= device.rawActive;
+        }
+        result.active = result.activeDeviceCount != 0;
+        return Result<Types::Binding::RuntimeState>::success(result);
+    }
+
     Result<void> Processor::setBindingCaptureActive(bool active)
     {
         if(state_ == nullptr || state_->map == nullptr)
@@ -293,8 +318,19 @@ namespace GameWIP::Action
             }
 
             state_->bindings = std::move(bindings);
+            state_->eventRoutesDirty = true;
             state_->profile = std::move(profile);
             state_->profileState = state_->profile.state_.get();
+
+            // Resolve edited bindings against the last known Input snapshot so status and held
+            // action state do not remain stale until another frame arrives.
+            if(state_->hasLatestInputSnapshot)
+            {
+                Internal::resolveBindings(*state_, state_->latestDevices, state_->latestDeviceRevision);
+                Internal::synchronizeAbsoluteControlStates(*state_, state_->latestElementStates, state_->latestControlStates, true);
+                Internal::updateBindingTransitions(*state_, 0, false);
+                Internal::refreshAllActions(*state_);
+            }
             return Result<void>::success();
         }
         catch(const std::bad_alloc &)

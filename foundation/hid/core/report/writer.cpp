@@ -70,6 +70,17 @@ namespace GameWIP::HID
 
         void writeBits(std::span<std::byte> bytes, std::uint64_t bitOffset, std::uint32_t bitCount, std::uint64_t value) noexcept
         {
+            if((bitOffset % 8U) == 0 && (bitCount % 8U) == 0)
+            {
+                const std::size_t byteOffset = static_cast<std::size_t>(bitOffset / 8U);
+                const std::size_t byteCount = static_cast<std::size_t>(bitCount / 8U);
+                for(std::size_t index = 0; index < byteCount; ++index)
+                {
+                    bytes[byteOffset + index] = static_cast<std::byte>((value >> (index * 8U)) & 0xFFU);
+                }
+                return;
+            }
+
             for(std::uint32_t bit = 0; bit < bitCount; ++bit)
             {
                 const std::uint64_t destinationBit = bitOffset + bit;

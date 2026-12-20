@@ -85,6 +85,11 @@ void testClipboardMultiFormatAndFailures(TestSupport::Context &context)
         Transfer::TextView{"multi-format"},
         Transfer::CustomView{"GameWIP.Validation.Second", secondBytes}};
     const auto write = Clipboard::write(items);
+    if(!write.ok() && isHostWin32AccessDenied(write.status()))
+    {
+        context.skip("native Clipboard multi-format and failure checks", manualStatusDetails(write.status()));
+        return;
+    }
     if(context.expectTrue("several custom formats plus text publish", write.ok()))
     {
         static_cast<void>(context.expectEq("all multi-format items publish", items.size(), write.value().formatsPublished));

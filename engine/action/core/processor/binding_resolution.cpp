@@ -435,6 +435,40 @@ namespace GameWIP::Action::Internal
             }
         }
 
+        if(descriptorsChanged || state.eventRoutesDirty)
+        {
+            std::unordered_map<Input::Types::ElementId, std::vector<EventControlRoute>, ElementRouteHash> routesByElement{};
+            std::unordered_map<Input::Types::DeviceId, std::vector<EventControlRoute>, DeviceRouteHash> routesByDevice{};
+            std::size_t controlCount = 0;
+            for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
+            {
+                if(state.profileState->bindings[bindingIndex].enabled)
+                {
+                    controlCount += state.bindings[bindingIndex].controls.size();
+                }
+            }
+            routesByElement.reserve(controlCount);
+            routesByDevice.reserve(controlCount);
+            for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
+            {
+                if(!state.profileState->bindings[bindingIndex].enabled)
+                {
+                    continue;
+                }
+                const BindingRuntime &binding = state.bindings[bindingIndex];
+                for(std::size_t controlIndex = 0; controlIndex < binding.controls.size(); ++controlIndex)
+                {
+                    const ResolvedControl &control = binding.controls[controlIndex];
+                    const EventControlRoute route{.bindingIndex = bindingIndex, .controlIndex = controlIndex};
+                    routesByElement[control.ref.element].push_back(route);
+                    routesByDevice[control.ref.device].push_back(route);
+                }
+            }
+            state.routesByElement.swap(routesByElement);
+            state.routesByDevice.swap(routesByDevice);
+            state.eventRoutesDirty = false;
+        }
+
         state.deviceRevision = revision;
         state.descriptorsResolved = true;
     }

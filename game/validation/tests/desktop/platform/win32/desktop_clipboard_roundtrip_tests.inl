@@ -15,6 +15,11 @@ void testClipboardRoundTrips(TestSupport::Context &context)
 
     constexpr std::string_view text = "Clipboard UTF-8: caf\xC3\xA9 \xF0\x9F\x98\x80";
     const auto textWrite = Clipboard::writeText(text);
+    if(!textWrite.ok() && isHostWin32AccessDenied(textWrite.status()))
+    {
+        context.skip("native Clipboard round trips", manualStatusDetails(textWrite.status()));
+        return;
+    }
     if(context.expectTrue("UTF-8 text publishes", textWrite.ok()))
     {
         static_cast<void>(context.expectEq("single text write publishes all", ClipboardTypes::CommitState::Published, textWrite.value().commitState));

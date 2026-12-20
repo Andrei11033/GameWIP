@@ -41,7 +41,11 @@ namespace GameWIP::Action::Internal
     void refreshAllActions(ProcessorState &state);
 
     // Frame and context processing
-    void synchronizeAbsoluteControlStates(ProcessorState &state, const Input::Types::Frame &frame, bool force);
+    void synchronizeAbsoluteControlStates(
+        ProcessorState &state,
+        std::span<const Input::Types::ElementState> elementStates,
+        std::span<const Input::Types::ControlState> controlStates,
+        bool force);
     void updateThresholds(const Types::Binding::Info &info, BindingRuntime &binding, bool contextEffective, Input::Types::EventCause cause);
     void emitTriggered(
         ProcessorState &state,

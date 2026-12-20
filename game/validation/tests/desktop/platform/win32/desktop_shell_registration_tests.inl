@@ -99,8 +99,16 @@ void testShellRegistrationOwnership(TestSupport::Context &context, const std::fi
         const std::string kind = file ? "file" : "URI";
         const auto first = registerOwner(owner, RegistrationTypes::ConflictPolicy::Coexist, action);
 
-        if(!context.expectTrue(kind + " registration creates", first.ok()))
+        if(!first.ok())
         {
+            if(first.status().code() == ErrorCode::PermissionDenied)
+            {
+                context.skip(kind + " registration ownership", manualStatusDetails(first.status()));
+            }
+            else
+            {
+                context.fail(kind + " registration ownership", manualStatusDetails(first.status()));
+            }
             continue;
         }
 

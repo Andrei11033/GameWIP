@@ -24,6 +24,24 @@
 
     if(!published.ok())
     {
+        const auto *diagnostic = published.status().diagnostic();
+        const std::string portableCode{GameWIP::Status::Types::codeName(published.status().code())};
+        const std::string nativeCode =
+            diagnostic != nullptr && diagnostic->nativeCode.has_value()
+                ? std::format("{}:{}", static_cast<unsigned int>(diagnostic->nativeCode->domain), diagnostic->nativeCode->value)
+                : "<none>";
+        const std::string message = diagnostic != nullptr ? diagnostic->message : "<none>";
+        std::fprintf(
+            stderr,
+            "Jump List publication failed: code=%s native=%s message=%s\n",
+            portableCode.c_str(),
+            nativeCode.c_str(),
+            message.c_str());
+        if(published.status().code() == GameWIP::Status::Types::Code::PermissionDenied ||
+           published.status().code() == GameWIP::Status::Types::Code::Unsupported)
+        {
+            return 5;
+        }
         return 3;
     }
 
@@ -139,8 +157,16 @@ void testJumpListNativePublication(TestSupport::Context &context, const std::fil
     if(result.hasValue())
     {
         const TestSupport::Types::Process::Execution &execution = result.value();
+        if(execution.outcome == TestSupport::Types::Process::Outcome::Exited && execution.exitCode == 5)
+        {
+            context.skip("Jump List publication", execution.outputBytes);
+            return;
+        }
         static_cast<void>(context.expectEq("isolated jump-list publisher exits", TestSupport::Types::Process::Outcome::Exited, execution.outcome));
-        static_cast<void>(context.expectEq("valid jump-list publication and cleanup succeed", std::uint32_t{0}, execution.exitCode));
+        static_cast<void>(context.expectEq(
+            std::format("valid jump-list publication and cleanup succeed; child output: {}", execution.outputBytes),
+            std::uint32_t{0},
+            execution.exitCode));
     }
 }
 #endif

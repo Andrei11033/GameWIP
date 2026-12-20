@@ -21,6 +21,12 @@ namespace GameWIP::Input
         using StatusCode = GameWIP::Status::Types::Code;
         using OperationStatus = GameWIP::Status::Types::Status;
         namespace SystemHelpers = Internal::Helpers;
+
+        template <typename T> void releaseStorage(std::vector<T> &values) noexcept
+        {
+            std::vector<T>{}.swap(values);
+        }
+
         struct LogicalControlPublicationGuard
         {
             Internal::SystemState &state;
@@ -372,9 +378,11 @@ namespace GameWIP::Input
             }
             else
             {
-                destination.elementChanges_.clear();
-                destination.componentOffsets_.clear();
-                destination.componentChanges_.clear();
+                releaseStorage(destination.states_);
+                releaseStorage(destination.sourceEvents_);
+                releaseStorage(destination.elementChanges_);
+                releaseStorage(destination.componentOffsets_);
+                releaseStorage(destination.componentChanges_);
             }
 
             destination.controlStates_.clear();
@@ -479,6 +487,14 @@ namespace GameWIP::Input
                     }
                 }
             }
+            else
+            {
+                releaseStorage(destination.controlStates_);
+            }
+            if(!captureDeviceStates)
+            {
+                releaseStorage(destination.deviceStates_);
+            }
             destination.sequence_ = impl_->nextSequence++;
             destination.deviceRevision_ = impl_->deviceRevision;
             destination.capturedAt_ = Types::Clock::now();
@@ -558,10 +574,18 @@ namespace GameWIP::Input
             }
             else
             {
-                destination.rawReports_.clear();
-                impl_->pendingRawReports.clear();
+                releaseStorage(destination.rawReports_);
+                releaseStorage(impl_->pendingRawReports);
             }
-            destination.textUtf8_.swap(impl_->pendingTextUtf8);
+            if(impl_->textEnabled)
+            {
+                destination.textUtf8_.swap(impl_->pendingTextUtf8);
+            }
+            else
+            {
+                std::string{}.swap(destination.textUtf8_);
+                std::string{}.swap(impl_->pendingTextUtf8);
+            }
 
             impl_->commitLogicalValueState();
 

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,14 +22,21 @@ namespace GameWIP::Input::Platform::Win32
 
     [[nodiscard]] GameWIP::Status::Types::Status registerRawInputCollection(AttachmentState &attachment, USHORT usagePage, USHORT usage, DWORD flags)
     {
-        const auto registeredCollections = std::span{attachment.rawInput.registeredCollections}.first(attachment.rawInput.registeredCollectionCount);
-        const auto registered = std::ranges::find(registeredCollections, std::pair<USHORT, USHORT>{usagePage, usage});
-        if(registered != registeredCollections.end())
+        const auto collection = std::pair<USHORT, USHORT>{usagePage, usage};
+        if(std::ranges::find(attachment.rawInput.registeredCollections, collection) != attachment.rawInput.registeredCollections.end())
         {
             return GameWIP::Status::Types::Status{};
         }
 
-        if(attachment.rawInput.registeredCollectionCount >= attachment.rawInput.registeredCollections.size())
+        try
+        {
+            attachment.rawInput.registeredCollections.push_back(collection);
+        }
+        catch(const std::bad_alloc &)
+        {
+            return status(Code::OutOfMemory);
+        }
+        catch(...)
         {
             return status(Code::SizeLimitExceeded);
         }
@@ -41,11 +49,11 @@ namespace GameWIP::Input::Platform::Win32
         };
         if(!RegisterRawInputDevices(&device, 1, sizeof(device)))
         {
-            return nativeStatus(GetLastError());
+            const DWORD error = GetLastError();
+            attachment.rawInput.registeredCollections.pop_back();
+            return nativeStatus(error);
         }
 
-        attachment.rawInput.registeredCollections[attachment.rawInput.registeredCollectionCount] = {usagePage, usage};
-        ++attachment.rawInput.registeredCollectionCount;
         return GameWIP::Status::Types::Status{};
     }
 
@@ -228,7 +236,7 @@ namespace GameWIP::Input::Platform::Win32
     {
         GameWIP::Status::Types::Status firstFailure{};
 
-        for(std::size_t index = 0; index < attachment.rawInput.registeredCollectionCount;)
+        for(std::size_t index = 0; index < attachment.rawInput.registeredCollections.size();)
         {
             const auto [usagePage, usage] = attachment.rawInput.registeredCollections[index];
             RAWINPUTDEVICE device{
@@ -248,13 +256,13 @@ namespace GameWIP::Input::Platform::Win32
                 continue;
             }
 
-            for(std::size_t moveIndex = index + 1; moveIndex < attachment.rawInput.registeredCollectionCount; ++moveIndex)
-            {
-                attachment.rawInput.registeredCollections[moveIndex - 1] = attachment.rawInput.registeredCollections[moveIndex];
-            }
-            --attachment.rawInput.registeredCollectionCount;
+            attachment.rawInput.registeredCollections.erase(attachment.rawInput.registeredCollections.begin() + static_cast<std::ptrdiff_t>(index));
         }
 
+        if(firstFailure.ok())
+        {
+            std::vector<std::pair<USHORT, USHORT>>{}.swap(attachment.rawInput.registeredCollections);
+        }
         return firstFailure;
     }
 } // namespace GameWIP::Input::Platform::Win32

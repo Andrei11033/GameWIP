@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace GameWIP::Action::Internal
@@ -87,6 +88,34 @@ namespace GameWIP::Action::Internal
         std::vector<ChordOrderDeviceRuntime> chordOrderDevices{};
     };
 
+    struct EventControlRoute
+    {
+        std::size_t bindingIndex = 0;
+        std::size_t controlIndex = 0;
+    };
+
+    struct DeviceRouteHash
+    {
+        [[nodiscard]] std::size_t operator()(Input::Types::DeviceId id) const noexcept
+        {
+            std::size_t hash = static_cast<std::size_t>(id.instance ^ (id.instance >> 32U));
+            hash ^= static_cast<std::size_t>(id.slot) + std::size_t{0x9E3779B9U} + (hash << 6U) + (hash >> 2U);
+            hash ^= static_cast<std::size_t>(id.generation) + std::size_t{0x9E3779B9U} + (hash << 6U) + (hash >> 2U);
+            return hash;
+        }
+    };
+
+    struct ElementRouteHash
+    {
+        [[nodiscard]] std::size_t operator()(Input::Types::ElementId id) const noexcept
+        {
+            std::size_t hash = DeviceRouteHash{}(id.device);
+            hash ^= static_cast<std::size_t>(id.slot) + std::size_t{0x9E3779B9U} + (hash << 6U) + (hash >> 2U);
+            hash ^= static_cast<std::size_t>(id.generation) + std::size_t{0x9E3779B9U} + (hash << 6U) + (hash >> 2U);
+            return hash;
+        }
+    };
+
     struct ContextRuntime
     {
         bool active = false;
@@ -106,9 +135,22 @@ namespace GameWIP::Action::Internal
         std::vector<Types::ActionState> actions{};
         std::vector<ContextRuntime> contexts{};
         std::vector<BindingRuntime> bindings{};
+        std::unordered_map<Input::Types::ElementId, std::vector<EventControlRoute>, ElementRouteHash> routesByElement{};
+        std::unordered_map<Input::Types::DeviceId, std::vector<EventControlRoute>, DeviceRouteHash> routesByDevice{};
+        bool eventRoutesDirty = true;
         std::uint64_t contextSequence = 0;
         std::uint64_t deviceRevision = 0;
         bool descriptorsResolved = false;
+
+        // Latest successful Input snapshot, used to refresh profile edits immediately.
+        std::vector<Input::Types::DeviceInfo> latestDevices{};
+        std::vector<Input::Types::ElementState> latestElementStates{};
+        std::vector<Input::Types::ControlState> latestControlStates{};
+        std::vector<Input::Types::DeviceInfo> pendingLatestDevices{};
+        std::vector<Input::Types::ElementState> pendingLatestElementStates{};
+        std::vector<Input::Types::ControlState> pendingLatestControlStates{};
+        std::uint64_t latestDeviceRevision = 0;
+        bool hasLatestInputSnapshot = false;
 
         // Reentrancy guards
         bool updating = false;

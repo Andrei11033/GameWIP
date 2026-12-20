@@ -287,6 +287,10 @@ namespace GameWIP::Action
         /// @brief Returns the current resolution state for one profile binding.
         [[nodiscard]] Types::Binding::Status bindingStatus(Types::Binding::Id binding) const noexcept;
 
+        /// @brief Returns the aggregate live state for one profile binding.
+        /// @return Binding status and activity counts, or NotOpen or NotFound.
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::RuntimeState> bindingState(Types::Binding::Id binding) const noexcept;
+
         /// @brief Reports whether an active Text binding needs Input text events.
         [[nodiscard]] bool wantsTextInput() const noexcept;
 

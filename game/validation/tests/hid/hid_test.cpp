@@ -338,6 +338,52 @@ namespace
             context.expectEq("out-of-range field value is rejected", Status::Code::InvalidArgument, writer.writeUnsigned(0, 2, 0).code()));
     }
 
+    void testByteAlignedCodec(TestSupport::Context &context)
+    {
+        constexpr std::array descriptorBytes{
+            std::byte{0x05}, std::byte{0x01},                  // Usage Page (Generic Desktop)
+            std::byte{0x09}, std::byte{0x05},                  // Usage (Game Pad)
+            std::byte{0xA1}, std::byte{0x01},                  // Collection (Application)
+            std::byte{0x15}, std::byte{0x00},                  // Logical Minimum (0)
+            std::byte{0x26}, std::byte{0xFF}, std::byte{0xFF}, // Logical Maximum (65535)
+            std::byte{0x75}, std::byte{0x10},                  // Report Size (16)
+            std::byte{0x95}, std::byte{0x01},                  // Report Count (1)
+            std::byte{0x09}, std::byte{0x30},                  // Usage (X)
+            std::byte{0x81}, std::byte{0x02},                  // Input (Data, Variable, Absolute)
+            std::byte{0xC0},                                   // End Collection
+        };
+        const auto parsed = HID::parseReportDescriptor(descriptorBytes);
+        if(!context.expectTrue("byte-aligned descriptor parses", parsed.ok()))
+        {
+            return;
+        }
+
+        std::array payload{std::byte{0x34}, std::byte{0x12}};
+        HID::ReportReader reader{parsed.value(), {.type = HID::Types::ReportType::Input, .reportId = 0, .payload = payload}};
+        const auto initialValue = reader.readUnsigned(0, 0);
+        static_cast<void>(context.expectTrue("byte-aligned 16-bit read succeeds", initialValue.ok()));
+        if(initialValue.ok())
+        {
+            static_cast<void>(context.expectEq("byte-aligned read is little-endian", std::uint64_t{0x1234}, initialValue.value()));
+        }
+
+        HID::ReportWriter writer{parsed.value(), HID::Types::ReportType::Input, 0, payload};
+        static_cast<void>(context.expectTrue("byte-aligned 16-bit write succeeds", writer.writeUnsigned(0, 0xABCD, 0).ok()));
+        static_cast<void>(context.expectEq("byte-aligned write is little-endian", std::array{std::byte{0xCD}, std::byte{0xAB}}, payload));
+    }
+
+    void testClosedConnectionFeatureWrite(TestSupport::Context &context)
+    {
+        HID::DeviceConnection connection{};
+        const std::array report{std::byte{0x01}, std::byte{0x02}};
+        static_cast<void>(context.expectEq(
+            "closed HID connection rejects Feature writes",
+            Status::Code::NotOpen,
+            connection.requestFeatureReportWrite(report).status().code()));
+        static_cast<void>(
+            context.expectEq("closed HID connection rejects Feature polls", Status::Code::NotOpen, connection.pollFeatureReport({}).status().code()));
+    }
+
     void testNullStateDecoding(TestSupport::Context &context)
     {
         const auto parsed = HID::parseReportDescriptor(kNullStateDescriptor);
@@ -551,6 +597,8 @@ namespace GameWIP::Test
         runner.runSuite("HID descriptor parsing", testDescriptorParsing);
         runner.runSuite("HID usage resolution", testUsageResolution);
         runner.runSuite("HID report codec", testReportCodec);
+        runner.runSuite("HID byte-aligned report codec", testByteAlignedCodec);
+        runner.runSuite("HID closed connection Feature writes", testClosedConnectionFeatureWrite);
         runner.runSuite("HID Null State decoding", testNullStateDecoding);
         runner.runSuite("HID buffered Input without scalar values", testBufferedInputHasNoScalarValues);
         runner.runSuite("HID Button Array decoding", testButtonArrayDecoding);

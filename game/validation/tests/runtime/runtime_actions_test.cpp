@@ -31,6 +31,12 @@ namespace
         // Runtime shortcuts
         Input::Types::ElementId escape{};
         Input::Types::ElementId enter{};
+        Input::Types::ElementId f1{};
+        Input::Types::ElementId f2{};
+        Input::Types::ElementId f3{};
+        Input::Types::ElementId sensorAxis{};
+        Input::Types::ElementId wheel{};
+        Input::Types::ElementId space{};
 
         ~InputFixture()
         {
@@ -69,6 +75,65 @@ namespace
                             .controlKind = Input::Types::ControlKind::Button,
                             .kind = Input::Types::ValueKind::Boolean,
                         },
+                        {
+                            .name = "F1",
+                            .persistentKey = "key-f1",
+                            .identity = {.standard = Input::Standard::Key::F1},
+                            .categories = Input::Types::ControlCategory::Key,
+                            .controlKind = Input::Types::ControlKind::Button,
+                            .kind = Input::Types::ValueKind::Boolean,
+                        },
+                        {
+                            .name = "F2",
+                            .persistentKey = "key-f2",
+                            .identity = {.standard = Input::Standard::Key::F2},
+                            .categories = Input::Types::ControlCategory::Key,
+                            .controlKind = Input::Types::ControlKind::Button,
+                            .kind = Input::Types::ValueKind::Boolean,
+                        },
+                        {
+                            .name = "F3",
+                            .persistentKey = "key-f3",
+                            .identity = {.standard = Input::Standard::Key::F3},
+                            .categories = Input::Types::ControlCategory::Key,
+                            .controlKind = Input::Types::ControlKind::Button,
+                            .kind = Input::Types::ValueKind::Boolean,
+                        },
+                        {
+                            .name = "Space",
+                            .persistentKey = "key-space",
+                            .identity = {.standard = Input::Standard::Key::Space},
+                            .categories = Input::Types::ControlCategory::Key,
+                            .controlKind = Input::Types::ControlKind::Button,
+                            .kind = Input::Types::ValueKind::Boolean,
+                        },
+                        {
+                            .name = "Sensor axis",
+                            .persistentKey = "sensor-axis",
+                            .identity = {.standard = Input::Standard::Sensor::Acceleration},
+                            .categories = Input::Types::ControlCategory::Sensor,
+                            .controlKind = Input::Types::ControlKind::Axis,
+                            .kind = Input::Types::ValueKind::Float32,
+                            .components =
+                                {{.index = 0,
+                                  .name = "Sensor axis",
+                                  .numeric =
+                                      {.minimum = Input::Types::Scalar{-1.0F},
+                                       .maximum = Input::Types::Scalar{1.0F},
+                                       .neutral = Input::Types::Scalar{0.0F}}}},
+                        },
+                        {
+                            .name = "Wheel",
+                            .persistentKey = "wheel",
+                            .identity = {.standard = Input::Standard::Mouse::Wheel},
+                            .categories = Input::Types::ControlCategory::Wheel,
+                            .controlKind = Input::Types::ControlKind::Axis,
+                            .kind = Input::Types::ValueKind::Vector2F32,
+                            .reporting = Input::Types::ReportingMode::Relative,
+                            .components =
+                                {{.index = 0, .name = "X", .numeric = {.unit = Input::Types::Unit::Count}},
+                                 {.index = 1, .name = "Y", .numeric = {.unit = Input::Types::Unit::Count}}},
+                        },
                     },
                 .identityConfidence = Input::Types::IdentityConfidence::DeviceUnique,
             };
@@ -81,13 +146,26 @@ namespace
 
             const auto escapeElement = source.findElement(device.value(), "key-escape");
             const auto enterElement = source.findElement(device.value(), "key-enter");
-            if(!escapeElement.ok() || !enterElement.ok())
+            const auto f1Element = source.findElement(device.value(), "key-f1");
+            const auto f2Element = source.findElement(device.value(), "key-f2");
+            const auto f3Element = source.findElement(device.value(), "key-f3");
+            const auto sensorAxisElement = source.findElement(device.value(), "sensor-axis");
+            const auto wheelElement = source.findElement(device.value(), "wheel");
+            const auto spaceElement = source.findElement(device.value(), "key-space");
+            if(!escapeElement.ok() || !enterElement.ok() || !f1Element.ok() || !f2Element.ok() || !f3Element.ok() || !sensorAxisElement.ok() ||
+               !wheelElement.ok() || !spaceElement.ok())
             {
                 return false;
             }
 
             escape = escapeElement.value();
             enter = enterElement.value();
+            f1 = f1Element.value();
+            f2 = f2Element.value();
+            f3 = f3Element.value();
+            sensorAxis = sensorAxisElement.value();
+            wheel = wheelElement.value();
+            space = spaceElement.value();
             return true;
         }
 
@@ -139,16 +217,35 @@ namespace
 
         static_cast<void>(context.expectTrue("Escape is the default Exit binding", bindingCount(actions, "app.exit") == 1));
         static_cast<void>(context.expectTrue("Enter is the default binding report", bindingCount(actions, "app.logBindings") == 1));
-        static_cast<void>(context.expectTrue("runtime exposes only application bindings", actions.bindings().size() == 2));
+        static_cast<void>(context.expectTrue("F1 starts Boolean rebinding", bindingCount(actions, "app.rebindBoolean") == 1));
+        static_cast<void>(context.expectTrue("F2 starts Scalar rebinding", bindingCount(actions, "app.rebindScalar") == 1));
+        static_cast<void>(context.expectTrue("F3 toggles the live input monitor", bindingCount(actions, "app.showScalar") == 1));
+        static_cast<void>(context.expectTrue("runtime exposes application and test bindings", actions.bindings().size() == 7));
+        static_cast<void>(context.expectTrue("default wheel binding maps one Scalar component", bindingCount(actions, "test.scalar") == 1));
+        const auto initialScalarBinding = std::find_if(
+            actions.bindings().begin(),
+            actions.bindings().end(),
+            [](const Action::Types::Binding::Info &binding)
+            {
+                return binding.definition.actionKey == "test.scalar";
+            });
+        const auto *initialScalarValue = initialScalarBinding == actions.bindings().end()
+                                             ? nullptr
+                                             : std::get_if<Action::Types::Binding::Value>(&initialScalarBinding->definition.source);
+        static_cast<void>(
+            context.expectTrue("default wheel binding selects X only", initialScalarValue != nullptr && initialScalarValue->sourceComponent == 0));
 
         InputFixture input;
         if(!context.expectTrue("synthetic Input fixture starts", input.start()) ||
            !context.expectTrue("Escape baseline is released", input.source.setAbsoluteValue(input.escape, false).ok()) ||
            !context.expectTrue("Enter baseline is released", input.source.setAbsoluteValue(input.enter, false).ok()) ||
-           !input.update(context, actions))
+           !context.expectTrue("F1 baseline is released", input.source.setAbsoluteValue(input.f1, false).ok()) ||
+           !context.expectTrue("F2 baseline is released", input.source.setAbsoluteValue(input.f2, false).ok()) ||
+           !context.expectTrue("F3 baseline is released", input.source.setAbsoluteValue(input.f3, false).ok()) || !input.update(context, actions))
         {
             return;
         }
+        static_cast<void>(context.expectTrue("Boolean test starts released", actions.booleanTestValue() == std::optional<bool>{false}));
 
         // Enter reports the active Action profile without ending the session.
         if(!context.expectTrue("Enter press is published", input.source.setAbsoluteValue(input.enter, true).ok()) || !input.update(context, actions))
@@ -158,6 +255,109 @@ namespace
         static_cast<void>(context.expectTrue("Enter requests one binding report", actions.takeBindingReportRequest()));
         static_cast<void>(context.expectFalse("binding report request is consumed", actions.takeBindingReportRequest()));
         static_cast<void>(context.expectFalse("Enter does not request exit", actions.exitRequested()));
+
+        static_cast<void>(input.source.setAbsoluteValue(input.f1, true));
+        static_cast<void>(context.expectTrue("F1 press is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("F1 requests Boolean rebinding", actions.takeBooleanRebindRequest()));
+        static_cast<void>(input.source.setAbsoluteValue(input.f1, false));
+        static_cast<void>(context.expectTrue("F1 release is processed", input.update(context, actions)));
+
+        static_cast<void>(context.expectTrue("Boolean capture starts", actions.startBooleanRebind(input.frame).ok()));
+        static_cast<void>(input.source.setAbsoluteValue(input.space, true));
+        static_cast<void>(context.expectTrue("Boolean capture press is processed", input.update(context, actions)));
+        auto booleanDevices = input.system.devices();
+        static_cast<void>(context.expectTrue(
+            "Boolean capture collects the press",
+            booleanDevices.ok() && actions.updateBindingCapture(input.frame, booleanDevices.value(), Action::Types::Seconds{0.016F}).ok()));
+        static_cast<void>(input.source.setAbsoluteValue(input.space, false));
+        static_cast<void>(context.expectTrue("Boolean capture release is processed", input.update(context, actions)));
+        booleanDevices = input.system.devices();
+        static_cast<void>(context.expectTrue(
+            "Boolean capture applies the replacement binding",
+            booleanDevices.ok() && actions.updateBindingCapture(input.frame, booleanDevices.value(), Action::Types::Seconds{0.016F}).ok()));
+        static_cast<void>(context.expectFalse("Boolean capture releases its context", actions.bindingCaptureActive()));
+        static_cast<void>(context.expectTrue(
+            "Boolean binding label reports the captured control",
+            actions.scalarMonitorMessage().contains("Boolean bound to: Space")));
+
+        static_cast<void>(input.source.setAbsoluteValue(input.space, true));
+        static_cast<void>(context.expectTrue("rebound Boolean press is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("Boolean test action becomes active", actions.booleanTestValue() == std::optional<bool>{true}));
+        static_cast<void>(context.expectEq(
+            "Boolean action reports its Press trigger",
+            std::optional{Action::Types::Binding::TriggerKind::Press},
+            actions.lastBooleanTrigger()));
+        static_cast<void>(context.expectTrue("monitor shows Boolean value", actions.scalarMonitorMessage().contains("Boolean value: true")));
+        static_cast<void>(
+            context.expectTrue("monitor shows matching action trigger", actions.scalarMonitorMessage().contains("Boolean action triggered: press")));
+        static_cast<void>(input.source.setAbsoluteValue(input.space, false));
+        static_cast<void>(context.expectTrue("rebound Boolean release is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("Boolean test action returns released", actions.booleanTestValue() == std::optional<bool>{false}));
+
+        static_cast<void>(input.source.setAbsoluteValue(input.f2, true));
+        static_cast<void>(context.expectTrue("F2 press is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("F2 requests Scalar rebinding", actions.takeScalarRebindRequest()));
+        static_cast<void>(input.source.setAbsoluteValue(input.f2, false));
+        static_cast<void>(context.expectTrue("F2 release is processed", input.update(context, actions)));
+
+        static_cast<void>(input.source.setAbsoluteValue(input.f3, true));
+        static_cast<void>(context.expectTrue("F3 press is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("F3 requests the live input monitor", actions.takeScalarDisplayRequest()));
+
+        static_cast<void>(context.expectTrue("Scalar capture starts", actions.startScalarRebind(input.frame).ok()));
+        static_cast<void>(input.source.setAbsoluteValue(input.sensorAxis, 0.0F));
+        static_cast<void>(context.expectTrue("sensor neutral sample is processed", input.update(context, actions)));
+        static_cast<void>(input.source.setAbsoluteValue(input.sensorAxis, 0.9F));
+        static_cast<void>(context.expectTrue("sensor movement is processed", input.update(context, actions)));
+        const auto devices = input.system.devices();
+        if(!context.expectTrue("sensor descriptors are available", devices.ok()))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue(
+            "Scalar capture advances",
+            actions.updateBindingCapture(input.frame, devices.value(), Action::Types::Seconds{0.3F}).ok()));
+        static_cast<void>(context.expectTrue("Sensor input is excluded from Scalar rebinding", actions.bindingCaptureActive()));
+        static_cast<void>(context.expectTrue("next frame is processed", input.update(context, actions)));
+        const auto timeoutDevices = input.system.devices();
+        static_cast<void>(context.expectTrue(
+            "expired Scalar capture advances",
+            timeoutDevices.ok() && actions.updateBindingCapture(input.frame, timeoutDevices.value(), Action::Types::Seconds{15.1F}).ok()));
+        static_cast<void>(context.expectFalse("timed-out capture releases its context", actions.bindingCaptureActive()));
+
+        static_cast<void>(context.expectTrue("wheel capture starts", actions.startScalarRebind(input.frame).ok()));
+        static_cast<void>(input.source.addRelativeDelta(input.wheel, Input::Types::Vector2F32{3.0F, -8.0F}));
+        static_cast<void>(context.expectTrue("wheel movement is processed", input.update(context, actions)));
+        auto wheelDevices = input.system.devices();
+        static_cast<void>(context.expectTrue(
+            "wheel capture starts selection window",
+            wheelDevices.ok() && actions.updateBindingCapture(input.frame, wheelDevices.value(), Action::Types::Seconds{0.016F}).ok()));
+        static_cast<void>(context.expectTrue("wheel selection window advances", input.update(context, actions)));
+        wheelDevices = input.system.devices();
+        static_cast<void>(context.expectTrue(
+            "wheel capture completes",
+            wheelDevices.ok() && actions.updateBindingCapture(input.frame, wheelDevices.value(), Action::Types::Seconds{0.3F}).ok()));
+        static_cast<void>(context.expectFalse("wheel capture releases its context", actions.bindingCaptureActive()));
+        static_cast<void>(context.expectEq("wheel capture replaces one Scalar binding", std::size_t{1}, bindingCount(actions, "test.scalar")));
+        const auto reboundScalarBinding = std::find_if(
+            actions.bindings().begin(),
+            actions.bindings().end(),
+            [](const Action::Types::Binding::Info &binding)
+            {
+                return binding.definition.actionKey == "test.scalar";
+            });
+        const auto *reboundScalarValue = reboundScalarBinding == actions.bindings().end()
+                                             ? nullptr
+                                             : std::get_if<Action::Types::Binding::Value>(&reboundScalarBinding->definition.source);
+        static_cast<void>(context.expectTrue(
+            "wheel capture retains the strongest single component",
+            reboundScalarValue != nullptr && reboundScalarValue->sourceComponent == 1));
+        static_cast<void>(context.expectTrue("monitor labels selected wheel component", actions.scalarMonitorMessage().contains("Y component")));
+
+        static_cast<void>(input.source.addRelativeDelta(input.wheel, Input::Types::Vector2F32{2.0F, -4.0F}));
+        static_cast<void>(context.expectTrue("wheel value update is processed", input.update(context, actions)));
+        const auto scalarValue = actions.scalarTestValue();
+        static_cast<void>(context.expectTrue("Scalar monitor shows selected wheel component", scalarValue.has_value() && *scalarValue == -4.0F));
 
         if(!context.expectTrue("Enter release is published", input.source.setAbsoluteValue(input.enter, false).ok()) ||
            !input.update(context, actions))

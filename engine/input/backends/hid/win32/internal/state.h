@@ -97,8 +97,6 @@ namespace GameWIP::Input::Internal::Backends::Hid::Win32
 
     struct HidProviderState
     {
-        static constexpr std::size_t kMaximumDevices = 64;
-        static constexpr std::size_t kMaximumElementsPerDevice = 4096;
         static constexpr std::size_t kMaximumReportBytes = 65536;
         static constexpr std::size_t kMaximumPendingOpenRequests = 64;
         static constexpr std::size_t kMaximumPendingRawInputReports = 2048; ///< Bounds reports queued during asynchronous interface setup.
@@ -125,7 +123,6 @@ namespace GameWIP::Input::Internal::Backends::Hid::Win32
         std::uint64_t nextOpenRequestId = 1;
         std::size_t nextDeviceIndex = 0;
         bool monitorEnabled = false;
-        bool sizeLimitReported = false;
     };
 
     struct RawInputDevice
@@ -138,15 +135,11 @@ namespace GameWIP::Input::Internal::Backends::Hid::Win32
     /// @brief Window-bound Raw Input HID route owned by the HID backend.
     struct AttachmentState
     {
-        static constexpr std::size_t kMaximumRegisteredCollections = 128;
-        static constexpr std::size_t kMaximumDevices = 128;
-
         HidProviderState *provider = nullptr;
         HDEVNOTIFY deviceNotification = nullptr;
         HWND windowHandle = nullptr;
         bool enabled = false;
-        std::array<std::pair<USHORT, USHORT>, kMaximumRegisteredCollections> registeredCollections{};
-        std::size_t registeredCollectionCount = 0;
+        std::vector<std::pair<USHORT, USHORT>> registeredCollections{};
         std::uint64_t enumerationGeneration = 0;
         std::vector<RawInputDevice> devices{};
     };

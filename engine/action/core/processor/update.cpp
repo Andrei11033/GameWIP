@@ -11,6 +11,7 @@
 #include <limits>
 #include <new>
 #include <span>
+#include <vector>
 
 namespace GameWIP::Action
 {
@@ -42,6 +43,23 @@ namespace GameWIP::Action
             return Result<void>::failure(failure(Code::InvalidArgument));
         }
 
+        // Prepare the latest state snapshot before mutating processor state. Device descriptors
+        // only need copying when Input publishes a new descriptor revision.
+        const bool deviceSnapshotChanged = !state_->hasLatestInputSnapshot || frame.deviceRevision() != state_->latestDeviceRevision;
+        try
+        {
+            if(deviceSnapshotChanged)
+            {
+                state_->pendingLatestDevices.assign(devices.begin(), devices.end());
+            }
+            state_->pendingLatestElementStates.assign(frame.states().begin(), frame.states().end());
+            state_->pendingLatestControlStates.assign(frame.controlStates().begin(), frame.controlStates().end());
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Result<void>::failure(failure(Code::OutOfMemory));
+        }
+
         struct UpdateGuard
         {
             bool &updating;
@@ -65,6 +83,13 @@ namespace GameWIP::Action
 
         // Resolve descriptors only when Input publishes a new descriptor revision.
         const bool descriptorStateChanged = !state_->descriptorsResolved || frame.deviceRevision() != state_->deviceRevision;
+        const bool connectionStateChanged = std::any_of(
+            frame.events().begin(),
+            frame.events().end(),
+            [](const Input::Types::Event &event)
+            {
+                return event.kind == Input::Types::EventKind::DeviceConnected || event.kind == Input::Types::EventKind::DeviceChanged;
+            });
         try
         {
             Internal::resolveBindings(*state_, devices, frame.deviceRevision());
@@ -138,7 +163,11 @@ namespace GameWIP::Action
         }
 
         // Restore current absolute samples after binding changes, reconnects, and incomplete frames.
-        Internal::synchronizeAbsoluteControlStates(*state_, frame, descriptorStateChanged || frame.discontinuity());
+        Internal::synchronizeAbsoluteControlStates(
+            *state_,
+            frame.states(),
+            frame.controlStates(),
+            descriptorStateChanged || connectionStateChanged || frame.discontinuity());
         Internal::updateBindingTransitions(*state_, frame.sequence(), false);
 
         Internal::updateBindingTransitions(*state_, 0, !frame.discontinuity());
@@ -160,6 +189,15 @@ namespace GameWIP::Action
                     Types::StateEvent{.action = Types::ActionId{static_cast<std::uint32_t>(index + 1)}, .state = state_->actions[index]});
             }
         }
+
+        if(deviceSnapshotChanged)
+        {
+            state_->latestDevices.swap(state_->pendingLatestDevices);
+        }
+        state_->latestElementStates.swap(state_->pendingLatestElementStates);
+        state_->latestControlStates.swap(state_->pendingLatestControlStates);
+        state_->latestDeviceRevision = frame.deviceRevision();
+        state_->hasLatestInputSnapshot = true;
 
         return Result<void>::success();
     }
