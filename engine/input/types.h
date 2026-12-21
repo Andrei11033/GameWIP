@@ -1017,7 +1017,7 @@ namespace GameWIP::Input::Types
         bool captureRawReports = false;            ///< Whether native raw reports are retained in frames.
         std::size_t rawReportCapacity = 256;       ///< Maximum raw reports retained between captures.
         std::size_t maximumRawReportBytes = 4096;  ///< Maximum bytes per retained raw report.
-        std::size_t maximumRawReportFields = 4096; ///< Maximum parsed HID fields retained between captures.
+        std::size_t maximumRawReportFields = 8192; ///< Maximum parsed HID fields retained between captures.
 
         // Native backend selection
         std::optional<std::vector<BackendKind>> enabledBackends{}; ///< Native backends to enable; unset tries every available backend.

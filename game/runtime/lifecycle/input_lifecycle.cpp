@@ -11,6 +11,15 @@ namespace
     namespace Logger = GameWIP::Logger;
     using LogArea = GameWIP::Game::Logging::Area;
 
+    [[nodiscard]] bool expectedHidProbeFailure(const GameWIP::Input::Types::BackendFailureInfo &failure) noexcept
+    {
+        using Code = GameWIP::Status::Types::Code;
+        return failure.backend == GameWIP::Input::Types::BackendKind::Win32Hid &&
+               (!failure.device.has_value() || !failure.device->isValid()) &&
+               (failure.status.code() == Code::PermissionDenied || failure.status.code() == Code::OpenFailed ||
+                failure.status.code() == Code::Unsupported);
+    }
+
     [[nodiscard]] std::string_view decoderFailureStage(GameWIP::Input::Types::DecoderFailureStage stage) noexcept
     {
         using Stage = GameWIP::Input::Types::DecoderFailureStage;
@@ -103,19 +112,6 @@ namespace GameWIP::Game::RuntimeDiagnostics
                         .field("decoder_failures", health.totalDecoderFailures),
                     "Input session health");
             }
-            else if(health.totalInvalidReports != 0 || health.totalBackendFailures != 0 || health.totalDecoderFailures != 0)
-            {
-                Logger::warn(
-                    LogArea::Input,
-                    Logger::record()
-                        .field("invalid_reports", health.totalInvalidReports)
-                        .field("invalid_report_details_omitted", health.totalInvalidReportDetailsOmitted)
-                        .field("backend_failures", health.totalBackendFailures)
-                        .field("backend_failure_details_omitted", health.totalBackendFailureDetailsOmitted)
-                        .field("decoder_failures", health.totalDecoderFailures),
-                    "Input session reported failures");
-            }
-
             // Report one warning per distinct invalid-report reason.
             const auto invalidReportResult = input.invalidReportFailures();
             if(invalidReportResult.ok())
@@ -171,10 +167,12 @@ namespace GameWIP::Game::RuntimeDiagnostics
                     decoderFailureResult.status());
             }
 
-            // Report one warning per distinct backend failure reason.
+            // Report each distinct backend failure, keeping expected HID probes at Debug.
             const auto backendFailureResult = input.backendFailures();
             if(backendFailureResult.ok())
             {
+                bool hasExpectedHidProbeFailure = false;
+                bool hasOtherBackendFailure = false;
                 for(const GameWIP::Input::Types::BackendFailureInfo &failure : backendFailureResult.value())
                 {
                     Logger::Record record = Logger::record();
@@ -192,7 +190,39 @@ namespace GameWIP::Game::RuntimeDiagnostics
                             .field("device_generation", failure.device->generation);
                     }
                     addStatusDetails(record, failure.status);
-                    Logger::warn(LogArea::Input, record, "Input backend failed");
+                    if(expectedHidProbeFailure(failure))
+                    {
+                        hasExpectedHidProbeFailure = true;
+                        Logger::debug(LogArea::Input, record, "HID interface skipped during discovery");
+                    }
+                    else
+                    {
+                        hasOtherBackendFailure = true;
+                        Logger::warn(LogArea::Input, record, "Input backend failed");
+                    }
+                }
+
+                if(health.totalInvalidReports != 0 || health.totalDecoderFailures != 0 || hasOtherBackendFailure ||
+                   health.totalBackendFailureDetailsOmitted != 0)
+                {
+                    Logger::warn(
+                        LogArea::Input,
+                        Logger::record()
+                            .field("invalid_reports", health.totalInvalidReports)
+                            .field("invalid_report_details_omitted", health.totalInvalidReportDetailsOmitted)
+                            .field("backend_failures", health.totalBackendFailures)
+                            .field("backend_failure_details_omitted", health.totalBackendFailureDetailsOmitted)
+                            .field("decoder_failures", health.totalDecoderFailures),
+                        "Input session reported failures");
+                }
+                else if(hasExpectedHidProbeFailure)
+                {
+                    Logger::debug(
+                        LogArea::Input,
+                        Logger::record()
+                            .field("backend_failures", health.totalBackendFailures)
+                            .field("backend_failure_details_omitted", health.totalBackendFailureDetailsOmitted),
+                        "Input session reported skipped HID interfaces");
                 }
             }
             else

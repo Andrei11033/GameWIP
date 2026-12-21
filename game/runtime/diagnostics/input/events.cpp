@@ -332,15 +332,20 @@ namespace GameWIP::Game::RuntimeDiagnostics
         // Report interval loss once after processing the captured events.
         if(frame.droppedEvents() != 0 || frame.droppedObservations() != 0 || frame.discontinuity())
         {
-            Logger::warn(
-                LogArea::Input,
-                Logger::record()
-                    .field("capture_sequence", frame.sequence())
-                    .field("event_count", events.size())
-                    .field("dropped_events", frame.droppedEvents())
-                    .field("dropped_observations", frame.droppedObservations())
-                    .field("discontinuity", frame.discontinuity()),
-                "Input capture interval was incomplete");
+            Logger::Record record = Logger::record()
+                                        .field("capture_sequence", frame.sequence())
+                                        .field("event_count", events.size())
+                                        .field("dropped_events", frame.droppedEvents())
+                                        .field("dropped_observations", frame.droppedObservations())
+                                        .field("discontinuity", frame.discontinuity());
+            if(frame.droppedEvents() != 0 || frame.droppedObservations() != 0)
+            {
+                Logger::warn(LogArea::Input, record, "Input capture interval was incomplete");
+            }
+            else
+            {
+                Logger::debug(LogArea::Input, record, "Input capture interval had a discontinuity");
+            }
         }
 
         // Include bounded native report previews at Trace.

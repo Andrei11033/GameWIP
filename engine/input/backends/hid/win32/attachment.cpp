@@ -356,6 +356,18 @@ namespace GameWIP::Input::Platform::Win32
             return {};
         }
 
+        [[nodiscard]] bool isStaleRawInputHandle(const Status &status) noexcept
+        {
+            const GameWIP::Status::Types::Diagnostic *diagnostic = status.diagnostic();
+            if(diagnostic == nullptr || !diagnostic->nativeCode.has_value() ||
+               diagnostic->nativeCode->domain != GameWIP::Status::Types::NativeCodeDomain::Win32Error)
+            {
+                return false;
+            }
+
+            return diagnostic->nativeCode->value == ERROR_INVALID_HANDLE || diagnostic->nativeCode->value == ERROR_DEVICE_NOT_CONNECTED;
+        }
+
         [[nodiscard]] Status unregisterCollections(HidAttachmentState &attachment) noexcept
         {
             Status firstFailure{};
@@ -510,10 +522,17 @@ namespace GameWIP::Input::Platform::Win32
                 {
                     return resolutionStatus;
                 }
-                state.recordInvalidReport(
-                    resolutionStatus.code(),
-                    "The Raw Input HID handle has no usable interface metadata.",
-                    Types::BackendKind::Win32Hid);
+                if(isStaleRawInputHandle(resolutionStatus))
+                {
+                    Internal::BackendWriter{state}.recordDroppedObservations();
+                }
+                else
+                {
+                    state.recordInvalidReport(
+                        resolutionStatus,
+                        "The Raw Input HID handle has no usable interface metadata.",
+                        Types::BackendKind::Win32Hid);
+                }
                 return {};
             }
 
