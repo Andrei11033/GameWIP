@@ -262,6 +262,7 @@ namespace
 
         // Last callback values
         Action::Types::Binding::TriggerKind lastTrigger = Action::Types::Binding::TriggerKind::Press;
+        Action::Types::Binding::ControlRef lastTriggerControl{};
         Action::Types::ActionValue lastActionValue{};
         Input::Types::Value lastInputValue{};
         std::string text{};
@@ -280,6 +281,7 @@ namespace
         auto &counts = *static_cast<CallbackCounts *>(userData);
         ++counts.triggered;
         counts.lastTrigger = event.trigger;
+        counts.lastTriggerControl = event.control;
     }
 
     void onActivated(void *userData, const Action::Types::StateEvent &)
@@ -400,6 +402,7 @@ namespace
     void testGestureTiming(TestSupport::Context &context);
     void testThresholdHysteresis(TestSupport::Context &context);
     void testChordResolution(TestSupport::Context &context);
+    void testCrossDeviceChordResolution(TestSupport::Context &context);
     void testValuesAndText(TestSupport::Context &context);
     void testAbsoluteStateResynchronization(TestSupport::Context &context);
     void testNumericMappingLimits(TestSupport::Context &context);
@@ -436,6 +439,7 @@ namespace GameWIP::Test
         runner.runSuite("Gesture timing", testGestureTiming);
         runner.runSuite("Axis threshold hysteresis", testThresholdHysteresis);
         runner.runSuite("Chord resolution", testChordResolution);
+        runner.runSuite("Cross-device chord resolution", testCrossDeviceChordResolution);
         runner.runSuite("Values and text", testValuesAndText);
         runner.runSuite("Absolute state resynchronization", testAbsoluteStateResynchronization);
         runner.runSuite("Numeric mapping limits", testNumericMappingLimits);

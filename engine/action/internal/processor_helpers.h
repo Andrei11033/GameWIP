@@ -29,8 +29,6 @@ namespace GameWIP::Action::Internal
     void resolveBindings(ProcessorState &state, std::span<const Input::Types::DeviceInfo> devices, std::uint64_t revision);
     [[nodiscard]] BindingDeviceRuntime *deviceRuntime(BindingRuntime &binding, Input::Types::DeviceId device) noexcept;
     [[nodiscard]] const BindingDeviceRuntime *deviceRuntime(const BindingRuntime &binding, Input::Types::DeviceId device) noexcept;
-    [[nodiscard]] ChordOrderDeviceRuntime *chordOrderDeviceRuntime(BindingRuntime &binding, Input::Types::DeviceId device) noexcept;
-    [[nodiscard]] const ChordOrderDeviceRuntime *chordOrderDeviceRuntime(const BindingRuntime &binding, Input::Types::DeviceId device) noexcept;
 
     // State and numeric mapping
     [[nodiscard]] std::optional<float> processNumericComponent(
@@ -55,11 +53,10 @@ namespace GameWIP::Action::Internal
         Types::Binding::ControlRef control,
         std::uint64_t sequence,
         bool active);
-    [[nodiscard]] bool chordSelectorHeld(const BindingRuntime &runtime, Input::Types::DeviceId device, std::size_t selectorIndex) noexcept;
+    [[nodiscard]] bool chordSelectorHeld(const BindingRuntime &runtime, std::size_t selectorIndex) noexcept;
     void updateChordSelectorSequence(
         const Types::Binding::Info &info,
         BindingRuntime &binding,
-        Input::Types::DeviceId device,
         std::size_t selectorIndex,
         bool wasActive,
         std::uint64_t sequence) noexcept;

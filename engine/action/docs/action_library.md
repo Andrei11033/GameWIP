@@ -91,8 +91,13 @@ A binding names one action and has one source. The action's context list
 determines where all its bindings are active:
 
 - `Action::Types::Binding::Chord` combines one or more Boolean controls and
-  accepts any press order by default. `ChordOrderPolicy::ListedOrder` requires
-  controls to activate in the order stored in `controls`.
+  accepts any press order by default. Each selector can match a control on any
+  eligible logical Input device, so one chord can span devices. When all
+  selectors match controls on the same device, the chord works the same way. A
+  single selector is a single-control chord. A binding has one gesture state,
+  even when a selector matches controls on several devices. `ChordOrderPolicy::ListedOrder`
+  requires controls to activate in the order stored in `controls`, across the
+  event sequence from all matched devices.
 - `Action::Types::Binding::Threshold` turns an absolute numeric component into a gesture using
   separate activation and release bounds. Bounds are compared after the binding's
   value settings; with the defaults, they use the component's reported numeric
@@ -133,10 +138,11 @@ arm after the control is released or leaves the active threshold.
 ## Values and combination
 
 Button actions are active when any enabled binding is active. Scalar and Vector2
-bindings are summed per logical Input device; the value with the greatest
-magnitude across devices is selected. This lets several keys contribute one
-device's movement while a gamepad contributes independently. Each binding has
-its own scale, inversion, deadzone, and curve settings. Action settings control
+threshold and value bindings are summed per logical Input device; the value with
+the greatest magnitude across devices is selected. Active chord bindings can
+span devices, so their scaled values are summed once per binding and compete by
+magnitude with the per-device numeric contributions. Each binding has its own
+scale, inversion, deadzone, and curve settings. Action settings control
 clamping, optional vector normalization, and the active threshold.
 
 Absolute numeric inputs contribute their current value. Relative numeric inputs
@@ -156,10 +162,11 @@ actions. Re-activating a context does not synthesize presses for controls that
 were already held.
 
 With `ChordResolution::MostSpecific`, a chord that is a strict selector subset
-of an active longer chord in the same context is shadowed. It remains shadowed
-until all of its controls are released. `Independent` disables chord
-shadowing. Overlapping selectors that would let one physical control satisfy
-multiple chord members are reported as ambiguous.
+of an active longer chord in a shared effective context is shadowed, including
+when the longer chord spans devices. It remains shadowed until all of its
+controls are released. `Independent` disables chord shadowing. Overlapping
+selectors that would let one physical control satisfy multiple chord members
+are reported as ambiguous.
 
 Chords accept any control press order by default. Set a chord's
 `orderPolicy` to `ChordOrderPolicy::ListedOrder` to require its selectors to
@@ -187,7 +194,9 @@ is device-local and must include a persistent device selector.
 
 Use `bindingState()` when a live binding debug view needs to show activity.
 It returns aggregate raw and gesture activity plus matched, active, and
-shadowed device counts.
+shadowed device counts. For a chord, matched devices are those with at least
+one resolved selector, and active or shadowed counts cover the devices holding
+its controls while the global chord is active or shadowed.
 
 `BindingCapture` defaults to `CaptureMode::Automatic`, which detects the input
 type from received events. Set `CaptureOptions::mode` to `Chord` to ignore
@@ -207,14 +216,15 @@ remain eligible.
 
 A chord capture records each press in order and completes after every captured
 control has been released. One press produces a single-control chord; overlapping
-presses produce a chord without a separate single-versus-chord setting. Input
-aggregates backend reports for each logical
-device. Semantic Standard IDs capture as device-independent selectors by
-default, so one binding can match that control on any device. Set
-`CaptureOptions::device` to filter capture and retain a device scope in the
-result. Device-local Generic IDs and HID-only controls retain the captured
-device identity automatically; a Generic ID without a device selector remains
-unresolved because its ordinal is local to that device.
+presses produce a chord without a separate single-versus-chord setting. Captured
+selectors are evaluated together across eligible devices, whether capture
+observed them on one device or several. Input aggregates backend reports for
+each logical device. Semantic Standard IDs capture as device-independent
+selectors by default, so one binding can match that control on any device. Set
+`CaptureOptions::device` to filter capture and include those device criteria in
+the resulting selectors. Device-local Generic IDs and HID-only controls retain the
+captured device identity automatically; a Generic ID without a device selector
+remains unresolved because its ordinal is local to that device.
 
 Capture completes when all captured instances are released. An existing frame
 supplied when capture starts establishes the event boundary, so events already

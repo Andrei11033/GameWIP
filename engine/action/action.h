@@ -62,8 +62,8 @@ namespace GameWIP::Action
         ~BindingBuilder();
 
         /// @brief Binds a chord to a gesture.
-        /// @details The control span must remain valid until commit() copies it into the profile.
-        ///          AnyOrder is the default; ListedOrder follows the selector order in controls.
+        /// @details The control span must remain valid until commit() copies it into the profile. Every selector can match on any eligible
+        ///          logical Input device, and one binding has one global gesture state. AnyOrder is the default; ListedOrder follows controls.
         BindingBuilder &chord(
             std::span<const Types::Binding::ControlSelector> controls,
             Types::Binding::Gesture gesture = Types::Binding::Press{},

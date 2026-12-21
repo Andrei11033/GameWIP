@@ -157,11 +157,11 @@ namespace GameWIP::Action::Types
         struct RuntimeState
         {
             Status status = Status::ControlUnavailable; ///< Current descriptor and context resolution.
-            bool active = false;                        ///< True when the binding is active on at least one matched device.
-            bool rawActive = false;                     ///< True when its controls satisfy the binding before gesture timing.
-            std::size_t matchedDeviceCount = 0;         ///< Number of device runtimes currently resolved for this binding.
-            std::size_t activeDeviceCount = 0;          ///< Number of matched devices where the binding is active.
-            std::size_t shadowedDeviceCount = 0;        ///< Number of matched devices shadowed by a more-specific chord.
+            bool active = false;                        ///< True while the binding's gesture contributes to its action.
+            bool rawActive = false;                     ///< True while its control selectors satisfy the binding before gesture timing.
+            std::size_t matchedDeviceCount = 0;         ///< Distinct devices with at least one resolved selector match.
+            std::size_t activeDeviceCount = 0;          ///< Devices supplying active controls while the binding is active.
+            std::size_t shadowedDeviceCount = 0;        ///< Devices with held chord controls while a more-specific chord shadows it.
         };
 
         /// @brief Deadzone geometry applied to numeric input values.
@@ -366,7 +366,8 @@ namespace GameWIP::Action::Types
             friend constexpr bool operator==(ValueSettings, ValueSettings) noexcept = default;
         };
 
-        /// @brief Binding that recognizes a chord and contributes a scaled value.
+        /// @brief Binding that recognizes a chord across all matching logical Input devices and contributes a scaled value.
+        /// @details Each selector may match on any eligible device. A chord whose controls match on one device works the same way.
         struct Chord
         {
             // Controls and gesture
@@ -525,7 +526,7 @@ namespace GameWIP::Action::Types
             TimedOut
         };
 
-        /// @brief Captured discrete controls in press order.
+        /// @brief Captured discrete controls in press order; the resulting chord is evaluated across matching devices.
         struct CapturedChord
         {
             std::vector<ControlSelector> controls{}; ///< One or more controls; the order affects behavior only when opted into.

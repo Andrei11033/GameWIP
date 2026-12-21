@@ -172,13 +172,21 @@ namespace GameWIP::Action::Internal
                 {
                     continue;
                 }
-                held |= std::any_of(
-                    state.bindings[bindingIndex].devices.begin(),
-                    state.bindings[bindingIndex].devices.end(),
-                    [](const BindingDeviceRuntime &device)
-                    {
-                        return device.active;
-                    });
+                const BindingRuntime &runtime = state.bindings[bindingIndex];
+                if(std::holds_alternative<Types::Binding::Chord>(info.definition.source))
+                {
+                    held |= runtime.chord.active;
+                }
+                else
+                {
+                    held |= std::any_of(
+                        runtime.devices.begin(),
+                        runtime.devices.end(),
+                        [](const BindingDeviceRuntime &device)
+                        {
+                            return device.active;
+                        });
+                }
             }
             nextValue = held;
             valueKnown = true;
@@ -231,13 +239,20 @@ namespace GameWIP::Action::Internal
                     continue;
                 }
 
-                for(const BindingDeviceRuntime &candidateDevice : state.bindings[candidateBinding].devices)
+                const BindingRuntime &candidateRuntime = state.bindings[candidateBinding];
+                if(std::holds_alternative<Types::Binding::Chord>(candidateInfo.definition.source))
+                {
+                    continue;
+                }
+
+                for(const BindingDeviceRuntime &candidateDevice : candidateRuntime.devices)
                 {
                     bool previouslySeen = false;
                     for(std::size_t priorBinding = 0; priorBinding <= candidateBinding && !previouslySeen; ++priorBinding)
                     {
                         const Types::Binding::Info &priorInfo = state.profileState->bindings[priorBinding];
-                        if(priorInfo.definition.actionKey != action.key || !priorInfo.enabled)
+                        if(priorInfo.definition.actionKey != action.key || !priorInfo.enabled ||
+                           std::holds_alternative<Types::Binding::Chord>(priorInfo.definition.source))
                         {
                             continue;
                         }
@@ -274,15 +289,7 @@ namespace GameWIP::Action::Internal
                             continue;
                         }
 
-                        if(const auto *chord = std::get_if<Types::Binding::Chord>(&info.definition.source); chord != nullptr)
-                        {
-                            held |= device->active;
-                            if(device->active)
-                            {
-                                addComponent(deviceScalar, deviceVector, chord->target, digitalContribution(chord->scale, chord->settings));
-                            }
-                        }
-                        else if(const auto *threshold = std::get_if<Types::Binding::Threshold>(&info.definition.source); threshold != nullptr)
+                        if(const auto *threshold = std::get_if<Types::Binding::Threshold>(&info.definition.source); threshold != nullptr)
                         {
                             held |= device->active;
                             if(device->active)
@@ -349,6 +356,60 @@ namespace GameWIP::Action::Internal
                             strongestVector = deviceVector;
                         }
                     }
+                }
+            }
+
+            // Chords can now span devices, so their active contributions form one global source.
+            float chordScalar = 0.0F;
+            Types::Vector2 chordVector{};
+            for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
+            {
+                const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
+                const BindingRuntime &binding = state.bindings[bindingIndex];
+                const auto *chord = std::get_if<Types::Binding::Chord>(&info.definition.source);
+                if(chord == nullptr || info.definition.actionKey != action.key || !info.enabled || binding.status != Types::Binding::Status::Ready ||
+                   !binding.chord.active || !contextActive)
+                {
+                    continue;
+                }
+                held = true;
+                addComponent(chordScalar, chordVector, chord->target, digitalContribution(chord->scale, chord->settings));
+            }
+
+            if(action.kind == Types::ActionKind::Scalar)
+            {
+                if(action.settings.clampValue)
+                {
+                    chordScalar = std::clamp(chordScalar, -1.0F, 1.0F);
+                }
+                const double magnitude = actionMagnitude(chordScalar);
+                if(magnitude > strongestMagnitude)
+                {
+                    strongestMagnitude = magnitude;
+                    strongestScalar = chordScalar;
+                }
+            }
+            else
+            {
+                if(action.settings.clampValue)
+                {
+                    chordVector.x = std::clamp(chordVector.x, -1.0F, 1.0F);
+                    chordVector.y = std::clamp(chordVector.y, -1.0F, 1.0F);
+                }
+                if(action.settings.normalizeVector)
+                {
+                    const double magnitude = actionMagnitude(chordVector);
+                    if(magnitude > 1.0)
+                    {
+                        chordVector.x = static_cast<float>(static_cast<double>(chordVector.x) / magnitude);
+                        chordVector.y = static_cast<float>(static_cast<double>(chordVector.y) / magnitude);
+                    }
+                }
+                const double magnitude = actionMagnitude(chordVector);
+                if(magnitude > strongestMagnitude)
+                {
+                    strongestMagnitude = magnitude;
+                    strongestVector = chordVector;
                 }
             }
 

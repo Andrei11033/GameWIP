@@ -136,16 +136,9 @@ namespace GameWIP::Action
         }
 
         const Internal::BindingRuntime &runtime = state_->bindings[*index];
-        if(runtime.status == Types::Binding::Status::Ready && !runtime.devices.empty() &&
-           std::all_of(
-               runtime.devices.begin(),
-               runtime.devices.end(),
-               [](const Internal::BindingDeviceRuntime &device)
-               {
-                   return device.shadowed;
-               }))
+        if(std::holds_alternative<Types::Binding::Chord>(info.definition.source))
         {
-            return Types::Binding::Status::Shadowed;
+            return runtime.status == Types::Binding::Status::Ready && runtime.chord.shadowed ? Types::Binding::Status::Shadowed : runtime.status;
         }
         return runtime.status;
     }
@@ -164,11 +157,46 @@ namespace GameWIP::Action
         }
 
         const Internal::BindingRuntime &runtime = state_->bindings[*index];
-        Types::Binding::RuntimeState result{.status = bindingStatus(binding), .matchedDeviceCount = runtime.devices.size()};
+        const Types::Binding::Info &info = state_->profile.state_->bindings[*index];
+        const bool chordBinding = std::holds_alternative<Types::Binding::Chord>(info.definition.source);
+        Types::Binding::RuntimeState result{
+            .status = bindingStatus(binding),
+            .matchedDeviceCount = chordBinding ? runtime.chordMatchedDevices.size() : runtime.devices.size(),
+        };
+        if(chordBinding)
+        {
+            result.rawActive = runtime.chord.rawActive;
+            result.active = runtime.chord.active;
+            if(runtime.chord.active || runtime.chord.shadowed)
+            {
+                const bool chordActive = runtime.chord.active;
+                for(const Input::Types::DeviceId device : runtime.chordMatchedDevices)
+                {
+                    const bool hasActiveControl = std::any_of(
+                        runtime.controls.begin(),
+                        runtime.controls.end(),
+                        [device, chordActive](const Internal::ResolvedControl &control)
+                        {
+                            return control.ref.device == device && control.active && (!chordActive || control.armed);
+                        });
+                    if(hasActiveControl)
+                    {
+                        if(chordActive)
+                        {
+                            ++result.activeDeviceCount;
+                        }
+                        else
+                        {
+                            ++result.shadowedDeviceCount;
+                        }
+                    }
+                }
+            }
+            return Result<Types::Binding::RuntimeState>::success(result);
+        }
         for(const Internal::BindingDeviceRuntime &device : runtime.devices)
         {
             result.activeDeviceCount += static_cast<std::size_t>(device.active);
-            result.shadowedDeviceCount += static_cast<std::size_t>(device.shadowed);
             result.rawActive |= device.rawActive;
         }
         result.active = result.activeDeviceCount != 0;

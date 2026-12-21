@@ -124,7 +124,6 @@ namespace GameWIP::Action
                 {
                     device.active = false;
                     device.rawActive = false;
-                    device.shadowed = false;
                     device.holdTriggered = false;
                     device.repeatDelayDone = false;
                     device.pressSeconds = 0.0F;
@@ -133,10 +132,8 @@ namespace GameWIP::Action
                     device.tapGapSeconds = 0.0F;
                     device.tapCount = 0;
                 }
-                for(Internal::ChordOrderDeviceRuntime &orderState : binding.chordOrderDevices)
-                {
-                    std::fill(orderState.selectorSequences.begin(), orderState.selectorSequences.end(), 0);
-                }
+                binding.chord = {};
+                std::fill(binding.chordSelectorSequences.begin(), binding.chordSelectorSequences.end(), 0);
             }
         }
         Internal::refreshAllActions(*state_);

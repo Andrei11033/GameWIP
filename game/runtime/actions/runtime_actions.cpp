@@ -68,7 +68,7 @@ namespace GameWIP::Game::Runtime
         {
             if(const auto *chord = std::get_if<Action::Types::Binding::CapturedChord>(&captured.source))
             {
-                return Action::controlsToString(chord->controls);
+                return std::format("{} (global chord)", Action::controlsToString(chord->controls));
             }
             const auto *value = std::get_if<Action::Types::Binding::CapturedValue>(&captured.source);
             return value == nullptr

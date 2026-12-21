@@ -47,13 +47,11 @@ namespace GameWIP::Action::Internal
         std::uint64_t lastSequence = 0;
     };
 
-    struct BindingDeviceRuntime
+    struct BindingGestureRuntime
     {
-        // Per-device binding state
-        Input::Types::DeviceId device{};
+        // Common gesture state for device-local bindings and binding-wide chords
         bool active = false;
         bool rawActive = false;
-        bool shadowed = false;
         bool holdTriggered = false;
         bool repeatDelayDone = false;
 
@@ -69,10 +67,16 @@ namespace GameWIP::Action::Internal
         std::uint64_t lastSequence = 0;
     };
 
-    struct ChordOrderDeviceRuntime
+    struct BindingDeviceRuntime : BindingGestureRuntime
     {
         Input::Types::DeviceId device{};
-        std::vector<std::uint64_t> selectorSequences{};
+    };
+
+    struct BindingChordRuntime : BindingGestureRuntime
+    {
+        bool shadowed = false;
+        bool candidateActive = false;           ///< Selectors are active before chord shadowing is applied.
+        std::uint32_t triggerSelectorIndex = 0; ///< Selector group for the gesture's most recent trigger control.
     };
 
     struct BindingRuntime
@@ -82,10 +86,14 @@ namespace GameWIP::Action::Internal
         Types::Binding::Status status = Types::Binding::Status::ControlUnavailable;
         bool resolved = false;
 
-        // Matching controls and per-device gesture state
+        // Resolved controls and compact device membership for chords
         std::vector<ResolvedControl> controls{};
+        std::vector<Input::Types::DeviceId> chordMatchedDevices{};
+
+        // Per-device state for threshold/value bindings and one global chord state
         std::vector<BindingDeviceRuntime> devices{};
-        std::vector<ChordOrderDeviceRuntime> chordOrderDevices{};
+        BindingChordRuntime chord{};
+        std::vector<std::uint64_t> chordSelectorSequences{};
     };
 
     struct EventControlRoute

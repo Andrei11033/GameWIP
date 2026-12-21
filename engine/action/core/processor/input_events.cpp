@@ -352,6 +352,7 @@ namespace GameWIP::Action::Internal
             BindingRuntime &binding = state.bindings[bindingIndex];
             const Types::Binding::Info &info = state.profileState->bindings[bindingIndex];
             const auto *chord = std::get_if<Types::Binding::Chord>(&info.definition.source);
+            const bool chordBinding = chord != nullptr;
             const bool orderedChord = chord != nullptr && chord->orderPolicy == Types::Binding::ChordOrderPolicy::ListedOrder;
             const auto action = Helpers::actionIndex(*state.map, info.definition.actionKey);
             if(!action.has_value())
@@ -384,17 +385,23 @@ namespace GameWIP::Action::Internal
                     return;
                 }
 
-                const bool selectorWasActive = orderedChord && chordSelectorHeld(binding, control.ref.device, control.selectorIndex);
+                const bool selectorWasActive = orderedChord && chordSelectorHeld(binding, control.selectorIndex);
                 bool controlChanged = false;
                 updateControlFromEvent(control, event, contextEffective && intervalContinuous, controlChanged);
                 if(orderedChord)
                 {
-                    updateChordSelectorSequence(info, binding, control.ref.device, control.selectorIndex, selectorWasActive, event.sequence);
+                    updateChordSelectorSequence(info, binding, control.selectorIndex, selectorWasActive, event.sequence);
                 }
                 changed |= controlChanged;
                 if(controlChanged)
                 {
-                    if(BindingDeviceRuntime *device = deviceRuntime(binding, control.ref.device); device != nullptr)
+                    if(chordBinding)
+                    {
+                        binding.chord.lastSequence = event.sequence;
+                        binding.chord.triggerControl = control.ref;
+                        binding.chord.triggerSelectorIndex = control.selectorIndex;
+                    }
+                    else if(BindingDeviceRuntime *device = deviceRuntime(binding, control.ref.device); device != nullptr)
                     {
                         device->lastSequence = event.sequence;
                         device->triggerControl = control.ref;
@@ -421,11 +428,39 @@ namespace GameWIP::Action::Internal
                 }
             }
 
+            if(disconnect && chordBinding && binding.chord.triggerControl.device == disconnectedDevice)
+            {
+                // Preserve the live trigger control so a held global chord can keep reporting gestures after disconnect.
+                const ResolvedControl *replacement = nullptr;
+                for(const ResolvedControl &control : binding.controls)
+                {
+                    if(!control.active || !control.armed || control.selectorIndex != binding.chord.triggerSelectorIndex)
+                    {
+                        continue;
+                    }
+                    if(replacement == nullptr || control.lastSequence > replacement->lastSequence)
+                    {
+                        replacement = &control;
+                    }
+                }
+                if(replacement != nullptr)
+                {
+                    binding.chord.triggerControl = replacement->ref;
+                }
+            }
+
             if(disconnect && orderedChord)
             {
-                if(ChordOrderDeviceRuntime *orderState = chordOrderDeviceRuntime(binding, disconnectedDevice); orderState != nullptr)
+                if(binding.chordSelectorSequences.size() == chord->controls.size())
                 {
-                    std::fill(orderState->selectorSequences.begin(), orderState->selectorSequences.end(), 0);
+                    // Clear order history only for selector groups with no remaining held control.
+                    for(std::size_t selectorIndex = 0; selectorIndex < chord->controls.size(); ++selectorIndex)
+                    {
+                        if(!chordSelectorHeld(binding, selectorIndex))
+                        {
+                            binding.chordSelectorSequences[selectorIndex] = 0;
+                        }
+                    }
                 }
             }
 

@@ -244,7 +244,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
 
                     if constexpr(std::is_same_v<Source, Binding::Chord>)
                     {
-                        text.append(std::format("chord(gesture={}, controls=[", gestureDescription(value.gesture)));
+                        text.append(std::format("chord(gesture={}, matching=across-devices, controls=[", gestureDescription(value.gesture)));
                         for(const Binding::ControlSelector &control : value.controls)
                         {
                             if(text.back() != '[')

@@ -58,55 +58,6 @@ namespace GameWIP::Action::Internal
         const BindingRuntime &runtime,
         Input::Types::DeviceId device)
     {
-        if(const auto *chord = std::get_if<Types::Binding::Chord>(&definition.source); chord != nullptr)
-        {
-            const std::size_t count = chord->controls.size();
-            if(chord->orderPolicy == Types::Binding::ChordOrderPolicy::ListedOrder)
-            {
-                const ChordOrderDeviceRuntime *orderState = chordOrderDeviceRuntime(runtime, device);
-                if(orderState == nullptr || orderState->selectorSequences.size() != count)
-                {
-                    return false;
-                }
-
-                std::uint64_t previousSequence = 0;
-                for(std::size_t selectorIndex = 0; selectorIndex < count; ++selectorIndex)
-                {
-                    const bool groupActive = std::any_of(
-                        runtime.controls.begin(),
-                        runtime.controls.end(),
-                        [device, selectorIndex](const ResolvedControl &control)
-                        {
-                            return control.ref.device == device && control.selectorIndex == selectorIndex && control.active && control.armed;
-                        });
-                    const std::uint64_t sequence = orderState->selectorSequences[selectorIndex];
-                    if(!groupActive || sequence == 0 || sequence <= previousSequence)
-                    {
-                        return false;
-                    }
-                    previousSequence = sequence;
-                }
-
-                return count != 0;
-            }
-
-            for(std::size_t selectorIndex = 0; selectorIndex < count; ++selectorIndex)
-            {
-                const bool groupActive = std::any_of(
-                    runtime.controls.begin(),
-                    runtime.controls.end(),
-                    [device, selectorIndex](const ResolvedControl &control)
-                    {
-                        return control.ref.device == device && control.selectorIndex == selectorIndex && control.active && control.armed;
-                    });
-                if(!groupActive)
-                {
-                    return false;
-                }
-            }
-            return count != 0;
-        }
-
         if(std::holds_alternative<Types::Binding::Threshold>(definition.source))
         {
             return std::any_of(
@@ -121,36 +72,73 @@ namespace GameWIP::Action::Internal
         return false;
     }
 
-    [[nodiscard]] bool chordSelectorHeld(const BindingRuntime &runtime, Input::Types::DeviceId device, std::size_t selectorIndex) noexcept
+    [[nodiscard]] static bool chordRawActive(const Types::Binding::Chord &chord, const BindingRuntime &runtime) noexcept
+    {
+        const std::size_t count = chord.controls.size();
+        if(count == 0 || count > 32)
+        {
+            return false;
+        }
+
+        std::uint32_t activeSelectors = 0;
+        for(const ResolvedControl &control : runtime.controls)
+        {
+            if(control.active && control.armed && control.selectorIndex < count)
+            {
+                activeSelectors |= std::uint32_t{1} << control.selectorIndex;
+            }
+        }
+        const std::uint32_t requiredSelectors = count == 32 ? ~std::uint32_t{0} : (std::uint32_t{1} << count) - std::uint32_t{1};
+        if(activeSelectors != requiredSelectors)
+        {
+            return false;
+        }
+
+        if(chord.orderPolicy == Types::Binding::ChordOrderPolicy::ListedOrder)
+        {
+            if(runtime.chordSelectorSequences.size() != count)
+            {
+                return false;
+            }
+            std::uint64_t previousSequence = 0;
+            for(std::size_t selectorIndex = 0; selectorIndex < count; ++selectorIndex)
+            {
+                const std::uint64_t sequence = runtime.chordSelectorSequences[selectorIndex];
+                if(sequence == 0 || sequence <= previousSequence)
+                {
+                    return false;
+                }
+                previousSequence = sequence;
+            }
+        }
+        return count != 0;
+    }
+
+    [[nodiscard]] bool chordSelectorHeld(const BindingRuntime &runtime, std::size_t selectorIndex) noexcept
     {
         return std::any_of(
             runtime.controls.begin(),
             runtime.controls.end(),
-            [device, selectorIndex](const ResolvedControl &control)
+            [selectorIndex](const ResolvedControl &control)
             {
-                return control.ref.device == device && control.selectorIndex == selectorIndex && control.active;
+                return control.selectorIndex == selectorIndex && control.active;
             });
     }
 
-    [[nodiscard]] static bool anyChordControlHeld(
-        const Types::Binding::Chord &chord,
-        const BindingRuntime &runtime,
-        Input::Types::DeviceId device) noexcept
+    [[nodiscard]] static bool anyChordControlHeld(const BindingRuntime &runtime) noexcept
     {
-        for(std::size_t selectorIndex = 0; selectorIndex < chord.controls.size(); ++selectorIndex)
-        {
-            if(chordSelectorHeld(runtime, device, selectorIndex))
+        return std::any_of(
+            runtime.controls.begin(),
+            runtime.controls.end(),
+            [](const ResolvedControl &control)
             {
-                return true;
-            }
-        }
-        return false;
+                return control.active;
+            });
     }
 
     void updateChordSelectorSequence(
         const Types::Binding::Info &info,
         BindingRuntime &binding,
-        Input::Types::DeviceId device,
         std::size_t selectorIndex,
         bool wasActive,
         std::uint64_t sequence) noexcept
@@ -161,20 +149,19 @@ namespace GameWIP::Action::Internal
             return;
         }
 
-        ChordOrderDeviceRuntime *orderState = chordOrderDeviceRuntime(binding, device);
-        if(orderState == nullptr || orderState->selectorSequences.size() != chord->controls.size())
+        if(binding.chordSelectorSequences.size() != chord->controls.size())
         {
             return;
         }
 
-        const bool active = chordSelectorHeld(binding, device, selectorIndex);
+        const bool active = chordSelectorHeld(binding, selectorIndex);
         if(!active)
         {
-            orderState->selectorSequences[selectorIndex] = 0;
+            binding.chordSelectorSequences[selectorIndex] = 0;
         }
-        else if(!wasActive && orderState->selectorSequences[selectorIndex] == 0)
+        else if(!wasActive && binding.chordSelectorSequences[selectorIndex] == 0)
         {
-            orderState->selectorSequences[selectorIndex] = sequence;
+            binding.chordSelectorSequences[selectorIndex] = sequence;
         }
     }
 
@@ -205,23 +192,23 @@ namespace GameWIP::Action::Internal
             });
     }
 
-    static void setDeviceActive(
+    static void setGestureActive(
         ProcessorState &state,
         std::size_t actionPosition,
         const Types::Binding::Info &info,
-        BindingDeviceRuntime &device,
+        BindingGestureRuntime &gestureState,
         bool active,
         std::uint64_t sequence,
         bool emitTrigger,
         Types::Binding::TriggerKind trigger,
         Types::Binding::ControlRef control)
     {
-        if(device.active == active)
+        if(gestureState.active == active)
         {
             return;
         }
 
-        device.active = active;
+        gestureState.active = active;
         if(emitTrigger)
         {
             emitTriggered(state, actionPosition, info.id, trigger, control, sequence, active);
@@ -233,48 +220,99 @@ namespace GameWIP::Action::Internal
         ProcessorState &state,
         const Types::Binding::Info &info,
         BindingRuntime &binding,
-        BindingDeviceRuntime &device,
+        BindingGestureRuntime &gestureState,
         std::size_t actionPosition,
         std::uint64_t sequence,
-        bool emitTrigger)
+        bool emitTrigger,
+        std::optional<Input::Types::DeviceId> sourceDevice = std::nullopt)
     {
         const Types::Binding::Gesture value = Helpers::gesture(info.definition.source);
-        device.pressSeconds = 0.0F;
-        device.gestureSeconds = 0.0F;
-        device.repeatSeconds = 0.0F;
+        const Types::Binding::ControlRef pendingTriggerControl = gestureState.triggerControl;
+        gestureState.pressSeconds = 0.0F;
+        gestureState.gestureSeconds = 0.0F;
+        gestureState.repeatSeconds = 0.0F;
         const auto *repeat = std::get_if<Types::Binding::Repeat>(&value);
-        device.repeatDelayDone = repeat != nullptr && repeat->initialDelay.count() == 0.0F;
-        device.holdTriggered = false;
-        device.triggerControl = {};
+        gestureState.repeatDelayDone = repeat != nullptr && repeat->initialDelay.count() == 0.0F;
+        gestureState.holdTriggered = false;
+        gestureState.triggerControl = {};
 
-        for(const ResolvedControl &control : binding.controls)
+        if(!sourceDevice.has_value() && pendingTriggerControl.isValid())
         {
-            if(control.ref.device == device.device && control.active)
+            gestureState.triggerControl = pendingTriggerControl;
+        }
+        else
+        {
+            std::uint64_t latestControlSequence = 0;
+            for(const ResolvedControl &control : binding.controls)
             {
-                device.triggerControl = control.ref;
-                break;
+                if(!control.active)
+                {
+                    continue;
+                }
+
+                if(sourceDevice.has_value())
+                {
+                    if(control.ref.device == *sourceDevice)
+                    {
+                        gestureState.triggerControl = control.ref;
+                        break;
+                    }
+                    continue;
+                }
+
+                if(control.lastSequence >= latestControlSequence)
+                {
+                    gestureState.triggerControl = control.ref;
+                    latestControlSequence = control.lastSequence;
+                }
+            }
+        }
+        if(!sourceDevice.has_value() && gestureState.triggerControl.isValid())
+        {
+            const auto triggerControl = std::find_if(
+                binding.controls.begin(),
+                binding.controls.end(),
+                [&gestureState](const ResolvedControl &control)
+                {
+                    return control.ref == gestureState.triggerControl;
+                });
+            if(triggerControl != binding.controls.end())
+            {
+                if(std::get_if<Types::Binding::Chord>(&info.definition.source) != nullptr)
+                {
+                    static_cast<BindingChordRuntime &>(gestureState).triggerSelectorIndex = triggerControl->selectorIndex;
+                }
             }
         }
 
         if(std::holds_alternative<Types::Binding::Press>(value))
         {
-            setDeviceActive(
+            setGestureActive(
                 state,
                 actionPosition,
                 info,
-                device,
+                gestureState,
                 true,
                 sequence,
                 emitTrigger,
                 Types::Binding::TriggerKind::Press,
-                device.triggerControl);
+                gestureState.triggerControl);
         }
         else if(std::holds_alternative<Types::Binding::Repeat>(value))
         {
-            setDeviceActive(state, actionPosition, info, device, true, sequence, false, Types::Binding::TriggerKind::Repeat, device.triggerControl);
+            setGestureActive(
+                state,
+                actionPosition,
+                info,
+                gestureState,
+                true,
+                sequence,
+                false,
+                Types::Binding::TriggerKind::Repeat,
+                gestureState.triggerControl);
             if(emitTrigger)
             {
-                emitTriggered(state, actionPosition, info.id, Types::Binding::TriggerKind::Repeat, device.triggerControl, sequence, true);
+                emitTriggered(state, actionPosition, info.id, Types::Binding::TriggerKind::Repeat, gestureState.triggerControl, sequence, true);
             }
         }
     }
@@ -282,7 +320,7 @@ namespace GameWIP::Action::Internal
     static void endGesture(
         ProcessorState &state,
         const Types::Binding::Info &info,
-        BindingDeviceRuntime &device,
+        BindingGestureRuntime &gestureState,
         std::size_t actionPosition,
         std::uint64_t sequence,
         bool emitTrigger)
@@ -291,42 +329,52 @@ namespace GameWIP::Action::Internal
         if(std::holds_alternative<Types::Binding::Press>(value) || std::holds_alternative<Types::Binding::Hold>(value) ||
            std::holds_alternative<Types::Binding::Repeat>(value))
         {
-            setDeviceActive(state, actionPosition, info, device, false, sequence, false, Types::Binding::TriggerKind::Release, device.triggerControl);
+            setGestureActive(
+                state,
+                actionPosition,
+                info,
+                gestureState,
+                false,
+                sequence,
+                false,
+                Types::Binding::TriggerKind::Release,
+                gestureState.triggerControl);
         }
         else if(std::holds_alternative<Types::Binding::Release>(value) && emitTrigger)
         {
-            emitTriggered(state, actionPosition, info.id, Types::Binding::TriggerKind::Release, device.triggerControl, sequence, false);
+            emitTriggered(state, actionPosition, info.id, Types::Binding::TriggerKind::Release, gestureState.triggerControl, sequence, false);
         }
         else if(const auto *tap = std::get_if<Types::Binding::Tap>(&value); tap != nullptr)
         {
-            if(device.pressSeconds <= tap->maximumDuration.count())
+            if(!emitTrigger)
             {
-                if(device.tapCount < tap->count)
+                gestureState.tapCount = 0;
+            }
+            else if(gestureState.pressSeconds <= tap->maximumDuration.count())
+            {
+                if(gestureState.tapCount < tap->count)
                 {
-                    ++device.tapCount;
+                    ++gestureState.tapCount;
                 }
-                device.tapGapSeconds = 0.0F;
-                if(device.tapCount == tap->count)
+                gestureState.tapGapSeconds = 0.0F;
+                if(gestureState.tapCount == tap->count)
                 {
-                    if(emitTrigger)
-                    {
-                        emitTriggered(state, actionPosition, info.id, Types::Binding::TriggerKind::Tap, device.triggerControl, sequence, true);
-                    }
-                    device.tapCount = 0;
+                    emitTriggered(state, actionPosition, info.id, Types::Binding::TriggerKind::Tap, gestureState.triggerControl, sequence, true);
+                    gestureState.tapCount = 0;
                 }
             }
             else
             {
-                device.tapCount = 0;
+                gestureState.tapCount = 0;
             }
         }
 
-        device.pressSeconds = 0.0F;
-        device.gestureSeconds = 0.0F;
-        device.repeatSeconds = 0.0F;
-        device.repeatDelayDone = false;
-        device.holdTriggered = false;
-        device.triggerControl = {};
+        gestureState.pressSeconds = 0.0F;
+        gestureState.gestureSeconds = 0.0F;
+        gestureState.repeatSeconds = 0.0F;
+        gestureState.repeatDelayDone = false;
+        gestureState.holdTriggered = false;
+        gestureState.triggerControl = {};
     }
 
     static void updateChordShadows(ProcessorState &state)
@@ -336,10 +384,7 @@ namespace GameWIP::Action::Internal
         {
             for(BindingRuntime &binding : state.bindings)
             {
-                for(BindingDeviceRuntime &device : binding.devices)
-                {
-                    device.shadowed = false;
-                }
+                binding.chord.shadowed = false;
             }
             return;
         }
@@ -353,55 +398,41 @@ namespace GameWIP::Action::Internal
             if(chord == nullptr || !bindingInfo.enabled || bindingRuntime.status != Types::Binding::Status::Ready || !action.has_value() ||
                !Helpers::actionContextEffective(state, *action))
             {
-                for(BindingDeviceRuntime &device : bindingRuntime.devices)
-                {
-                    device.shadowed = false;
-                }
+                bindingRuntime.chord.shadowed = false;
                 continue;
             }
 
-            for(BindingDeviceRuntime &deviceState : bindingRuntime.devices)
+            if(bindingRuntime.chord.shadowed)
             {
-                if(deviceState.shadowed)
+                if(!anyChordControlHeld(bindingRuntime))
                 {
-                    if(!anyChordControlHeld(*chord, bindingRuntime, deviceState.device))
-                    {
-                        deviceState.shadowed = false;
-                    }
-                    else
-                    {
-                        continue;
-                    }
+                    bindingRuntime.chord.shadowed = false;
+                }
+                else
+                {
+                    continue;
+                }
+            }
+
+            for(std::size_t otherIndex = 0; otherIndex < state.bindings.size(); ++otherIndex)
+            {
+                if(otherIndex == bindingIndex)
+                {
+                    continue;
                 }
 
-                for(std::size_t otherIndex = 0; otherIndex < state.bindings.size(); ++otherIndex)
+                const Types::Binding::Info &otherInfo = state.profileState->bindings[otherIndex];
+                const auto otherAction = Helpers::actionIndex(*state.map, otherInfo.definition.actionKey);
+                if(!otherInfo.enabled || !otherAction.has_value() || !Helpers::actionsShareEffectiveContext(state, *action, *otherAction) ||
+                   state.bindings[otherIndex].status != Types::Binding::Status::Ready)
                 {
-                    if(otherIndex == bindingIndex)
-                    {
-                        continue;
-                    }
-
-                    const Types::Binding::Info &otherInfo = state.profileState->bindings[otherIndex];
-                    const auto otherAction = Helpers::actionIndex(*state.map, otherInfo.definition.actionKey);
-                    if(!otherInfo.enabled || !otherAction.has_value() || !Helpers::actionsShareEffectiveContext(state, *action, *otherAction) ||
-                       state.bindings[otherIndex].status != Types::Binding::Status::Ready)
-                    {
-                        continue;
-                    }
-                    const auto *otherChord = std::get_if<Types::Binding::Chord>(&otherInfo.definition.source);
-                    if(otherChord == nullptr || !Helpers::isStrictChordSubset(*chord, *otherChord))
-                    {
-                        continue;
-                    }
-
-                    BindingRuntime &otherRuntime = state.bindings[otherIndex];
-                    const BindingDeviceRuntime *otherDevice = deviceRuntime(otherRuntime, deviceState.device);
-                    if(otherRuntime.status == Types::Binding::Status::Ready && otherDevice != nullptr &&
-                       bindingRawActive(otherInfo.definition, otherRuntime, deviceState.device))
-                    {
-                        deviceState.shadowed = true;
-                        break;
-                    }
+                    continue;
+                }
+                const auto *otherChord = std::get_if<Types::Binding::Chord>(&otherInfo.definition.source);
+                if(otherChord != nullptr && Helpers::isStrictChordSubset(*chord, *otherChord) && state.bindings[otherIndex].chord.candidateActive)
+                {
+                    bindingRuntime.chord.shadowed = true;
+                    break;
                 }
             }
         }
@@ -409,6 +440,13 @@ namespace GameWIP::Action::Internal
 
     void updateBindingTransitions(ProcessorState &state, std::uint64_t sequence, bool emitTrigger)
     {
+        for(std::size_t bindingIndex = 0; bindingIndex < state.bindings.size(); ++bindingIndex)
+        {
+            BindingRuntime &binding = state.bindings[bindingIndex];
+            const auto *chord = std::get_if<Types::Binding::Chord>(&state.profileState->bindings[bindingIndex].definition.source);
+            binding.chord.candidateActive = chord != nullptr && binding.status == Types::Binding::Status::Ready && chordRawActive(*chord, binding);
+        }
+
         // Resolve chord precedence before producing gesture edges.
         updateChordShadows(state);
 
@@ -423,10 +461,40 @@ namespace GameWIP::Action::Internal
             }
             const bool contextEffective = Helpers::actionContextEffective(state, *action);
 
+            if(const auto *chord = std::get_if<Types::Binding::Chord>(&info.definition.source); chord != nullptr)
+            {
+                BindingChordRuntime &runtime = binding.chord;
+                const bool enabled = info.enabled && binding.status == Types::Binding::Status::Ready && contextEffective;
+                const bool nextRaw = enabled && !runtime.shadowed && runtime.candidateActive;
+                if(runtime.rawActive == nextRaw)
+                {
+                    continue;
+                }
+
+                const bool previous = runtime.rawActive;
+                runtime.rawActive = nextRaw;
+                if(nextRaw)
+                {
+                    beginGesture(state, info, binding, runtime, *action, runtime.lastSequence != 0 ? runtime.lastSequence : sequence, emitTrigger);
+                }
+                else
+                {
+                    const bool shadowEnded = runtime.shadowed;
+                    endGesture(
+                        state,
+                        info,
+                        runtime,
+                        *action,
+                        runtime.lastSequence != 0 ? runtime.lastSequence : sequence,
+                        emitTrigger && !shadowEnded && previous);
+                }
+                continue;
+            }
+
             for(BindingDeviceRuntime &device : binding.devices)
             {
                 const bool enabled = info.enabled && binding.status == Types::Binding::Status::Ready && contextEffective;
-                const bool nextRaw = enabled && !device.shadowed && bindingRawActive(info.definition, binding, device.device);
+                const bool nextRaw = enabled && bindingRawActive(info.definition, binding, device.device);
                 if(device.rawActive == nextRaw)
                 {
                     continue;
@@ -436,18 +504,19 @@ namespace GameWIP::Action::Internal
                 device.rawActive = nextRaw;
                 if(nextRaw)
                 {
-                    beginGesture(state, info, binding, device, *action, device.lastSequence != 0 ? device.lastSequence : sequence, emitTrigger);
-                }
-                else
-                {
-                    const bool shadowEnded = device.shadowed;
-                    endGesture(
+                    beginGesture(
                         state,
                         info,
+                        binding,
                         device,
                         *action,
                         device.lastSequence != 0 ? device.lastSequence : sequence,
-                        emitTrigger && !shadowEnded && previous);
+                        emitTrigger,
+                        device.device);
+                }
+                else
+                {
+                    endGesture(state, info, device, *action, device.lastSequence != 0 ? device.lastSequence : sequence, emitTrigger && previous);
                 }
             }
         }
@@ -520,65 +589,85 @@ namespace GameWIP::Action::Internal
             }
 
             const Types::Binding::Gesture gesture = Helpers::gesture(info.definition.source);
-            for(BindingDeviceRuntime &device : binding.devices)
+            const auto advance = [&](BindingGestureRuntime &gestureState)
             {
                 // Expire a pending multi-tap sequence while the control is released.
-                if(const auto *tap = std::get_if<Types::Binding::Tap>(&gesture); tap != nullptr && device.tapCount != 0 && !device.rawActive)
+                if(const auto *tap = std::get_if<Types::Binding::Tap>(&gesture);
+                   tap != nullptr && gestureState.tapCount != 0 && !gestureState.rawActive)
                 {
-                    device.tapGapSeconds += elapsed;
-                    if(device.tapGapSeconds > tap->maximumGap.count())
+                    gestureState.tapGapSeconds += elapsed;
+                    if(gestureState.tapGapSeconds > tap->maximumGap.count())
                     {
-                        device.tapCount = 0;
+                        gestureState.tapCount = 0;
                     }
                 }
-                if(!device.rawActive)
+                if(!gestureState.rawActive)
                 {
-                    continue;
+                    return;
                 }
 
-                device.pressSeconds += elapsed;
-                device.gestureSeconds += elapsed;
+                gestureState.pressSeconds += elapsed;
+                gestureState.gestureSeconds += elapsed;
 
                 // Trigger timed holds and repeats while the raw binding remains active.
                 if(const auto *hold = std::get_if<Types::Binding::Hold>(&gesture);
-                   hold != nullptr && !device.holdTriggered && device.gestureSeconds >= hold->duration.count())
+                   hold != nullptr && !gestureState.holdTriggered && gestureState.gestureSeconds >= hold->duration.count())
                 {
-                    device.holdTriggered = true;
-                    setDeviceActive(
+                    gestureState.holdTriggered = true;
+                    setGestureActive(
                         state,
                         *action,
                         info,
-                        device,
+                        gestureState,
                         true,
-                        device.lastSequence,
+                        gestureState.lastSequence,
                         true,
                         Types::Binding::TriggerKind::Hold,
-                        device.triggerControl);
+                        gestureState.triggerControl);
                 }
                 else if(const auto *repeat = std::get_if<Types::Binding::Repeat>(&gesture); repeat != nullptr)
                 {
-                    if(!device.repeatDelayDone && device.gestureSeconds >= repeat->initialDelay.count())
+                    if(!gestureState.repeatDelayDone && gestureState.gestureSeconds >= repeat->initialDelay.count())
                     {
-                        device.repeatDelayDone = true;
-                        device.repeatSeconds = 0.0F;
-                        emitTriggered(state, *action, info.id, Types::Binding::TriggerKind::Repeat, device.triggerControl, device.lastSequence, true);
+                        gestureState.repeatDelayDone = true;
+                        gestureState.repeatSeconds = 0.0F;
+                        emitTriggered(
+                            state,
+                            *action,
+                            info.id,
+                            Types::Binding::TriggerKind::Repeat,
+                            gestureState.triggerControl,
+                            gestureState.lastSequence,
+                            true);
                     }
-                    else if(device.repeatDelayDone)
+                    else if(gestureState.repeatDelayDone)
                     {
-                        device.repeatSeconds += elapsed;
-                        if(device.repeatSeconds >= repeat->interval.count())
+                        gestureState.repeatSeconds += elapsed;
+                        if(gestureState.repeatSeconds >= repeat->interval.count())
                         {
-                            device.repeatSeconds = 0.0F;
+                            gestureState.repeatSeconds = 0.0F;
                             emitTriggered(
                                 state,
                                 *action,
                                 info.id,
                                 Types::Binding::TriggerKind::Repeat,
-                                device.triggerControl,
-                                device.lastSequence,
+                                gestureState.triggerControl,
+                                gestureState.lastSequence,
                                 true);
                         }
                     }
+                }
+            };
+
+            if(std::holds_alternative<Types::Binding::Chord>(info.definition.source))
+            {
+                advance(binding.chord);
+            }
+            else
+            {
+                for(BindingDeviceRuntime &device : binding.devices)
+                {
+                    advance(device);
                 }
             }
         }
@@ -608,7 +697,6 @@ namespace GameWIP::Action::Internal
             for(BindingDeviceRuntime &device : binding.devices)
             {
                 device.rawActive = false;
-                device.shadowed = false;
                 device.holdTriggered = false;
                 device.repeatDelayDone = false;
                 device.pressSeconds = 0.0F;
@@ -622,6 +710,8 @@ namespace GameWIP::Action::Internal
                     device.active = false;
                 }
             }
+            binding.chord = {};
+            std::fill(binding.chordSelectorSequences.begin(), binding.chordSelectorSequences.end(), 0);
         }
         refreshAction(state, actionIndex);
     }
