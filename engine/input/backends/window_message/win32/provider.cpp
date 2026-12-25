@@ -80,14 +80,15 @@ namespace GameWIP::Input::Platform::Win32
             // Forward text and IME composition.
             if(message == WM_IME_STARTCOMPOSITION)
             {
-                Text::appendTextUtf8(state, attachment, {}, Types::EventKind::CompositionStarted);
+                Text::appendTextUtf8(state, {}, Types::EventKind::CompositionStarted);
                 outHandled = true;
                 return GameWIP::Status::Types::Status{};
             }
 
             if(message == WM_IME_COMPOSITION)
             {
-                const HWND window = reinterpret_cast<HWND>(attachment.windowHandle);
+                void *const currentWindowHandle = state.activeWindowHandle != nullptr ? state.activeWindowHandle : attachment.windowHandle;
+                const HWND window = reinterpret_cast<HWND>(currentWindowHandle);
                 HIMC context = ImmGetContext(window);
                 if(context != nullptr)
                 {
@@ -96,12 +97,12 @@ namespace GameWIP::Input::Platform::Win32
                         (composition & static_cast<ULONG_PTR>(GCS_CURSORPOS)) != 0 ? ImmGetCompositionStringW(context, GCS_CURSORPOS, nullptr, 0) : 0;
                     if((composition & static_cast<ULONG_PTR>(GCS_RESULTSTR)) != 0)
                     {
-                        Text::appendImeText(state, attachment, context, GCS_RESULTSTR, Types::EventKind::TextCommitted);
+                        Text::appendImeText(state, context, GCS_RESULTSTR, Types::EventKind::TextCommitted);
                     }
 
                     if((composition & static_cast<ULONG_PTR>(GCS_COMPSTR)) != 0)
                     {
-                        Text::appendImeText(state, attachment, context, GCS_COMPSTR, Types::EventKind::CompositionUpdated, cursorPosition);
+                        Text::appendImeText(state, context, GCS_COMPSTR, Types::EventKind::CompositionUpdated, cursorPosition);
                     }
                     ImmReleaseContext(window, context);
                 }
@@ -111,7 +112,7 @@ namespace GameWIP::Input::Platform::Win32
 
             if(message == WM_IME_ENDCOMPOSITION)
             {
-                Text::appendTextUtf8(state, attachment, {}, Types::EventKind::CompositionFinished);
+                Text::appendTextUtf8(state, {}, Types::EventKind::CompositionFinished);
                 outHandled = true;
                 return GameWIP::Status::Types::Status{};
             }
@@ -135,7 +136,7 @@ namespace GameWIP::Input::Platform::Win32
                             "WM_UNICHAR replaced an unmatched UTF-16 high surrogate.",
                             Types::BackendKind::Win32WindowMessage);
                     }
-                    Text::appendText(state, attachment, static_cast<char32_t>(wParam));
+                    Text::appendText(state, static_cast<char32_t>(wParam));
                 }
                 outHandled = true;
                 return GameWIP::Status::Types::Status{};

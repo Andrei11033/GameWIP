@@ -96,7 +96,7 @@ void testValuesAndText(TestSupport::Context &context)
     });
     definition.bindings.push_back({
         .actionKey = "text.input",
-        .source = Action::Types::Binding::Text{.surface = Input::Types::SurfaceId{7}},
+        .source = Action::Types::Binding::Text{},
     });
 
     auto mapResult = Action::Map::create(std::move(definition));
@@ -131,6 +131,9 @@ void testValuesAndText(TestSupport::Context &context)
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.vectorValue, Input::Types::Vector3F32{1.0F, 2.0F, 3.0F}));
     static_cast<void>(fixture.source.commitText(Input::Types::SurfaceId{7}, "hello"));
     static_cast<void>(context.expectTrue("absolute, relative, vector, and text events process", fixture.update(processor)));
+    static_cast<void>(context.expectTrue(
+        "text callbacks receive their runtime surface",
+        textCallbacks.textReceived == 1 && textCallbacks.lastTextSurface == Input::Types::SurfaceId{7}));
 
     const Action::Types::ActionState *moveState = processor.state(*moveAction);
     const auto *moveValue = moveState == nullptr ? nullptr : std::get_if<float>(&moveState->value);

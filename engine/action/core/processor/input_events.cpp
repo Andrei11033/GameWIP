@@ -291,8 +291,7 @@ namespace GameWIP::Action::Internal
             }
             const auto *textBinding = std::get_if<Types::Binding::Text>(&binding.definition.source);
             const auto action = Helpers::actionIndex(*state.map, binding.definition.actionKey);
-            if(textBinding == nullptr || !action.has_value() || !Helpers::actionContextEffective(state, *action) ||
-               (textBinding->surface.has_value() && *textBinding->surface != text->surface))
+            if(textBinding == nullptr || !action.has_value() || !Helpers::actionContextEffective(state, *action))
             {
                 continue;
             }
@@ -300,8 +299,12 @@ namespace GameWIP::Action::Internal
             const ActionDefinition &definition = state.map->definition.actions[*action];
             if(definition.callbacks.onText != nullptr)
             {
-                definition.callbacks
-                    .onText(definition.callbacks.userData, Types::ActionId{static_cast<std::uint32_t>(*action + 1)}, binding.id, *text);
+                definition.callbacks.onText(
+                    definition.callbacks.userData,
+                    Types::ActionId{static_cast<std::uint32_t>(*action + 1)},
+                    binding.id,
+                    event.surface,
+                    *text);
             }
             emitTriggered(state, *action, binding.id, Types::Binding::TriggerKind::Text, {}, event.sequence, true);
         }
@@ -449,17 +452,14 @@ namespace GameWIP::Action::Internal
                 }
             }
 
-            if(disconnect && orderedChord)
+            if(disconnect && orderedChord && binding.chordSelectorSequences.size() == chord->controls.size())
             {
-                if(binding.chordSelectorSequences.size() == chord->controls.size())
+                // Clear order history only for selector groups with no remaining held control.
+                for(std::size_t selectorIndex = 0; selectorIndex < chord->controls.size(); ++selectorIndex)
                 {
-                    // Clear order history only for selector groups with no remaining held control.
-                    for(std::size_t selectorIndex = 0; selectorIndex < chord->controls.size(); ++selectorIndex)
+                    if(!chordSelectorHeld(binding, selectorIndex))
                     {
-                        if(!chordSelectorHeld(binding, selectorIndex))
-                        {
-                            binding.chordSelectorSequences[selectorIndex] = 0;
-                        }
+                        binding.chordSelectorSequences[selectorIndex] = 0;
                     }
                 }
             }

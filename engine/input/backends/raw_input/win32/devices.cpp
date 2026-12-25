@@ -45,7 +45,7 @@ namespace GameWIP::Input::Platform::Win32
             .usUsagePage = usagePage,
             .usUsage = usage,
             .dwFlags = flags,
-            .hwndTarget = reinterpret_cast<HWND>(attachment.windowHandle),
+            .hwndTarget = nullptr,
         };
         if(!RegisterRawInputDevices(&device, 1, sizeof(device)))
         {

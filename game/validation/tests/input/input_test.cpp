@@ -217,7 +217,7 @@ namespace
             }
 
             const auto *text = std::get_if<Input::Types::TextEvent>(&event.data);
-            textEvent = text != nullptr && text->surface == Input::Types::SurfaceId{77} && text->utf8 == "Synthetic text";
+            textEvent = text != nullptr && event.surface == Input::Types::SurfaceId{77} && text->utf8 == "Synthetic text";
         }
 
         static_cast<void>(context.expectTrue("synthetic text event is published", textEvent));

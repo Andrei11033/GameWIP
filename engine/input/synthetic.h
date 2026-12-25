@@ -116,6 +116,13 @@ namespace GameWIP::Input::Synthetic
             const Types::Value &value,
             Types::Timestamp when = {}) noexcept;
 
+        /// @brief Publishes an observation attributed to one runtime input surface.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> setValue(
+            Types::ElementId element,
+            const Types::Value &value,
+            Types::SurfaceId surface,
+            Types::Timestamp when = {}) noexcept;
+
         /// @brief Replaces an absolute element value.
         /// @param element Runtime element identity to update.
         /// @param value Typed value matching an absolute element descriptor.
@@ -126,6 +133,13 @@ namespace GameWIP::Input::Synthetic
             const Types::Value &value,
             Types::Timestamp when = {}) noexcept;
 
+        /// @brief Replaces an absolute value and attributes it to one runtime input surface.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> setAbsoluteValue(
+            Types::ElementId element,
+            const Types::Value &value,
+            Types::SurfaceId surface,
+            Types::Timestamp when = {}) noexcept;
+
         /// @brief Adds a relative numeric delta or reports a relative Boolean sample for the current frame.
         /// @param element Runtime element identity to update.
         /// @param delta Typed delta/sample matching a relative element descriptor.
@@ -134,6 +148,13 @@ namespace GameWIP::Input::Synthetic
         [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> addRelativeDelta(
             Types::ElementId element,
             const Types::Value &delta,
+            Types::Timestamp when = {}) noexcept;
+
+        /// @brief Adds a relative value and attributes it to one runtime input surface.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> addRelativeDelta(
+            Types::ElementId element,
+            const Types::Value &delta,
+            Types::SurfaceId surface,
             Types::Timestamp when = {}) noexcept;
 
         /// @brief Publishes a repeated report without creating a boolean edge.
@@ -147,6 +168,12 @@ namespace GameWIP::Input::Synthetic
         /// @param when Optional observation timestamp; zero uses the portable clock.
         /// @return Operation status.
         [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> invalidate(Types::ElementId element, Types::Timestamp when = {}) noexcept;
+
+        /// @brief Marks an element unavailable on one runtime surface.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> invalidate(
+            Types::ElementId element,
+            Types::SurfaceId surface,
+            Types::Timestamp when = {}) noexcept;
 
         /// @brief Marks the next captured frame as potentially incomplete.
         /// @details Useful for simulating source loss and testing consumer recovery without discarding a value observation.
@@ -202,6 +229,12 @@ namespace GameWIP::Input::Synthetic
             Types::ElementId element,
             const Types::Value &value,
             std::optional<Types::ReportingMode> expectedReporting,
+            Types::Timestamp when) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Status publishValueOnSurface(
+            Types::ElementId element,
+            const Types::Value &value,
+            std::optional<Types::ReportingMode> expectedReporting,
+            Types::SurfaceId surface,
             Types::Timestamp when) noexcept;
 
         std::unique_ptr<Internal::SyntheticSourceState> impl_{};

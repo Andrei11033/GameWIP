@@ -1,9 +1,11 @@
 GameWIP::Input::Platform::Win32::Attachment::~Attachment
 GameWIP::Input::Platform::Win32::Attachment::attach
+GameWIP::Input::Platform::Win32::Attachment::rebindWindow
 GameWIP::Input::Platform::Win32::Attachment::Attachment
 GameWIP::Input::Platform::Win32::Attachment::backends
 GameWIP::Input::Platform::Win32::Attachment::detach
 GameWIP::Input::Platform::Win32::Attachment::handleMessage
+GameWIP::Input::Platform::Win32::Attachment::invalidateSurface
 GameWIP::Input::Platform::Win32::Attachment::isAttached
 GameWIP::Input::Platform::Win32::Attachment::surfaceId
 GameWIP::Input::Synthetic::Source::~Source

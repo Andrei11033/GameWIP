@@ -29,6 +29,24 @@ namespace GameWIP::Action
 
     Result<void> Processor::update(const Input::Types::Frame &frame, std::span<const Input::Types::DeviceInfo> devices, Types::Seconds elapsed)
     {
+        return updateImpl(frame, devices, elapsed, std::nullopt);
+    }
+
+    Result<void> Processor::update(
+        const Input::Types::Frame &frame,
+        std::span<const Input::Types::DeviceInfo> devices,
+        Types::Seconds elapsed,
+        Types::UpdateScope scope)
+    {
+        return updateImpl(frame, devices, elapsed, scope);
+    }
+
+    Result<void> Processor::updateImpl(
+        const Input::Types::Frame &frame,
+        std::span<const Input::Types::DeviceInfo> devices,
+        Types::Seconds elapsed,
+        std::optional<Types::UpdateScope> scope)
+    {
         // Validate the request and prevent recursive frame updates.
         if(state_ == nullptr)
         {
@@ -42,18 +60,42 @@ namespace GameWIP::Action
         {
             return Result<void>::failure(failure(Code::InvalidArgument));
         }
+        const bool scopeChanged = state_->latestScope != scope;
+        const bool discontinuity = frame.discontinuity() || scopeChanged;
 
         // Prepare the latest state snapshot before mutating processor state. Device descriptors
         // only need copying when Input publishes a new descriptor revision.
         const bool deviceSnapshotChanged = !state_->hasLatestInputSnapshot || frame.deviceRevision() != state_->latestDeviceRevision;
+        const auto acceptsSurface = [scope](Input::Types::SurfaceId surface)
+        {
+            if(!scope.has_value())
+            {
+                return true;
+            }
+            return surface.isValid() ? surface == scope->surface : scope->includeDeviceWide;
+        };
         try
         {
             if(deviceSnapshotChanged)
             {
                 state_->pendingLatestDevices.assign(devices.begin(), devices.end());
             }
-            state_->pendingLatestElementStates.assign(frame.states().begin(), frame.states().end());
-            state_->pendingLatestControlStates.assign(frame.controlStates().begin(), frame.controlStates().end());
+            state_->pendingLatestElementStates.clear();
+            state_->pendingLatestControlStates.clear();
+            for(const Input::Types::ElementState &element : frame.states())
+            {
+                if(acceptsSurface(element.surface))
+                {
+                    state_->pendingLatestElementStates.push_back(element);
+                }
+            }
+            for(const Input::Types::ControlState &control : frame.controlStates())
+            {
+                if(acceptsSurface(control.surface))
+                {
+                    state_->pendingLatestControlStates.push_back(control);
+                }
+            }
         }
         catch(const std::bad_alloc &)
         {
@@ -86,9 +128,10 @@ namespace GameWIP::Action
         const bool connectionStateChanged = std::any_of(
             frame.events().begin(),
             frame.events().end(),
-            [](const Input::Types::Event &event)
+            [acceptsSurface](const Input::Types::Event &event)
             {
-                return event.kind == Input::Types::EventKind::DeviceConnected || event.kind == Input::Types::EventKind::DeviceChanged;
+                return acceptsSurface(event.surface) &&
+                       (event.kind == Input::Types::EventKind::DeviceConnected || event.kind == Input::Types::EventKind::DeviceChanged);
             });
         try
         {
@@ -109,7 +152,7 @@ namespace GameWIP::Action
                     control.valueKnown = false;
                     control.value = std::monostate{};
                 }
-                if(frame.discontinuity())
+                if(discontinuity)
                 {
                     control.active = false;
                     control.thresholdActive = false;
@@ -118,7 +161,7 @@ namespace GameWIP::Action
                     control.value = std::monostate{};
                 }
             }
-            if(frame.discontinuity())
+            if(discontinuity)
             {
                 for(Internal::BindingDeviceRuntime &device : binding.devices)
                 {
@@ -142,32 +185,36 @@ namespace GameWIP::Action
         Internal::advanceGestures(*state_, elapsed.count());
         for(const Input::Types::Event &event : frame.events())
         {
+            if(!acceptsSurface(event.surface))
+            {
+                continue;
+            }
             if(const auto *elementEvent = std::get_if<Input::Types::ElementEvent>(&event.data))
             {
                 const Input::Types::ElementState *sourceState = frame.state(elementEvent->id);
-                if(sourceState != nullptr && sourceState->reporting == Input::Types::ReportingMode::Relative &&
-                   sourceState->validity == Input::Types::ValueValidity::Valid && !std::holds_alternative<bool>(sourceState->value) &&
-                   !std::holds_alternative<std::monostate>(sourceState->value))
+                if(sourceState != nullptr && sourceState->surface == event.surface &&
+                   sourceState->reporting == Input::Types::ReportingMode::Relative && sourceState->validity == Input::Types::ValueValidity::Valid &&
+                   !std::holds_alternative<bool>(sourceState->value) && !std::holds_alternative<std::monostate>(sourceState->value))
                 {
                     // Source-specific relative events may include several reports; the frame state holds their interval sum.
                     Input::Types::Event accumulatedEvent = event;
                     std::get<Input::Types::ElementEvent>(accumulatedEvent.data).value = sourceState->value;
-                    Internal::processInputEvent(*state_, accumulatedEvent, devices, !frame.discontinuity());
+                    Internal::processInputEvent(*state_, accumulatedEvent, devices, !discontinuity);
                     continue;
                 }
             }
-            Internal::processInputEvent(*state_, event, devices, !frame.discontinuity());
+            Internal::processInputEvent(*state_, event, devices, !discontinuity);
         }
 
         // Restore current absolute samples after binding changes, reconnects, and incomplete frames.
         Internal::synchronizeAbsoluteControlStates(
             *state_,
-            frame.states(),
-            frame.controlStates(),
-            descriptorStateChanged || connectionStateChanged || frame.discontinuity());
+            state_->pendingLatestElementStates,
+            state_->pendingLatestControlStates,
+            descriptorStateChanged || connectionStateChanged || discontinuity);
         Internal::updateBindingTransitions(*state_, frame.sequence(), false);
 
-        Internal::updateBindingTransitions(*state_, 0, !frame.discontinuity());
+        Internal::updateBindingTransitions(*state_, 0, !discontinuity);
         Internal::refreshAllActions(*state_);
 
         // Active callbacks run once after the frame's changes have been applied.
@@ -195,6 +242,7 @@ namespace GameWIP::Action
         state_->latestControlStates.swap(state_->pendingLatestControlStates);
         state_->latestDeviceRevision = frame.deviceRevision();
         state_->hasLatestInputSnapshot = true;
+        state_->latestScope = scope;
 
         return Result<void>::success();
     }

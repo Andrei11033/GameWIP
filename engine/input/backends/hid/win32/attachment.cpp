@@ -63,7 +63,7 @@ namespace GameWIP::Input::Platform::Win32
                 .usUsagePage = usagePage,
                 .usUsage = usage,
                 .dwFlags = static_cast<DWORD>(RIDEV_DEVNOTIFY | (usage == 0 ? RIDEV_PAGEONLY : 0)),
-                .hwndTarget = attachment.windowHandle,
+                .hwndTarget = nullptr,
             };
             if(!RegisterRawInputDevices(&device, 1, sizeof(device)))
             {

@@ -20,6 +20,17 @@ namespace GameWIP::Action::Types
     /// @brief Floating-point duration used by Action timing options.
     using Seconds = std::chrono::duration<float>;
 
+    /// @brief Limits one Action evaluation to a window surface and optional device-wide input.
+    /// @details An invalid surface selects no window-bound input. Device-wide input is
+    ///          independently controlled by includeDeviceWide.
+    struct UpdateScope
+    {
+        Input::Types::SurfaceId surface{}; ///< Runtime surface accepted by this update, or invalid for no window-bound input.
+        bool includeDeviceWide = true;     ///< Whether events without a surface are accepted.
+
+        friend constexpr bool operator==(UpdateScope, UpdateScope) noexcept = default;
+    };
+
     /// @brief Input value representation used by binding events.
     using InputValue = Input::Types::Value;
 
@@ -416,8 +427,6 @@ namespace GameWIP::Action::Types
         /// @brief Binding that forwards committed text from Input.
         struct Text
         {
-            std::optional<Input::Types::SurfaceId> surface{}; ///< Required text surface; unset accepts any surface.
-
             friend constexpr bool operator==(Text, Text) noexcept = default;
         };
 
@@ -607,7 +616,7 @@ namespace GameWIP::Action::Types
     using ValueChangeCallback = void (*)(void *, const ValueChangeEvent &);
 
     /// @brief Callback for committed text events.
-    using TextCallback = void (*)(void *, ActionId, Binding::Id, const Input::Types::TextEvent &);
+    using TextCallback = void (*)(void *, ActionId, Binding::Id, Input::Types::SurfaceId, const Input::Types::TextEvent &);
 
     /// @brief Synchronous callbacks invoked by Processor for one action.
     struct ActionCallbacks
@@ -670,5 +679,22 @@ namespace GameWIP::Action
         // Initial profile bindings and global chord behavior
         std::vector<Types::Binding::Definition> bindings{}; ///< Authored bindings copied into each new default Profile.
         Types::Binding::ChordResolution chordResolution = Types::Binding::ChordResolution::MostSpecific; ///< Global chord policy.
+    };
+
+    /// @brief One profile binding without its runtime-only profile identity.
+    struct SavedBinding
+    {
+        Types::Binding::Definition definition{}; ///< Portable authored binding definition.
+        bool enabled = true;                     ///< Whether the binding is enabled.
+
+        friend bool operator==(const SavedBinding &, const SavedBinding &) = default;
+    };
+
+    /// @brief Value representation of editable profile data for application persistence.
+    struct ProfileData
+    {
+        std::vector<SavedBinding> bindings{}; ///< Ordered bindings; runtime binding IDs are assigned when a Profile is made.
+
+        friend bool operator==(const ProfileData &, const ProfileData &) = default;
     };
 } // namespace GameWIP::Action

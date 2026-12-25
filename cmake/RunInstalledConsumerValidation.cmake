@@ -166,6 +166,8 @@ set(expected_gamewip_headers
     action/action.h
     action/types.h
     action/action_export.h
+    window_manager/window_manager.h
+    window_manager/window_manager_export.h
 )
 list(SORT expected_gamewip_headers)
 if(INPUT_DESKTOP_ENABLED)
@@ -303,6 +305,7 @@ set(installed_consumer_packages
     Desktop
     Input
     Action
+    WindowManager
     Logger
     Assert
     TestSupport

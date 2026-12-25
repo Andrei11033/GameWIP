@@ -412,6 +412,7 @@ namespace GameWIP::Input
                         .validity = group.knownSources != 0
                                         ? Types::ValueValidity::Valid
                                         : (group.currentlyPresent ? Types::ValueValidity::Unknown : Types::ValueValidity::Unavailable),
+                        .surface = group.surface,
                     });
                 }
                 for(const Internal::LogicalValueGroup &group : impl_->logicalValueGroups)
@@ -428,6 +429,7 @@ namespace GameWIP::Input
                         .reporting = currentValueKnown ? group.currentReporting : group.reporting,
                         .value = presentedValue,
                         .validity = group.currentValidity,
+                        .surface = group.surface,
                     });
                 }
                 std::sort(

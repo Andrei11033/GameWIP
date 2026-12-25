@@ -39,6 +39,8 @@ project_structure.
 - @subpage desktop_library - Native windows, displays, events, clipboard and
   drag/drop data exchange, dialogs, shell integration, accessibility, and
   renderer/native integration.
+- @subpage window_manager_library - Application windows, shared multi-surface
+  Input, managed Action processors, close policy, and owner-thread coordination.
 
 ## Tool libraries
 

@@ -138,4 +138,43 @@ namespace GameWIP::Action
             return Result<Profile>::failure(failure(Code::OutOfMemory));
         }
     }
+
+    Result<Profile> Map::makeProfile(const ProfileData &data) const
+    {
+        if(state_ == nullptr)
+        {
+            return Result<Profile>::failure(failure(Code::NotOpen));
+        }
+        if(data.bindings.size() >= std::numeric_limits<std::uint32_t>::max())
+        {
+            return Result<Profile>::failure(failure(Code::SizeLimitExceeded));
+        }
+
+        try
+        {
+            auto profile = std::make_unique<Internal::ProfileState>();
+            profile->map = state_;
+            profile->bindings.reserve(data.bindings.size());
+
+            for(const SavedBinding &binding : data.bindings)
+            {
+                if(const Status status = Internal::Helpers::validateBinding(*state_, binding.definition); !status.ok())
+                {
+                    return Result<Profile>::failure(status);
+                }
+
+                profile->bindings.push_back({
+                    .id = Types::Binding::Id{profile->nextBindingId++},
+                    .definition = binding.definition,
+                    .enabled = binding.enabled,
+                });
+            }
+
+            return Result<Profile>::success(Profile{std::move(profile)});
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Result<Profile>::failure(failure(Code::OutOfMemory));
+        }
+    }
 } // namespace GameWIP::Action

@@ -107,7 +107,7 @@ namespace GameWIP::Input::Platform::Win32
     /// Text input
     /// ------------------------------------------------------------
 
-    void invalidateFocus(SystemState &state, AttachmentState &attachment) noexcept;
+    void invalidateFocus(SystemState &state, AttachmentState &attachment, Types::SurfaceId surface) noexcept;
 
     /// ------------------------------------------------------------
     /// Backend selection and status
@@ -129,7 +129,13 @@ namespace GameWIP::Input::Platform::Win32
     /// ------------------------------------------------------------
 
     [[nodiscard]] std::uint32_t rawKeyboardUsage(const RAWKEYBOARD &keyboard) noexcept;
-    void noteRawKeyboardTransition(AttachmentState &attachment, std::uint32_t usage, bool extended, bool pressed, std::uint32_t messageTime) noexcept;
+    void noteRawKeyboardTransition(
+        AttachmentState &attachment,
+        std::uint32_t usage,
+        bool extended,
+        bool pressed,
+        std::uint32_t messageTime,
+        Types::SurfaceId surface) noexcept;
     void queueWindowKeyboardTransition(
         SystemState &state,
         AttachmentState &attachment,

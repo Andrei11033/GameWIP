@@ -26,6 +26,7 @@ find_package(Terminal ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(Desktop ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(Input ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(Action ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
+find_package(WindowManager ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(Logger ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(Assert ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
 find_package(TestSupport ${GAMEWIP_PACKAGE_VERSION} EXACT CONFIG REQUIRED)
@@ -60,6 +61,7 @@ target_link_libraries(
         GameWIP::Desktop
         GameWIP::Input
         GameWIP::Action
+        GameWIP::WindowManager
         GameWIP::Logger
         GameWIP::Assert
         GameWIP::TestSupport

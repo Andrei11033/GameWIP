@@ -159,6 +159,7 @@ namespace GameWIP::Action::Internal
         std::vector<Input::Types::ControlState> pendingLatestControlStates{};
         std::uint64_t latestDeviceRevision = 0;
         bool hasLatestInputSnapshot = false;
+        std::optional<Types::UpdateScope> latestScope{};
 
         // Reentrancy guards
         bool updating = false;

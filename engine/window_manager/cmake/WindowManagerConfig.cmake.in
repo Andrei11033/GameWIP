@@ -1,0 +1,12 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(Desktop @PROJECT_VERSION@ EXACT CONFIG)
+find_dependency(Input @PROJECT_VERSION@ EXACT CONFIG)
+find_dependency(Action @PROJECT_VERSION@ EXACT CONFIG)
+find_dependency(Status @PROJECT_VERSION@ EXACT CONFIG)
+if(@WINDOW_MANAGER_PACKAGE_HAS_INPUT_DESKTOP@)
+    find_dependency(InputDesktop @PROJECT_VERSION@ EXACT CONFIG)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/WindowManagerTargets.cmake")

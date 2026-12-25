@@ -2,6 +2,8 @@
 /// @brief Shared transition record used to correlate Win32 keyboard providers.
 #pragma once
 
+#include "input/types.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -12,6 +14,7 @@ namespace GameWIP::Input::Internal::Win32
     {
         std::uint32_t usage = 0;
         std::uint32_t messageTime = 0;
+        Types::SurfaceId surface{};
         std::uint8_t captureDelay = 0;
         bool extended = false;
         bool pressed = false;

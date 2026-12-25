@@ -24,6 +24,7 @@ set(supported_packages
     Desktop
     Input
     Action
+    WindowManager
     Logger
     Assert
     TestSupport
@@ -60,6 +61,8 @@ elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Terminal")
     target_sources(GameWIPIsolatedConsumer PRIVATE terminal_style.cpp)
 elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Action")
     target_sources(GameWIPIsolatedConsumer PRIVATE action_api.cpp)
+elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "WindowManager")
+    target_sources(GameWIPIsolatedConsumer PRIVATE window_manager_api.cpp)
 elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Desktop")
     target_sources(
         GameWIPIsolatedConsumer
@@ -102,6 +105,8 @@ target_link_libraries(GameWIPIsolatedConsumer PRIVATE "GameWIP::${GAMEWIP_CONSUM
 if(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Assert" AND NOT GAMEWIP_ASSERT_INTERFACE_ONLY)
     gamewip_attach_application_manifest(TARGET GameWIPIsolatedConsumer COMMON_CONTROLS_V6)
 elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Desktop")
+    gamewip_attach_application_manifest(TARGET GameWIPIsolatedConsumer COMMON_CONTROLS_V6 PER_MONITOR_V2)
+elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "WindowManager")
     gamewip_attach_application_manifest(TARGET GameWIPIsolatedConsumer COMMON_CONTROLS_V6 PER_MONITOR_V2)
 endif()
 

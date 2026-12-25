@@ -159,14 +159,41 @@ namespace GameWIP::Input::Synthetic
         return Internal::result(setValueStatus(element, value, when));
     }
 
+    GameWIP::Status::Types::Result<void> Source::setValue(
+        Types::ElementId element,
+        const Types::Value &value,
+        Types::SurfaceId surface,
+        Types::Timestamp when) noexcept
+    {
+        return Internal::result(publishValueOnSurface(element, value, std::nullopt, surface, when));
+    }
+
     GameWIP::Status::Types::Result<void> Source::setAbsoluteValue(Types::ElementId element, const Types::Value &value, Types::Timestamp when) noexcept
     {
         return Internal::result(setAbsoluteValueStatus(element, value, when));
     }
 
+    GameWIP::Status::Types::Result<void> Source::setAbsoluteValue(
+        Types::ElementId element,
+        const Types::Value &value,
+        Types::SurfaceId surface,
+        Types::Timestamp when) noexcept
+    {
+        return Internal::result(publishValueOnSurface(element, value, Types::ReportingMode::Absolute, surface, when));
+    }
+
     GameWIP::Status::Types::Result<void> Source::addRelativeDelta(Types::ElementId element, const Types::Value &delta, Types::Timestamp when) noexcept
     {
         return Internal::result(addRelativeDeltaStatus(element, delta, when));
+    }
+
+    GameWIP::Status::Types::Result<void> Source::addRelativeDelta(
+        Types::ElementId element,
+        const Types::Value &delta,
+        Types::SurfaceId surface,
+        Types::Timestamp when) noexcept
+    {
+        return Internal::result(publishValueOnSurface(element, delta, Types::ReportingMode::Relative, surface, when));
     }
 
     GameWIP::Status::Types::Result<void> Source::repeat(Types::ElementId element, Types::Timestamp when) noexcept
@@ -177,6 +204,26 @@ namespace GameWIP::Input::Synthetic
     GameWIP::Status::Types::Result<void> Source::invalidate(Types::ElementId element, Types::Timestamp when) noexcept
     {
         return Internal::result(invalidateStatus(element, when));
+    }
+
+    GameWIP::Status::Types::Result<void> Source::invalidate(Types::ElementId element, Types::SurfaceId surface, Types::Timestamp when) noexcept
+    {
+        if(impl_ == nullptr)
+        {
+            return Internal::result(status(Code::OutOfMemory));
+        }
+        const GameWIP::Status::Types::Status attachedStatus = checkAttached();
+        if(!attachedStatus.ok())
+        {
+            return Internal::result(attachedStatus);
+        }
+
+        Internal::SystemState &state = *impl_->system->impl_;
+        const Types::SurfaceId previousSurface = state.activeSurface;
+        state.activeSurface = surface;
+        const GameWIP::Status::Types::Status operationStatus = invalidateStatus(element, when);
+        state.activeSurface = previousSurface;
+        return Internal::result(operationStatus);
     }
 
     GameWIP::Status::Types::Result<void> Source::markDiscontinuity() noexcept
@@ -622,6 +669,32 @@ namespace GameWIP::Input::Synthetic
             .report(element, value, info->reporting == Types::ReportingMode::Relative, timestampOrNow(when), Types::EventCause::Synthesized, true);
     }
 
+    GameWIP::Status::Types::Status Source::publishValueOnSurface(
+        Types::ElementId element,
+        const Types::Value &value,
+        std::optional<Types::ReportingMode> expectedReporting,
+        Types::SurfaceId surface,
+        Types::Timestamp when) noexcept
+    {
+        if(impl_ == nullptr)
+        {
+            return status(Code::OutOfMemory);
+        }
+
+        const GameWIP::Status::Types::Status attachedStatus = checkAttached();
+        if(!attachedStatus.ok())
+        {
+            return attachedStatus;
+        }
+
+        Internal::SystemState &state = *impl_->system->impl_;
+        const Types::SurfaceId previousSurface = state.activeSurface;
+        state.activeSurface = surface;
+        const GameWIP::Status::Types::Status operationStatus = publishValue(element, value, expectedReporting, when);
+        state.activeSurface = previousSurface;
+        return operationStatus;
+    }
+
     GameWIP::Status::Types::Status Source::repeatStatus(Types::ElementId element, Types::Timestamp when) noexcept
     {
         if(impl_ == nullptr)
@@ -757,9 +830,9 @@ namespace GameWIP::Input::Synthetic
                 .cause = Types::EventCause::Synthesized,
                 .data =
                     Types::TextEvent{
-                        .surface = surface,
                         .utf8 = std::string(utf8),
                     },
+                .surface = surface,
             };
             state.pendingTextUtf8.append(utf8);
             state.appendEvent(std::move(event));

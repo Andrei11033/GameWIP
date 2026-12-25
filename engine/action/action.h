@@ -82,8 +82,8 @@ namespace GameWIP::Action
             Types::ActionComponent target = Types::ActionComponent::Scalar,
             Types::Binding::ValueSettings settings = {});
 
-        /// @brief Binds committed text, optionally from one text surface.
-        BindingBuilder &text(std::optional<Input::Types::SurfaceId> surface = std::nullopt);
+        /// @brief Binds committed text accepted by the processor's runtime update scope.
+        BindingBuilder &text();
 
         /// @brief Validates and adds the binding to its profile.
         [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::Id> commit();
@@ -134,6 +134,9 @@ namespace GameWIP::Action
 
         /// @brief Borrows the profile's ordered bindings.
         [[nodiscard]] std::span<const Types::Binding::Info> bindings() const noexcept;
+
+        /// @brief Copies portable profile data without runtime binding IDs.
+        [[nodiscard]] GameWIP::Status::Types::Result<ProfileData> data() const;
 
         /// @brief Finds the profile-local binding IDs for an action key.
         /// @return A successful empty list when the action has no bindings; NotOpen for an invalid profile.
@@ -216,6 +219,9 @@ namespace GameWIP::Action
         /// @brief Creates a profile from externally loaded binding definitions.
         [[nodiscard]] GameWIP::Status::Types::Result<Profile> makeProfile(std::span<const Types::Binding::Definition> bindings) const;
 
+        /// @brief Creates a profile from portable data and assigns fresh runtime binding IDs.
+        [[nodiscard]] GameWIP::Status::Types::Result<Profile> makeProfile(const ProfileData &data) const;
+
         /// @brief Returns whether this Map owns a valid definition.
         [[nodiscard]] bool isValid() const noexcept
         {
@@ -268,6 +274,13 @@ namespace GameWIP::Action
             std::span<const Input::Types::DeviceInfo> devices,
             Types::Seconds elapsed);
 
+        /// @brief Processes one captured frame within a runtime surface scope.
+        [[nodiscard]] GameWIP::Status::Types::Result<void> update(
+            const Input::Types::Frame &frame,
+            std::span<const Input::Types::DeviceInfo> devices,
+            Types::Seconds elapsed,
+            Types::UpdateScope scope);
+
         /// @brief Changes a context's active state without synthesizing presses for held controls.
         [[nodiscard]] GameWIP::Status::Types::Result<void> setContextActive(Types::ContextId context, bool active);
 
@@ -304,6 +317,11 @@ namespace GameWIP::Action
         friend class BindingCapture;
 
         explicit Processor(std::unique_ptr<Internal::ProcessorState> state) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<void> updateImpl(
+            const Input::Types::Frame &frame,
+            std::span<const Input::Types::DeviceInfo> devices,
+            Types::Seconds elapsed,
+            std::optional<Types::UpdateScope> scope);
 
         std::unique_ptr<Internal::ProcessorState> state_{};
     };
@@ -333,11 +351,24 @@ namespace GameWIP::Action
             const Input::Types::Frame &baseline,
             Types::Binding::CaptureOptions options = {});
 
+        /// @brief Starts capture after the last event accepted by @p scope.
+        [[nodiscard]] static GameWIP::Status::Types::Result<BindingCapture> create(
+            const Input::Types::Frame &baseline,
+            Types::UpdateScope scope,
+            Types::Binding::CaptureOptions options = {});
+
         /// @brief Updates capture from one default Input event frame.
         [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::CaptureState> update(
             const Input::Types::Frame &frame,
             std::span<const Input::Types::DeviceInfo> devices,
             Types::Seconds elapsed);
+
+        /// @brief Advances capture using only events accepted by @p scope.
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::CaptureState> update(
+            const Input::Types::Frame &frame,
+            std::span<const Input::Types::DeviceInfo> devices,
+            Types::Seconds elapsed,
+            Types::UpdateScope scope);
 
         /// @brief Stops capture without producing a binding.
         void cancel() noexcept;
@@ -355,6 +386,11 @@ namespace GameWIP::Action
 
     private:
         explicit BindingCapture(std::unique_ptr<Internal::BindingCaptureState> state) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::CaptureState> updateImpl(
+            const Input::Types::Frame &frame,
+            std::span<const Input::Types::DeviceInfo> devices,
+            Types::Seconds elapsed,
+            std::optional<Types::UpdateScope> scope);
 
         std::unique_ptr<Internal::BindingCaptureState> state_{};
     };
@@ -389,6 +425,14 @@ namespace GameWIP::Action
             std::string_view actionKey,
             Types::Binding::CaptureOptions options = {});
 
+        /// @brief Starts a filtered capture whose result can be bound or inspected later.
+        [[nodiscard]] static GameWIP::Status::Types::Result<BindingSession> createCaptureOnly(
+            Processor &processor,
+            const Input::Types::Frame &baseline,
+            std::string_view actionKey,
+            Types::UpdateScope scope,
+            Types::Binding::CaptureOptions options = {});
+
         /// @brief Starts a filtered capture and applies the supplied binding recipe when it completes.
         /// @details The recipe's action key and source behavior are retained; its control selectors and captured component are filled from the
         /// result.
@@ -399,11 +443,27 @@ namespace GameWIP::Action
             Types::Binding::CaptureOptions options = {},
             Types::Binding::EditMode mode = Types::Binding::EditMode::Replace);
 
+        /// @brief Starts a filtered capture and applies a binding recipe when it completes.
+        [[nodiscard]] static GameWIP::Status::Types::Result<BindingSession> createAndBind(
+            Processor &processor,
+            const Input::Types::Frame &baseline,
+            Types::Binding::Definition recipe,
+            Types::UpdateScope scope,
+            Types::Binding::CaptureOptions options = {},
+            Types::Binding::EditMode mode = Types::Binding::EditMode::Replace);
+
         /// @brief Advances capture using one default Input frame.
         [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::CaptureState> update(
             const Input::Types::Frame &frame,
             std::span<const Input::Types::DeviceInfo> devices,
             Types::Seconds elapsed);
+
+        /// @brief Advances capture using only events accepted by @p scope.
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::CaptureState> update(
+            const Input::Types::Frame &frame,
+            std::span<const Input::Types::DeviceInfo> devices,
+            Types::Seconds elapsed,
+            Types::UpdateScope scope);
 
         /// @brief Binds a completed capture using the supplied source behavior and edit policy.
         [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::EditResult> bindCaptured(
@@ -424,6 +484,11 @@ namespace GameWIP::Action
 
     private:
         explicit BindingSession(std::unique_ptr<Internal::BindingSessionState> state) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::Binding::CaptureState> updateImpl(
+            const Input::Types::Frame &frame,
+            std::span<const Input::Types::DeviceInfo> devices,
+            Types::Seconds elapsed,
+            std::optional<Types::UpdateScope> scope);
 
         std::unique_ptr<Internal::BindingSessionState> state_{};
     };

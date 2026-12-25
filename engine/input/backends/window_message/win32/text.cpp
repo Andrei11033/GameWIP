@@ -19,7 +19,6 @@ namespace GameWIP::Input::Internal::Backends::WindowMessage::Win32
 {
     namespace Types = ::GameWIP::Input::Types;
     using ::GameWIP::Input::Platform::Win32::now;
-    using ::GameWIP::Input::Platform::Win32::surfaceValue;
 
     /// ------------------------------------------------------------
     /// Text input
@@ -32,7 +31,6 @@ namespace GameWIP::Input::Internal::Backends::WindowMessage::Win32
 
     void appendTextUtf8(
         SystemState &state,
-        AttachmentState &attachment,
         std::string_view utf8,
         Types::EventKind kind,
         std::size_t selectionStartBytes,
@@ -72,12 +70,12 @@ namespace GameWIP::Input::Internal::Backends::WindowMessage::Win32
                 .cause = Types::EventCause::Reported,
                 .data =
                     Types::TextEvent{
-                        .surface = Types::SurfaceId{surfaceValue(attachment.windowHandle)},
                         .utf8 = std::string(utf8),
                         .selectionStartBytes = selectionStartBytes,
                         .selectionLengthBytes = selectionLengthBytes,
                         .canceled = canceled,
                     },
+                .surface = state.activeSurface,
             };
             const std::uint64_t droppedEvents = state.pendingDroppedEvents;
             state.appendEvent(std::move(event));
@@ -98,7 +96,7 @@ namespace GameWIP::Input::Internal::Backends::WindowMessage::Win32
         }
     }
 
-    void appendText(SystemState &state, AttachmentState &attachment, char32_t scalar) noexcept
+    void appendText(SystemState &state, char32_t scalar) noexcept
     {
         // Reject invalid Unicode scalars before encoding.
         if(!validScalar(scalar))
@@ -122,16 +120,10 @@ namespace GameWIP::Input::Internal::Backends::WindowMessage::Win32
         }
 
         // Publish the encoded character as committed text.
-        appendTextUtf8(state, attachment, std::string_view(encoded.bytes.data(), encoded.byteCount), Types::EventKind::TextCommitted);
+        appendTextUtf8(state, std::string_view(encoded.bytes.data(), encoded.byteCount), Types::EventKind::TextCommitted);
     }
 
-    void appendImeText(
-        SystemState &state,
-        AttachmentState &attachment,
-        HIMC context,
-        DWORD compositionFlag,
-        Types::EventKind kind,
-        LONG cursorPosition) noexcept
+    void appendImeText(SystemState &state, HIMC context, DWORD compositionFlag, Types::EventKind kind, LONG cursorPosition) noexcept
     {
         // Query and validate the native UTF-16 composition size.
         const LONG byteCount = ImmGetCompositionStringW(context, compositionFlag, nullptr, 0);
@@ -201,7 +193,7 @@ namespace GameWIP::Input::Internal::Backends::WindowMessage::Win32
             }
 
             // Publish the validated composition text.
-            appendTextUtf8(state, attachment, utf8, kind, selectionStartBytes);
+            appendTextUtf8(state, utf8, kind, selectionStartBytes);
         }
         catch(const std::bad_alloc &)
         {
@@ -243,7 +235,7 @@ namespace GameWIP::Input::Internal::Backends::WindowMessage::Win32
                 0x10000U + ((static_cast<std::uint32_t>(attachment.windowMessages.pendingHighSurrogate) - 0xD800U) << 10U) +
                 (static_cast<std::uint32_t>(codeUnit) - 0xDC00U));
             attachment.windowMessages.pendingHighSurrogate = 0;
-            appendText(state, attachment, scalar);
+            appendText(state, scalar);
             return;
         }
 
@@ -257,6 +249,6 @@ namespace GameWIP::Input::Internal::Backends::WindowMessage::Win32
                 Types::BackendKind::Win32WindowMessage);
         }
 
-        appendText(state, attachment, static_cast<char32_t>(codeUnit));
+        appendText(state, static_cast<char32_t>(codeUnit));
     }
 } // namespace GameWIP::Input::Internal::Backends::WindowMessage::Win32

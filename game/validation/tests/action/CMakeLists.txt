@@ -12,5 +12,6 @@ gamewip_add_test_module(
         action_chord_test.inl
         action_value_test.inl
         action_capture_test.inl
+        action_scope_test.inl
     LINK_LIBRARIES Action Input TestSupport
 )

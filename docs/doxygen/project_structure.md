@@ -16,7 +16,7 @@ and workflow pages describe the behavior inside each area.
 | --- | --- |
 | `foundation/` | Internal Base mechanisms and low-level reusable libraries such as HID, Unicode, IO, FileSystem, and Terminal. |
 | `tools/` | Diagnostics, assertions, logging, validation support, and development tooling libraries. |
-| `engine/` | The maintained Desktop, Input, and Action libraries and retained engine reference code. See the engine section below for build status. |
+| `engine/` | The maintained Desktop, Input, Action, and WindowManager libraries, plus retained engine reference code. See the engine section below for build status. |
 | `game/` | Executable entry point, runtime facade, startup validation wiring, validation runners, and game-facing integration. |
 | `cmake/` | Repository-wide build, platform, validation, coverage, documentation, packaging, and analysis helpers. |
 | `scripts/lib/` | Shared PowerShell helper libraries used by the project and setup commands. |
@@ -59,6 +59,9 @@ Status + Unicode + HIDDevice
 
 Input + Desktop
   -> InputDesktop
+
+Desktop + Input + Action + Status + InputDesktop (optional)
+  -> WindowManager
 
 IO + FileSystem + Terminal
   -> Logger
@@ -107,9 +110,10 @@ keeps its portable result contracts free of unrelated higher-level dependencies.
 
 ## Engine libraries and reference code
 
-Desktop, Input, and Action are maintained engine libraries with documented
-public APIs. WindowManager remains source-tree reference code excluded from
-normal builds and is not a supported consumer API.
+Desktop, Input, Action, and WindowManager are maintained engine libraries with
+documented public APIs. WindowManager composes those libraries while leaving
+runtime-loop and renderer policy to the application. Older engine files may
+remain as reference code when they are excluded from normal builds.
 
 Validation code may use libraries and approved internal hooks. Installed
 consumers must not see internal headers, test-hook headers, source-tree-only

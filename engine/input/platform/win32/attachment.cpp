@@ -141,6 +141,47 @@ namespace GameWIP::Input::Platform::Win32
         return GameWIP::Input::Internal::result(attachStatus(system, windowHandle));
     }
 
+    GameWIP::Status::Types::Result<void> Attachment::rebindWindow(System &system, void *windowHandle) noexcept
+    {
+        if(impl_ == nullptr)
+        {
+            return GameWIP::Input::Internal::result(status(Code::OutOfMemory));
+        }
+        if(!impl_->attached || impl_->system != &system)
+        {
+            return GameWIP::Input::Internal::result(status(Code::NotOpen));
+        }
+        if(windowHandle == nullptr)
+        {
+            return GameWIP::Input::Internal::result(status(Code::InvalidArgument));
+        }
+        if(!system.ownedByCurrentThread())
+        {
+            return GameWIP::Input::Internal::result(status(Code::ResourceBusy));
+        }
+        if(impl_->windowHandle == windowHandle)
+        {
+            return GameWIP::Status::Types::Result<void>::success();
+        }
+
+        void *const previousWindow = impl_->windowHandle;
+        const GameWIP::Status::Types::Status detachStatusValue = detachStatus();
+        if(!detachStatusValue.ok())
+        {
+            return GameWIP::Input::Internal::result(detachStatusValue);
+        }
+
+        const GameWIP::Status::Types::Status rebindStatus = attachStatus(system, windowHandle);
+        if(rebindStatus.ok())
+        {
+            return GameWIP::Status::Types::Result<void>::success();
+        }
+
+        // The original HWND is still borrowed by InputDesktop until it commits the surface detach.
+        const GameWIP::Status::Types::Status restoreStatus = attachStatus(system, previousWindow);
+        return GameWIP::Input::Internal::result(restoreStatus.ok() ? rebindStatus : restoreStatus);
+    }
+
     GameWIP::Status::Types::Result<void> Attachment::detach() noexcept
     {
         return GameWIP::Input::Internal::result(detachStatus());
@@ -371,8 +412,27 @@ namespace GameWIP::Input::Platform::Win32
 
     GameWIP::Status::Types::Result<bool> Attachment::handleMessage(std::uint32_t message, std::uint64_t wParam, std::int64_t lParam) noexcept
     {
+        return handleMessage(message, wParam, lParam, surfaceId(), nullptr);
+    }
+
+    GameWIP::Status::Types::Result<bool> Attachment::handleMessage(
+        std::uint32_t message,
+        std::uint64_t wParam,
+        std::int64_t lParam,
+        Types::SurfaceId surface) noexcept
+    {
+        return handleMessage(message, wParam, lParam, surface, nullptr);
+    }
+
+    GameWIP::Status::Types::Result<bool> Attachment::handleMessage(
+        std::uint32_t message,
+        std::uint64_t wParam,
+        std::int64_t lParam,
+        Types::SurfaceId surface,
+        void *windowHandle) noexcept
+    {
         bool handled = false;
-        const GameWIP::Status::Types::Status operationStatus = handleMessageStatus(message, wParam, lParam, handled);
+        const GameWIP::Status::Types::Status operationStatus = handleMessageStatus(message, wParam, lParam, surface, windowHandle, handled);
         if(!operationStatus.ok())
         {
             return GameWIP::Input::Internal::failedResult<bool>(operationStatus);
@@ -380,10 +440,32 @@ namespace GameWIP::Input::Platform::Win32
         return GameWIP::Status::Types::Result<bool>::success(handled);
     }
 
+    GameWIP::Status::Types::Result<void> Attachment::invalidateSurface(Types::SurfaceId surface) noexcept
+    {
+        if(impl_ == nullptr || !surface.isValid())
+        {
+            return GameWIP::Input::Internal::result(status(Code::InvalidArgument));
+        }
+
+        const GameWIP::Status::Types::Status ownerStatus = checkAttached(*impl_);
+        if(!ownerStatus.ok())
+        {
+            return GameWIP::Input::Internal::result(ownerStatus);
+        }
+
+        const Types::SurfaceId previousSurface = impl_->state->activeSurface;
+        impl_->state->activeSurface = surface;
+        invalidateFocus(*impl_->state, *impl_, surface);
+        impl_->state->activeSurface = previousSurface;
+        return GameWIP::Status::Types::Result<void>::success();
+    }
+
     GameWIP::Status::Types::Status Attachment::handleMessageStatus(
         std::uint32_t message,
         std::uint64_t wParam,
         std::int64_t lParam,
+        Types::SurfaceId surface,
+        void *windowHandle,
         bool &outHandled) noexcept
     {
         outHandled = false;
@@ -399,6 +481,10 @@ namespace GameWIP::Input::Platform::Win32
         }
 
         SystemState &state = *impl_->state;
+        const Types::SurfaceId previousSurface = state.activeSurface;
+        void *const previousWindowHandle = state.activeWindowHandle;
+        state.activeSurface = surface;
+        state.activeWindowHandle = windowHandle != nullptr ? windowHandle : impl_->windowHandle;
         if(message == WM_INPUT)
         {
             prepareRawInputPacket(state, *impl_, lParam);
@@ -423,9 +509,12 @@ namespace GameWIP::Input::Platform::Win32
 
         if(message == WM_KILLFOCUS || (message == WM_ACTIVATEAPP && wParam == 0))
         {
-            invalidateFocus(state, *impl_);
+            invalidateFocus(state, *impl_, surface);
             outHandled = true;
         }
+
+        state.activeSurface = previousSurface;
+        state.activeWindowHandle = previousWindowHandle;
 
         return firstFailure;
     }

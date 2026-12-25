@@ -11,10 +11,11 @@ decide what an action does in the game.
    in an `Action::MapDefinition`.
 2. Create an immutable `Action::Map` and an editable `Action::Profile`.
 3. Create an `Action::Processor` with that map and profile.
-4. After the game captures an Input frame, pass the frame and current
-   `Input::System::devices()` descriptors to `Processor::update()`.
-5. Save or load the profile in the game's configuration layer by reading and
-   writing `Profile::bindings()`.
+4. After Input captures a frame, pass it and the current device descriptors to
+   `Processor::update()`. Use the scoped overload when a processor belongs to a
+   particular window.
+5. Save or load portable profile definitions in the game's configuration layer
+   with `Profile::data()` and `Map::makeProfile()`.
 
 The processor uses `Frame::events()` and the descriptors supplied to
 `update()`. Event-driven processing does not require optional Input snapshots.
@@ -72,6 +73,13 @@ auto processorResult = Action::Processor::create(mapResult.value(), std::move(pr
 processorResult.value().update(frame, input.devices().value(), elapsed);
 ```
 
+## Consumer manual
+
+- @subpage action_quick_start - Define an action map and process captured
+  Input frames.
+- @subpage action_troubleshooting - Diagnose binding, scope, callback, and
+  profile issues.
+
 Standard controls can be placed directly in a binding's `controls` list. Use an
 `Action::Types::Binding::ControlSelector` when a binding needs device filters,
 HID or persistent identity, or value and reporting constraints. Supplied
@@ -104,16 +112,35 @@ determines where all its bindings are active:
   units. They are not restricted to `[-1, 1]`, so sensor and other raw-valued
   controls can use their full range.
 - `Action::Types::Binding::Value` maps a numeric component into a Scalar or Vector2 action, or
-  forwards the complete Input value to a Value action. A Value action preserves Boolean,
-  scalar, Vector2, Vector3, quaternion, and spatial alternatives.
-- `Action::Types::Binding::Text` forwards committed text and composition events to a Text action.
+  forwards the complete Input value to a Value action. A Value action preserves
+  Boolean, scalar, Vector2, Vector3, quaternion, and spatial alternatives.
+- `Action::Types::Binding::Text` forwards committed text and composition events
+  to a Text action. The binding does not store a window surface.
 
 An action can have multiple bindings, including bindings from different devices
 and contexts. `Profile::bind()` offers a fluent builder; its chord span must
-remain valid until `commit()` copies it into the profile. Profile data is
-ordinary owned C++ data, so serialization format and storage remain the game's
-responsibility. `Processor::applyProfile()` preserves state for bindings whose
-IDs, enabled flags, and definitions are unchanged, and resets changed bindings.
+remain valid until `commit()` copies it into the profile. `Profile::data()`
+copies definitions and enabled flags without runtime binding IDs, and
+`Map::makeProfile()` restores those definitions with new runtime IDs. Profile
+data is ordinary owned C++ data, so serialization format and storage remain the
+game's responsibility. `Processor::applyProfile()` preserves state for
+bindings whose IDs, enabled flags, and definitions are unchanged, and resets
+changed bindings.
+
+## Window input scope
+
+Input surfaces are transient runtime IDs. `Processor::update(frame, devices,
+elapsed, scope)` accepts one surface and can separately include device-wide
+events with `Action::Types::UpdateScope::includeDeviceWide`. Events with another
+valid surface are ignored, including their text events. Device-wide controller
+events have an invalid surface and can be accepted independently.
+
+The WindowManager defaults the Main processor to the Main surface plus
+device-wide input. A Tool processor uses that Tool surface and excludes
+device-wide input unless its policy is changed. Each processor still owns its
+own map and profile. Scope is runtime state; `Profile::data()` never stores
+Desktop `WindowId` or Input `SurfaceId` values. Scoped `BindingCapture` and
+`BindingSession` overloads apply the same filter while gathering bindings.
 
 ## Triggers and callbacks
 
@@ -128,10 +155,11 @@ missed repeats.
 `onActivated`, `whileActive`, and `onDeactivated` report the action's combined
 held state. `onValueChanged` reports changes to the combined action value, with
 the Input control and binding that caused the latest change when available.
-`onText` receives the original Input text or composition event. Callbacks run
-synchronously and must not throw. They may change context activation, but must
-not recursively update, recursively change contexts, or apply a profile during
-an update or context change. Button and threshold bindings do not synthesize an
+`onText` receives the runtime surface from the enclosing Input event together
+with the original text or composition payload. Callbacks run synchronously and
+must not throw. They may change context activation, but must not recursively
+update, recursively change contexts, or apply a profile during an update or
+context change. Button and threshold bindings do not synthesize an
 activation from an initial absolute sample with an unknown previous value; they
 arm after the control is released or leaves the active threshold.
 
@@ -301,6 +329,8 @@ should not be saved as persistent identifiers.
 
 ## Related pages
 
+- @ref action_quick_start
+- @ref action_troubleshooting
 - @ref input_library
 - @ref project_library_compatibility
 - @ref project_structure

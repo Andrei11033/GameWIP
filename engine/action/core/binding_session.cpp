@@ -146,6 +146,45 @@ namespace GameWIP::Action
         }
     }
 
+    Result<BindingSession> BindingSession::createCaptureOnly(
+        Processor &processor,
+        const Input::Types::Frame &baseline,
+        std::string_view actionKey,
+        Types::UpdateScope scope,
+        Types::Binding::CaptureOptions options)
+    {
+        if(actionKey.empty() || actionKey.contains('\0'))
+        {
+            return Result<BindingSession>::failure(failure(Code::InvalidArgument));
+        }
+
+        auto capture = BindingCapture::create(baseline, scope, std::move(options));
+        if(!capture.ok())
+        {
+            return Result<BindingSession>::failure(capture.status());
+        }
+
+        try
+        {
+            auto state = std::make_unique<Internal::BindingSessionState>();
+            state->processor = &processor;
+            state->capture = std::move(capture).value();
+            state->actionKey = actionKey;
+
+            const auto contextStatus = processor.setBindingCaptureActive(true);
+            if(!contextStatus.ok())
+            {
+                return Result<BindingSession>::failure(contextStatus.status());
+            }
+            state->captureContextActive = true;
+            return Result<BindingSession>::success(BindingSession{std::move(state)});
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Result<BindingSession>::failure(failure(Code::OutOfMemory));
+        }
+    }
+
     Result<BindingSession> BindingSession::createAndBind(
         Processor &processor,
         const Input::Types::Frame &baseline,
@@ -169,10 +208,52 @@ namespace GameWIP::Action
         return session;
     }
 
+    Result<BindingSession> BindingSession::createAndBind(
+        Processor &processor,
+        const Input::Types::Frame &baseline,
+        Types::Binding::Definition recipe,
+        Types::UpdateScope scope,
+        Types::Binding::CaptureOptions options,
+        Types::Binding::EditMode mode)
+    {
+        if(mode != Types::Binding::EditMode::Replace && mode != Types::Binding::EditMode::Add)
+        {
+            return Result<BindingSession>::failure(failure(Code::InvalidArgument));
+        }
+
+        auto session = createCaptureOnly(processor, baseline, recipe.actionKey, scope, std::move(options));
+        if(!session.ok())
+        {
+            return session;
+        }
+
+        session.value().state_->automaticSource = std::move(recipe.source);
+        session.value().state_->automaticEditMode = mode;
+        return session;
+    }
+
     Result<Types::Binding::CaptureState> BindingSession::update(
         const Input::Types::Frame &frame,
         std::span<const Input::Types::DeviceInfo> devices,
         Types::Seconds elapsed)
+    {
+        return updateImpl(frame, devices, elapsed, std::nullopt);
+    }
+
+    Result<Types::Binding::CaptureState> BindingSession::update(
+        const Input::Types::Frame &frame,
+        std::span<const Input::Types::DeviceInfo> devices,
+        Types::Seconds elapsed,
+        Types::UpdateScope scope)
+    {
+        return updateImpl(frame, devices, elapsed, scope);
+    }
+
+    Result<Types::Binding::CaptureState> BindingSession::updateImpl(
+        const Input::Types::Frame &frame,
+        std::span<const Input::Types::DeviceInfo> devices,
+        Types::Seconds elapsed,
+        std::optional<Types::UpdateScope> scope)
     {
         if(state_ == nullptr)
         {
@@ -181,7 +262,8 @@ namespace GameWIP::Action
 
         try
         {
-            const auto captureStatus = state_->capture.update(frame, devices, elapsed);
+            const auto captureStatus =
+                scope.has_value() ? state_->capture.update(frame, devices, elapsed, *scope) : state_->capture.update(frame, devices, elapsed);
             if(!captureStatus.ok())
             {
                 static_cast<void>(cancel());

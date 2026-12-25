@@ -47,6 +47,8 @@
 #include "input/input.h"
 #elif defined(GAMEWIP_CONSUMER_Action)
 #include "action/action.h"
+#elif defined(GAMEWIP_CONSUMER_WindowManager)
+#include "window_manager/window_manager.h"
 #elif defined(GAMEWIP_CONSUMER_InputDualSense)
 #include "input/extensions/dualsense/decoder.h"
 #include "input/system.h"
@@ -76,6 +78,7 @@
 #include "desktop/window/renderer_bridge.h"
 #include "desktop/window.h"
 #include "action/action.h"
+#include "window_manager/window_manager.h"
 #else
 #error "An isolated consumer package must be selected."
 #endif
@@ -169,6 +172,10 @@ namespace GameWIP::Validation
 
         const auto action = map.value().findAction("player.jump");
         return action.has_value() && processor.value().state(*action) != nullptr ? 0 : 1;
+#elif defined(GAMEWIP_CONSUMER_WindowManager)
+        GameWIP::WindowManager::Manager manager;
+        const auto mainWindow = manager.mainWindow();
+        return mainWindow.ok() && !mainWindow.value().has_value() ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_InputDualSense)
         GameWIP::Input::System input;
         return GameWIP::Input::Extensions::DualSense::addTo(input).ok() ? 0 : 1;

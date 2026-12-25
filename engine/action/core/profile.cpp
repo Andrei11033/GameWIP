@@ -60,6 +60,29 @@ namespace GameWIP::Action
         return state_ == nullptr ? std::span<const Types::Binding::Info>{} : std::span<const Types::Binding::Info>{state_->bindings};
     }
 
+    Result<ProfileData> Profile::data() const
+    {
+        if(state_ == nullptr || state_->map == nullptr)
+        {
+            return Result<ProfileData>::failure(failure(Code::NotOpen));
+        }
+
+        try
+        {
+            ProfileData result;
+            result.bindings.reserve(state_->bindings.size());
+            for(const Types::Binding::Info &binding : state_->bindings)
+            {
+                result.bindings.push_back({.definition = binding.definition, .enabled = binding.enabled});
+            }
+            return Result<ProfileData>::success(std::move(result));
+        }
+        catch(const std::bad_alloc &)
+        {
+            return Result<ProfileData>::failure(failure(Code::OutOfMemory));
+        }
+    }
+
     Result<std::vector<Types::Binding::Id>> Profile::findBindingsForAction(std::string_view actionKey) const
     {
         std::vector<Types::Binding::Id> result;
@@ -256,9 +279,9 @@ namespace GameWIP::Action
         return *this;
     }
 
-    BindingBuilder &BindingBuilder::text(std::optional<Input::Types::SurfaceId> surface)
+    BindingBuilder &BindingBuilder::text()
     {
-        source_ = Types::Binding::Text{.surface = surface};
+        source_ = Types::Binding::Text{};
         return *this;
     }
 

@@ -108,6 +108,7 @@ namespace GameWIP::Input::Internal
         }
 
         Types::ElementState &elementState = state_->states[stateIndex];
+        elementState.surface = state_->activeSurface;
 
         // Relative Boolean reports are edge samples, not numeric deltas.
         const bool relativeBoolean = relative && element->kind == Types::ValueKind::Boolean;
@@ -206,6 +207,7 @@ namespace GameWIP::Input::Internal
         }
 
         Types::ElementState &elementState = state_->states[stateIndex];
+        elementState.surface = state_->activeSurface;
         const bool previousKnown = elementState.validity == Types::ValueValidity::Valid;
         elementState.lastObservation =
             timestamp.receivedAt == Types::Clock::time_point{} ? Types::Timestamp{.receivedAt = Types::Clock::now()} : timestamp;

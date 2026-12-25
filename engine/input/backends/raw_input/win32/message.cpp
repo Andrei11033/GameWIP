@@ -109,7 +109,8 @@ namespace GameWIP::Input::Platform::Win32
                     usage,
                     (raw.data.keyboard.Flags & RI_KEY_E0) != 0,
                     down,
-                    static_cast<std::uint32_t>(GetMessageTime()));
+                    static_cast<std::uint32_t>(GetMessageTime()),
+                    state.activeSurface);
                 outHandled = true;
                 return GameWIP::Status::Types::Status{};
             }

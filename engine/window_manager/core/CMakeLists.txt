@@ -1,1 +1,1 @@
-target_sources(WindowManager PRIVATE window_manager.cpp)
+target_sources(WindowManager PRIVATE manager.cpp)

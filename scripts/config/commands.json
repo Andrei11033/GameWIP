@@ -1265,6 +1265,9 @@
     },
     {
       "id": "unicode"
+    },
+    {
+      "id": "window_manager"
     }
   ],
   "runtimeBuilderOptions": [

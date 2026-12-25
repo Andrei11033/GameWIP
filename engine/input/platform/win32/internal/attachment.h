@@ -58,6 +58,10 @@ namespace GameWIP::Input::Platform::Win32
         /// @return Operation status.
         [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> attach(System &system, void *windowHandle) noexcept;
 
+        /// @brief Rebinds window-owned providers to another caller-owned Win32 window.
+        /// @details Used when the current Desktop attachment anchor is detached while other surfaces remain.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> rebindWindow(System &system, void *windowHandle) noexcept;
+
         /// @brief Detaches the current native source.
         /// @return Operation status.
         [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> detach() noexcept;
@@ -92,6 +96,25 @@ namespace GameWIP::Input::Platform::Win32
             std::uint64_t wParam,
             std::int64_t lParam) noexcept;
 
+        /// @brief Forwards one message from a registered Window surface.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<bool> handleMessage(
+            std::uint32_t message,
+            std::uint64_t wParam,
+            std::int64_t lParam,
+            Types::SurfaceId surface) noexcept;
+
+        /// @brief Forwards one message with the native window that received it.
+        /// @details Used by the multi-window Desktop adapter for APIs, such as IME composition, that require the current HWND.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<bool> handleMessage(
+            std::uint32_t message,
+            std::uint64_t wParam,
+            std::int64_t lParam,
+            Types::SurfaceId surface,
+            void *windowHandle) noexcept;
+
+        /// @brief Invalidates held controls last observed on one detached surface.
+        [[nodiscard]] INPUT_EXPORT GameWIP::Status::Types::Result<void> invalidateSurface(Types::SurfaceId surface) noexcept;
+
     private:
         [[nodiscard]] GameWIP::Status::Types::Status attachStatus(System &system, void *windowHandle) noexcept;
         [[nodiscard]] GameWIP::Status::Types::Status detachStatus() noexcept;
@@ -100,6 +123,8 @@ namespace GameWIP::Input::Platform::Win32
             std::uint32_t message,
             std::uint64_t wParam,
             std::int64_t lParam,
+            Types::SurfaceId surface,
+            void *windowHandle,
             bool &outHandled) noexcept;
         static GameWIP::Status::Types::Status captureProvider(::GameWIP::Input::Internal::BackendWriter &writer, void *context) noexcept;
         [[nodiscard]] static GameWIP::Status::Types::Status stopProvider(void *context) noexcept;

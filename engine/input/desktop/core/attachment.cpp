@@ -26,14 +26,24 @@ namespace GameWIP::Input
         }
     }
 
-    GameWIP::Status::Types::Result<void> Attachment::attach(System &system, GameWIP::Desktop::Window &window) noexcept
+    GameWIP::Status::Types::Result<Types::SurfaceId> Attachment::attach(System &system, GameWIP::Desktop::Window &window) noexcept
+    {
+        if(impl_ == nullptr)
+        {
+            return Internal::failedResult<Types::SurfaceId>(GameWIP::Status::Types::Status(GameWIP::Status::Types::Code::OutOfMemory));
+        }
+
+        return Desktop::Platform::attach(*impl_, system, window);
+    }
+
+    GameWIP::Status::Types::Result<void> Attachment::detach(Types::SurfaceId surface) noexcept
     {
         if(impl_ == nullptr)
         {
             return Internal::result(GameWIP::Status::Types::Status(GameWIP::Status::Types::Code::OutOfMemory));
         }
 
-        return Internal::result(Desktop::Platform::attach(*impl_, system, window));
+        return Internal::result(Desktop::Platform::detach(*impl_, surface));
     }
 
     GameWIP::Status::Types::Result<void> Attachment::detach() noexcept
@@ -61,8 +71,8 @@ namespace GameWIP::Input
         return Desktop::Platform::backends(*impl_);
     }
 
-    Types::SurfaceId Attachment::surfaceId() const noexcept
+    Types::SurfaceId Attachment::surfaceId(const GameWIP::Desktop::Window &window) const noexcept
     {
-        return impl_ == nullptr ? Types::SurfaceId{} : Desktop::Platform::surfaceId(*impl_);
+        return impl_ == nullptr ? Types::SurfaceId{} : Desktop::Platform::surfaceId(*impl_, window);
     }
 } // namespace GameWIP::Input

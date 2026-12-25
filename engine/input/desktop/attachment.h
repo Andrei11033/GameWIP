@@ -17,13 +17,13 @@ namespace GameWIP::Input::Desktop::Internal
 
 namespace GameWIP::Input
 {
-    /// @brief Connects an Input system to an existing Desktop Window.
-    /// @details The attachment borrows the Window and System. Both must remain alive
-    /// until detach completes. Attach, detach, capture, Window message pumping,
-    /// and attachment destruction must run on their shared owner thread. Capture
-    /// polls the selected platform backends before publishing each frame. Windows
-    /// supports one active attachment per process because Raw Input registrations
-    /// have one target window per device class.
+    /// @brief Connects one Input system to one or more Desktop Windows.
+    /// @details The attachment borrows every Window and the shared System. They must
+    /// remain alive until their surfaces are detached. Attach, detach, capture,
+    /// Window message pumping, and attachment destruction must run on their shared
+    /// owner thread. Capture polls selected platform backends once per Input frame.
+    /// Windows uses one process-wide Raw Input registration with no fixed target;
+    /// another library in the process can replace that registration.
     class INPUT_DESKTOP_EXPORT Attachment final
     {
     public:
@@ -46,17 +46,20 @@ namespace GameWIP::Input
         // Attachment lifecycle
         // ------------------------------------------------------------
 
-        /// @brief Attaches an open Input system to an open Desktop Window.
+        /// @brief Adds an open Desktop Window to the shared Input system.
         /// @param system Input system that receives the observations.
         /// @param window Window whose native event stream supplies input.
-        /// @return Operation status.
-        [[nodiscard]] GameWIP::Status::Types::Result<void> attach(System &system, GameWIP::Desktop::Window &window) noexcept;
+        /// @return A runtime surface identity for the Window.
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::SurfaceId> attach(System &system, GameWIP::Desktop::Window &window) noexcept;
+
+        /// @brief Detaches one surface while keeping other attached Windows active.
+        [[nodiscard]] GameWIP::Status::Types::Result<void> detach(Types::SurfaceId surface) noexcept;
 
         /// @brief Detaches the current Window and Input connection.
         /// @return Operation status.
         [[nodiscard]] GameWIP::Status::Types::Result<void> detach() noexcept;
 
-        /// @brief Reports whether the Input system is attached to an open Window.
+        /// @brief Reports whether the Input system is attached to at least one open Window.
         [[nodiscard]] bool isAttached() const noexcept;
 
         // ------------------------------------------------------------
@@ -71,9 +74,9 @@ namespace GameWIP::Input
         // Input surface
         // ------------------------------------------------------------
 
-        /// @brief Returns the text-input surface associated with the Window.
+        /// @brief Returns the runtime surface associated with one attached Window.
         /// @return Surface identity while attached, or an invalid ID otherwise.
-        [[nodiscard]] Types::SurfaceId surfaceId() const noexcept;
+        [[nodiscard]] Types::SurfaceId surfaceId(const GameWIP::Desktop::Window &window) const noexcept;
 
     private:
         std::unique_ptr<Desktop::Internal::AttachmentState> impl_{};

@@ -1,1 +1,1 @@
-target_sources(WindowManager PRIVATE backend.cpp)
+# WindowManager uses the platform-neutral Desktop and InputDesktop APIs.

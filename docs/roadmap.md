@@ -168,7 +168,9 @@ R01 is complete when:
   world-save system.
 - [ ] Binding storage and composition live at the appropriate game or configuration layer.
 - [ ] Any binding-data schema has its own compatibility version rather than using the GameWIP project version.
-- [ ] `engine/window_manager` composes window ownership and runtime polling.
+- [x] `engine/window_manager` composes Desktop window ownership and polling,
+  multi-surface Input attachment, and scoped Action processors. Runtime-loop
+  integration remains an application task.
 - [x] `GameWIP::Game::run()` initializes Logger and Input, opens a Desktop
   window, attaches Input on Windows, and runs an event loop.
 - [ ] The runtime loop captures Input frames and routes them through Action.
@@ -181,16 +183,19 @@ R01 is complete when:
   lifecycle behavior.
 - [ ] Correctness tests cover Action mapping and its lifecycle edge cases.
 - [x] Manual validation exists for behavior that requires a real window.
-- [ ] Every new engine library has public API documentation, a quick start,
-  examples, validation guidance, troubleshooting guidance, and backend notes.
-  Desktop meets this gate. Input still needs focused guides. Action is a
-  maintained library with a public API manual; focused quick-start and
-  troubleshooting guides remain open. WindowManager remains reference code.
+- [x] WindowManager has public API documentation, a quick start, examples,
+  validation guidance, troubleshooting guidance, and backend notes. Input and
+  Action manuals now include focused multi-window and scope guidance.
+- [ ] Complete the broader Action mapping, persistence, runtime, and validation
+  gates listed above.
 - [x] Package and installed-consumer validation cover the maintained Desktop,
   Input, and Action libraries.
-- [ ] Add package and installed-consumer validation if WindowManager is promoted
-  to a maintained installable library.
-- [TBD] WindowManager multi-window policy and Input controller support.
+- [x] WindowManager has a package boundary, isolated installed-consumer probe,
+  export validation, and automated multi-window validation.
+- [x] WindowManager multi-window policy is defined: one Main and Auxiliary
+  windows, preset helpers, shared per-surface Input, scoped Action processors,
+  close policy, and owner-thread rules. Controller backends remain available
+  through the shared Input configuration and device-wide Action scope.
 
 Binding persistence in R01 is configuration persistence, not creation or world
 persistence.

@@ -26,6 +26,7 @@ namespace GameWIP::Input::Internal
     {
         std::uint64_t sequence = 0;
         Types::Timestamp timestamp{};
+        Types::SurfaceId surface{};
         Types::ElementId element{};
         Types::DeviceId device{};
         Types::ControlIdentity identity{};
@@ -40,6 +41,7 @@ namespace GameWIP::Input::Internal
     {
         Types::DeviceId device{};
         Types::ControlIdentity identity{};
+        Types::SurfaceId surface{};
         std::size_t activeSources = 0;
         std::size_t knownSources = 0;
         bool currentlyPresent = false;
@@ -61,6 +63,7 @@ namespace GameWIP::Input::Internal
     {
         Types::DeviceId device{};
         Types::ControlIdentity identity{};
+        Types::SurfaceId surface{};
         Types::ValueKind kind = Types::ValueKind::None;
         Types::ReportingMode reporting = Types::ReportingMode::Absolute;
         Types::ElementId selectedElement{};
@@ -122,6 +125,10 @@ namespace GameWIP::Input::Internal
         std::vector<Types::BackendInfo> backendStatuses{};
         /// @brief Whether provider callbacks are currently being dispatched.
         bool providerDispatchActive = false;
+        /// @brief Surface associated with the Desktop message currently being forwarded.
+        Types::SurfaceId activeSurface{};
+        /// @brief Native window associated with the Desktop message currently being forwarded.
+        void *activeWindowHandle = nullptr;
 
         // Published device and element state
         /// @brief Current device descriptors owned by this system.

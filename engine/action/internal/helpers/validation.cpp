@@ -427,10 +427,6 @@ namespace GameWIP::Action::Internal::Helpers
                 }
                 else
                 {
-                    if(source.surface.has_value() && !source.surface->isValid())
-                    {
-                        return failure(Code::InvalidArgument);
-                    }
                     return action.kind == Types::ActionKind::Text ? Status{} : failure(Code::Unsupported);
                 }
             },

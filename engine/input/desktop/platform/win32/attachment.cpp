@@ -1,5 +1,5 @@
 /// @file attachment.cpp
-/// @brief Connects Input's Win32 backend to Desktop's Win32 message stream.
+/// @brief Connects one Input session to multiple Desktop Win32 message streams.
 
 #include "input/desktop/internal/attachment_state.h"
 #include "input/desktop/platform/backend.h"
@@ -7,6 +7,7 @@
 #include "desktop/native/win32.h"
 #include "input/platform/win32/internal/attachment.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <new>
 #include <utility>
@@ -16,9 +17,18 @@ namespace GameWIP::Input::Desktop::Platform
 {
     struct AttachmentData
     {
-        // Input backend and borrowed Desktop target
+        struct WindowSurface
+        {
+            GameWIP::Desktop::Window *window = nullptr;
+            HWND handle = nullptr;
+            Types::SurfaceId surface{};
+        };
+
         GameWIP::Input::Platform::Win32::Attachment input{};
-        GameWIP::Desktop::Window *window = nullptr;
+        System *system = nullptr;
+        std::vector<WindowSurface> windows{};
+        HWND anchorHandle = nullptr;
+        std::uint64_t nextSurfaceValue = 1;
     };
 
     namespace
@@ -26,10 +36,9 @@ namespace GameWIP::Input::Desktop::Platform
         using GameWIP::Status::Types::Code;
         using GameWIP::Status::Types::Status;
 
-        /// @brief Forwards Desktop messages to an active Win32 Input backend.
         [[nodiscard]] GameWIP::Status::Types::Result<void> forwardWindowMessage(
             void *context,
-            HWND,
+            HWND handle,
             UINT message,
             WPARAM wParam,
             LPARAM lParam) noexcept
@@ -40,11 +49,77 @@ namespace GameWIP::Input::Desktop::Platform
                 return GameWIP::Status::Types::Result<void>::success();
             }
 
+            const auto window = std::find_if(
+                attachment->windows.begin(),
+                attachment->windows.end(),
+                [handle](const AttachmentData::WindowSurface &candidate)
+                {
+                    return candidate.handle == handle;
+                });
+            if(window == attachment->windows.end())
+            {
+                return GameWIP::Status::Types::Result<void>::success();
+            }
+
             const auto result = attachment->input.handleMessage(
                 static_cast<std::uint32_t>(message),
                 static_cast<std::uint64_t>(wParam),
-                static_cast<std::int64_t>(lParam));
+                static_cast<std::int64_t>(lParam),
+                window->surface,
+                static_cast<void *>(handle));
             return result.ok() ? GameWIP::Status::Types::Result<void>::success() : GameWIP::Status::Types::Result<void>::failure(result.status());
+        }
+
+        [[nodiscard]] Status detachSurface(AttachmentData &attachment, Types::SurfaceId surface) noexcept
+        {
+            const auto window = std::find_if(
+                attachment.windows.begin(),
+                attachment.windows.end(),
+                [surface](const AttachmentData::WindowSurface &candidate)
+                {
+                    return candidate.surface == surface;
+                });
+            if(window == attachment.windows.end())
+            {
+                return Status(Code::NotFound);
+            }
+
+            const auto invalidationStatus = attachment.input.invalidateSurface(surface);
+            if(!invalidationStatus.ok())
+            {
+                return invalidationStatus.status();
+            }
+
+            if(window->handle == attachment.anchorHandle && attachment.windows.size() > 1)
+            {
+                const auto replacement = std::find_if(
+                    attachment.windows.begin(),
+                    attachment.windows.end(),
+                    [surface](const AttachmentData::WindowSurface &candidate)
+                    {
+                        return candidate.surface != surface;
+                    });
+                if(replacement == attachment.windows.end())
+                {
+                    return Status(Code::Unknown);
+                }
+
+                const auto rebindStatus = attachment.input.rebindWindow(*attachment.system, static_cast<void *>(replacement->handle));
+                if(!rebindStatus.ok())
+                {
+                    return rebindStatus.status();
+                }
+                attachment.anchorHandle = replacement->handle;
+            }
+
+            const auto sinkResult = GameWIP::Desktop::Native::Win32::detachMessageSink(*window->window);
+            if(!sinkResult.ok() && sinkResult.status().code() != Code::NotOpen)
+            {
+                return sinkResult.status();
+            }
+
+            attachment.windows.erase(window);
+            return {};
         }
     } // namespace
 
@@ -57,59 +132,138 @@ namespace GameWIP::Input::Desktop::Platform
     /// Attachment lifecycle
     /// ------------------------------------------------------------
 
-    Status attach(Internal::AttachmentState &state, System &system, GameWIP::Desktop::Window &window) noexcept
+    GameWIP::Status::Types::Result<Types::SurfaceId> attach(
+        Internal::AttachmentState &state,
+        System &system,
+        GameWIP::Desktop::Window &window) noexcept
     {
-        // Reject duplicate attachment and clear a stale closed-window binding.
-        if(state.platform != nullptr)
+        if(state.platform != nullptr && (!state.platform->input.isAttached() || state.platform->windows.empty()))
         {
-            if(state.platform->input.isAttached())
+            const Status cleanupStatus = detach(state);
+            if(!cleanupStatus.ok())
             {
-                return Status(Code::AlreadyOpen);
-            }
-
-            const Status detachStatus = detach(state);
-            if(!detachStatus.ok())
-            {
-                return detachStatus;
+                return GameWIP::Status::Types::Result<Types::SurfaceId>::failure(cleanupStatus);
             }
         }
 
-        // Allocate platform state before acquiring native resources.
-        AttachmentDataOwner attachment{new (std::nothrow) AttachmentData{}};
+        AttachmentDataOwner created{};
+        AttachmentData *attachment = state.platform.get();
+        if(attachment != nullptr && attachment->system != &system)
+        {
+            return GameWIP::Status::Types::Result<Types::SurfaceId>::failure(Status(Code::ResourceBusy));
+        }
         if(attachment == nullptr)
         {
-            return Status(Code::OutOfMemory);
+            created.reset(new (std::nothrow) AttachmentData{});
+            attachment = created.get();
+            if(attachment == nullptr)
+            {
+                return GameWIP::Status::Types::Result<Types::SurfaceId>::failure(Status(Code::OutOfMemory));
+            }
+            attachment->system = &system;
         }
 
-        // Resolve the native window and attach Input's selected backends.
         const auto nativeHandle = GameWIP::Desktop::Native::Win32::getHandle(window);
         if(!nativeHandle.ok())
         {
-            return nativeHandle.status();
+            return GameWIP::Status::Types::Result<Types::SurfaceId>::failure(nativeHandle.status());
+        }
+        if(nativeHandle.value().window == nullptr)
+        {
+            return GameWIP::Status::Types::Result<Types::SurfaceId>::failure(Status(Code::NotOpen));
+        }
+        const HWND handle = nativeHandle.value().window;
+
+        if(std::any_of(
+               attachment->windows.begin(),
+               attachment->windows.end(),
+               [&window](const AttachmentData::WindowSurface &candidate)
+               {
+                   return candidate.window == &window;
+               }))
+        {
+            return GameWIP::Status::Types::Result<Types::SurfaceId>::failure(Status(Code::AlreadyOpen));
+        }
+        if(attachment->nextSurfaceValue == 0)
+        {
+            return GameWIP::Status::Types::Result<Types::SurfaceId>::failure(Status(Code::SizeLimitExceeded));
         }
 
-        if(nativeHandle.value().window == nullptr)
+        const Types::SurfaceId surface{attachment->nextSurfaceValue++};
+        try
+        {
+            attachment->windows.reserve(attachment->windows.size() + 1U);
+        }
+        catch(const std::bad_alloc &)
+        {
+            return GameWIP::Status::Types::Result<Types::SurfaceId>::failure(Status(Code::OutOfMemory));
+        }
+
+        const bool firstWindow = attachment->windows.empty();
+        if(firstWindow)
+        {
+            const auto inputResult = attachment->input.attach(system, static_cast<void *>(handle));
+            if(!inputResult.ok())
+            {
+                return GameWIP::Status::Types::Result<Types::SurfaceId>::failure(inputResult.status());
+            }
+            attachment->anchorHandle = handle;
+        }
+
+        attachment->windows.push_back({.window = &window, .handle = handle, .surface = surface});
+        const auto sinkResult = GameWIP::Desktop::Native::Win32::attachMessageSink(window, &forwardWindowMessage, attachment);
+        if(!sinkResult.ok())
+        {
+            attachment->windows.pop_back();
+            if(firstWindow)
+            {
+                const Status rollbackStatus = attachment->input.detach().status();
+                attachment->anchorHandle = nullptr;
+                if(!rollbackStatus.ok())
+                {
+                    state.platform = std::move(created);
+                    return GameWIP::Status::Types::Result<Types::SurfaceId>::failure(rollbackStatus);
+                }
+            }
+            return GameWIP::Status::Types::Result<Types::SurfaceId>::failure(sinkResult.status());
+        }
+
+        if(created != nullptr)
+        {
+            state.platform = std::move(created);
+        }
+        return GameWIP::Status::Types::Result<Types::SurfaceId>::success(surface);
+    }
+
+    Status detach(Internal::AttachmentState &state, Types::SurfaceId surface) noexcept
+    {
+        if(state.platform == nullptr)
         {
             return Status(Code::NotOpen);
         }
 
-        const auto inputResult = attachment->input.attach(system, static_cast<void *>(nativeHandle.value().window));
-        if(!inputResult.ok())
+        const Status status = detachSurface(*state.platform, surface);
+        if(!status.ok() && state.platform->windows.empty() && state.platform->input.isAttached())
         {
-            return inputResult.status();
+            const auto retryStatus = state.platform->input.detach();
+            if(!retryStatus.ok())
+            {
+                return retryStatus.status();
+            }
+            state.platform.reset();
+            return {};
         }
-
-        // Register message forwarding only after Input has attached successfully.
-        const auto sinkResult = GameWIP::Desktop::Native::Win32::attachMessageSink(window, &forwardWindowMessage, attachment.get());
-        if(!sinkResult.ok())
+        if(status.ok() && state.platform->windows.empty())
         {
-            const Status rollbackStatus = attachment->input.detach().status();
-            return rollbackStatus.ok() ? sinkResult.status() : rollbackStatus;
+            const auto inputStatus = state.platform->input.detach();
+            if(!inputStatus.ok())
+            {
+                return inputStatus.status();
+            }
+            state.platform->anchorHandle = nullptr;
+            state.platform.reset();
         }
-
-        attachment->window = &window;
-        state.platform = std::move(attachment);
-        return {};
+        return status;
     }
 
     Status detach(Internal::AttachmentState &state) noexcept
@@ -121,30 +275,30 @@ namespace GameWIP::Input::Desktop::Platform
 
         AttachmentData &attachment = *state.platform;
         Status firstFailure{};
-
-        // Remove Desktop's callback before releasing its borrowed context.
-        if(attachment.window != nullptr)
+        while(!attachment.windows.empty())
         {
-            const auto sinkResult = GameWIP::Desktop::Native::Win32::detachMessageSink(*attachment.window);
-            if(sinkResult.ok() || sinkResult.status().code() == Code::NotOpen)
+            const Types::SurfaceId surface = attachment.windows.back().surface;
+            const Status status = detachSurface(attachment, surface);
+            if(!status.ok())
             {
-                attachment.window = nullptr;
-            }
-            else
-            {
-                firstFailure = sinkResult.status();
+                if(firstFailure.ok())
+                {
+                    firstFailure = status;
+                }
+                break;
             }
         }
 
-        // Detach Input even if Desktop could not remove its message sink.
-        const auto inputResult = attachment.input.detach();
-        if(!inputResult.ok() && firstFailure.ok())
+        if(attachment.windows.empty())
         {
-            firstFailure = inputResult.status();
+            const auto inputResult = attachment.input.detach();
+            if(!inputResult.ok() && firstFailure.ok())
+            {
+                firstFailure = inputResult.status();
+            }
         }
 
-        // Retain state only while a native callback or Input session remains active.
-        if(attachment.window == nullptr && !attachment.input.isAttached())
+        if(attachment.windows.empty() && !attachment.input.isAttached())
         {
             state.platform.reset();
         }
@@ -154,11 +308,11 @@ namespace GameWIP::Input::Desktop::Platform
 
     bool isAttached(const Internal::AttachmentState &state) noexcept
     {
-        return state.platform != nullptr && state.platform->window != nullptr && state.platform->input.isAttached();
+        return state.platform != nullptr && !state.platform->windows.empty() && state.platform->input.isAttached();
     }
 
     /// ------------------------------------------------------------
-    /// Backend status and text surface
+    /// Backend status and surface lookup
     /// ------------------------------------------------------------
 
     GameWIP::Status::Types::Result<std::vector<Types::BackendInfo>> backends(const Internal::AttachmentState &state) noexcept
@@ -171,8 +325,19 @@ namespace GameWIP::Input::Desktop::Platform
         return state.platform->input.backends();
     }
 
-    Types::SurfaceId surfaceId(const Internal::AttachmentState &state) noexcept
+    Types::SurfaceId surfaceId(const Internal::AttachmentState &state, const GameWIP::Desktop::Window &window) noexcept
     {
-        return isAttached(state) ? state.platform->input.surfaceId() : Types::SurfaceId{};
+        if(state.platform == nullptr)
+        {
+            return {};
+        }
+        const auto found = std::find_if(
+            state.platform->windows.begin(),
+            state.platform->windows.end(),
+            [&window](const AttachmentData::WindowSurface &candidate)
+            {
+                return candidate.window == &window;
+            });
+        return found == state.platform->windows.end() ? Types::SurfaceId{} : found->surface;
     }
 } // namespace GameWIP::Input::Desktop::Platform

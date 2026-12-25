@@ -12,6 +12,7 @@
 #include "desktop/native/win32.h"
 #include "desktop/window.h"
 #include "input/input.h"
+#include "input/query.h"
 #include "input/desktop/attachment.h"
 #include "input/platform/win32/internal/keyboard_mapping.h"
 #include "test_support/test_support.h"
@@ -20,6 +21,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <variant>
@@ -185,7 +187,7 @@ namespace
             return;
         }
         static_cast<void>(context.expectTrue("Win32 attachment reports attached", attachment.isAttached()));
-        static_cast<void>(context.expectTrue("Win32 attachment exposes a surface", attachment.surfaceId().isValid()));
+        static_cast<void>(context.expectTrue("Win32 attachment exposes its window surface", attachment.surfaceId(window).isValid()));
 
         const auto systemBackends = input.backends();
         const auto attachmentBackends = attachment.backends();
@@ -345,6 +347,114 @@ namespace
         static_cast<void>(context.expectTrue("Win32 Input system closes", input.close().ok()));
         static_cast<void>(context.expectTrue("Win32 test window closes", window.close().ok()));
     }
+
+    /// @brief Verifies separate Input surfaces for multiple attached Desktop windows.
+    void testDesktopMultiWindowAttachment(TestSupport::Context &context)
+    {
+        Input::System input;
+        Desktop::Window mainWindow;
+        Desktop::Window toolWindow;
+        Input::Attachment attachment;
+
+        Desktop::Types::Description description{};
+        description.title = "Input multi-window validation";
+        description.windowed.clientSize = {320, 200};
+        description.activation.visible = false;
+        description.activation.requestFocus = false;
+
+        if(!context.expectTrue("multi-window main test window opens", mainWindow.open(description).ok()) ||
+           !context.expectTrue("multi-window tool test window opens", toolWindow.open(description).ok()))
+        {
+            return;
+        }
+        if(!context.expectTrue("multi-window Input system opens", input.open(InputTest::windowMessageConfiguration()).ok()))
+        {
+            return;
+        }
+
+        const auto mainSurface = attachment.attach(input, mainWindow);
+        const auto toolSurface = attachment.attach(input, toolWindow);
+        if(!context.expectTrue("both windows attach to one Input session", mainSurface.ok() && toolSurface.ok()))
+        {
+            return;
+        }
+        static_cast<void>(context.expectTrue(
+            "each attached window receives a distinct Input surface",
+            mainSurface.value().isValid() && toolSurface.value().isValid() && mainSurface.value() != toolSurface.value()));
+
+        const auto mainHandle = Desktop::Native::Win32::getHandle(mainWindow);
+        const auto toolHandle = Desktop::Native::Win32::getHandle(toolWindow);
+        if(!context.expectTrue(
+               "both attached windows expose native handles",
+               mainHandle.ok() && toolHandle.ok() && mainHandle.value().window != nullptr && toolHandle.value().window != nullptr))
+        {
+            return;
+        }
+
+        Input::Types::Frame frame;
+        static_cast<void>(SendMessageW(mainHandle.value().window, WM_CHAR, static_cast<WPARAM>(L'A'), 0));
+        static_cast<void>(SendMessageW(toolHandle.value().window, WM_CHAR, static_cast<WPARAM>(L'B'), 0));
+        if(!context.expectTrue("text from both windows is captured", input.capture(frame).ok()))
+        {
+            return;
+        }
+        bool mainTextRouted = false;
+        bool toolTextRouted = false;
+        for(const Input::Types::Event &event : frame.events())
+        {
+            if(event.kind != Input::Types::EventKind::TextCommitted)
+            {
+                continue;
+            }
+            const auto *text = std::get_if<Input::Types::TextEvent>(&event.data);
+            if(text == nullptr)
+            {
+                continue;
+            }
+            mainTextRouted |= event.surface == mainSurface.value() && text->utf8 == "A";
+            toolTextRouted |= event.surface == toolSurface.value() && text->utf8 == "B";
+        }
+        static_cast<void>(context.expectTrue("text events retain their originating window surfaces", mainTextRouted && toolTextRouted));
+
+        static_cast<void>(SendMessageW(mainHandle.value().window, WM_KEYDOWN, static_cast<WPARAM>('A'), static_cast<LPARAM>(0x001E0001U)));
+        static_cast<void>(SendMessageW(toolHandle.value().window, WM_KEYDOWN, static_cast<WPARAM>('B'), static_cast<LPARAM>(0x00300001U)));
+        // Window-message keyboard fallback resolves the queued transition on the next capture.
+        static_cast<void>(input.capture(frame));
+        if(!context.expectTrue("keys from both windows are captured", input.capture(frame).ok()))
+        {
+            return;
+        }
+
+        const auto devices = input.devices();
+        const auto keyA = devices.ok() ? Input::Query::findStandard(devices.value(), Input::Standard::Key::A) : std::nullopt;
+        const auto keyB = devices.ok() ? Input::Query::findStandard(devices.value(), Input::Standard::Key::B) : std::nullopt;
+        const Input::Types::ElementState *keyAState = keyA.has_value() ? frame.state(*keyA) : nullptr;
+        const Input::Types::ElementState *keyBState = keyB.has_value() ? frame.state(*keyB) : nullptr;
+        const auto *keyAPressed = keyAState == nullptr ? nullptr : std::get_if<bool>(&keyAState->value);
+        const auto *keyBPressed = keyBState == nullptr ? nullptr : std::get_if<bool>(&keyBState->value);
+        static_cast<void>(context.expectTrue(
+            "keyboard states retain the surface that produced each press",
+            keyAPressed != nullptr && *keyAPressed && keyAState->surface == mainSurface.value() && keyBPressed != nullptr && *keyBPressed &&
+                keyBState->surface == toolSurface.value()));
+
+        static_cast<void>(SendMessageW(mainHandle.value().window, WM_KILLFOCUS, 0, 0));
+        if(!context.expectTrue("main focus loss is captured", input.capture(frame).ok()))
+        {
+            return;
+        }
+        keyAState = keyA.has_value() ? frame.state(*keyA) : nullptr;
+        keyBState = keyB.has_value() ? frame.state(*keyB) : nullptr;
+        keyBPressed = keyBState == nullptr ? nullptr : std::get_if<bool>(&keyBState->value);
+        static_cast<void>(context.expectTrue(
+            "main focus loss invalidates only its held window controls",
+            keyAState != nullptr && keyAState->validity != Input::Types::ValueValidity::Valid && keyBPressed != nullptr && *keyBPressed &&
+                keyBState->surface == toolSurface.value()));
+
+        static_cast<void>(context.expectTrue("multi-window Input attachment detaches", attachment.detach().ok()));
+        static_cast<void>(context.expectTrue("multi-window Input system closes", input.close().ok()));
+        static_cast<void>(context.expectTrue("multi-window main test window closes", mainWindow.close().ok()));
+        static_cast<void>(context.expectTrue("multi-window tool test window closes", toolWindow.close().ok()));
+    }
 } // namespace
 
 namespace GameWIP::Test::InputPlatform
@@ -357,5 +467,6 @@ namespace GameWIP::Test::InputPlatform
     {
         runner.runSuite("Win32 keyboard scan-code mapping", testKeyboardMapping);
         runner.runSuite("Win32 Desktop attachment", testDesktopAttachment);
+        runner.runSuite("Win32 multi-window Desktop attachment", testDesktopMultiWindowAttachment);
     }
 } // namespace GameWIP::Test::InputPlatform

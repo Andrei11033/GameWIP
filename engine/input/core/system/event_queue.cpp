@@ -18,6 +18,16 @@ namespace GameWIP::Input
 
     void Internal::SystemState::appendEvent(Types::Event event) noexcept
     {
+        if(event.kind == Types::EventKind::DeviceConnected || event.kind == Types::EventKind::DeviceDisconnected ||
+           event.kind == Types::EventKind::DeviceChanged)
+        {
+            event.surface = {};
+        }
+        else if(!event.surface.isValid())
+        {
+            event.surface = activeSurface;
+        }
+
         if(const Types::ElementEvent *element = std::get_if<Types::ElementEvent>(&event.data); element != nullptr && isElementSuppressed(element->id))
         {
             return;
@@ -49,6 +59,7 @@ namespace GameWIP::Input
                     const bool *current = event.kind == Types::EventKind::ElementChanged ? std::get_if<bool>(&elementEvent->value) : nullptr;
                     controlObservation = {
                         .timestamp = event.timestamp,
+                        .surface = event.surface,
                         .element = element->id,
                         .device = resolveDeviceId(element->id.device),
                         .identity = *identity,

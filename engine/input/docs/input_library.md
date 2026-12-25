@@ -9,8 +9,10 @@ the action layer decides how control values become gameplay behavior.
 
 `System` owns one capture session and publishes the current device descriptors,
 input events, and reusable frame results. The optional `InputDesktop` component
-provides `Input::Attachment` to connect that session to an existing
-owner-thread `Desktop::Window`. Synthetic input is available through an
+provides `Input::Attachment` to connect that session to one or more existing
+owner-thread `Desktop::Window` objects. Every attached window has a transient
+surface identity on its events and frame state; device-wide events remain
+unscoped. Synthetic input is available through an
 explicit test and tooling interface, while standard identifiers cover the
 stable keyboard, mouse, and controller controls that applications may preassign.
 
@@ -63,7 +65,11 @@ channel buffers live as long as each `Frame` object.
 
 - @subpage input_quick_start - Open a session, attach a platform source,
   capture frames, discover devices, and inspect controls.
+- @subpage input_window_surfaces - Attach multiple Desktop windows and route
+  surface-bound and device-wide observations.
 - @subpage input_decoders - Register optional device decoders.
+- @subpage input_troubleshooting - Diagnose backend, window attachment, and
+  surface-routing issues.
 
 ## Generated API reference
 

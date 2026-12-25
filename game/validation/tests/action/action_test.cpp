@@ -58,7 +58,7 @@ namespace
             static_cast<void>(system.close());
         }
 
-        [[nodiscard]] bool start(bool captureSourceDetails = false)
+        [[nodiscard]] bool start(bool captureSourceDetails = false, bool standardizeKeyA = false)
         {
             Input::Types::Configuration configuration{};
             configuration.enabledBackends.emplace();
@@ -78,7 +78,11 @@ namespace
                     {
                         {.name = "Key A",
                          .persistentKey = "key-a",
-                         .identity = {.hid = Input::Types::HidControlId{.usagePage = 0x07, .usage = 0x04}},
+                         .identity =
+                             standardizeKeyA
+                                 ? Input::Types::
+                                       ControlIdentity{.standard = Input::Standard::Key::A, .hid = Input::Types::HidControlId{.usagePage = 0x07, .usage = 0x04}}
+                                 : Input::Types::ControlIdentity{.hid = Input::Types::HidControlId{.usagePage = 0x07, .usage = 0x04}},
                          .categories = Input::Types::ControlCategory::Key,
                          .kind = Input::Types::ValueKind::Boolean},
                         {.name = "Key B",
@@ -265,6 +269,7 @@ namespace
         Action::Types::Binding::ControlRef lastTriggerControl{};
         Action::Types::ActionValue lastActionValue{};
         Input::Types::Value lastInputValue{};
+        Input::Types::SurfaceId lastTextSurface{};
         std::string text{};
     };
 
@@ -315,10 +320,16 @@ namespace
         counts.lastInputValue = event.inputValue;
     }
 
-    void onText(void *userData, Action::Types::ActionId, Action::Types::Binding::Id, const Input::Types::TextEvent &event)
+    void onText(
+        void *userData,
+        Action::Types::ActionId,
+        Action::Types::Binding::Id,
+        Input::Types::SurfaceId surface,
+        const Input::Types::TextEvent &event)
     {
         auto &counts = *static_cast<CallbackCounts *>(userData);
         ++counts.textReceived;
+        counts.lastTextSurface = surface;
         counts.text = event.utf8;
     }
 
@@ -409,6 +420,7 @@ namespace
     void testBindingCapture(TestSupport::Context &context);
     void testBindingSession(TestSupport::Context &context);
     void testGenericBindingScope(TestSupport::Context &context);
+    void testUpdateScopes(TestSupport::Context &context);
 
 #include "validation/tests/action/action_selectors_test.inl"
 #include "validation/tests/action/action_profile_test.inl"
@@ -421,6 +433,7 @@ namespace
 // Numeric and text values
 #include "validation/tests/action/action_value_test.inl"
 #include "validation/tests/action/action_capture_test.inl"
+#include "validation/tests/action/action_scope_test.inl"
 } // namespace
 
 namespace GameWIP::Test
@@ -446,6 +459,7 @@ namespace GameWIP::Test
         runner.runSuite("Binding capture", testBindingCapture);
         runner.runSuite("Binding session", testBindingSession);
         runner.runSuite("Generic binding device scope", testGenericBindingScope);
+        runner.runSuite("Window input scopes", testUpdateScopes);
 
         const TestSupport::Types::Reporting::Summary result = runner.result();
         runner.summary(std::format("Action checks passed={} failed={} skipped={}", result.passed, result.failed, result.skipped));

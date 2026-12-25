@@ -119,14 +119,17 @@ Use these prefixes:
 | Page type | Prefix |
 | --- | --- |
 | Project pages | `project_` |
-| Unicode pages | `unicode_` |
-| IO pages | `io_` |
-| FileSystem pages | `filesystem_` |
-| Terminal pages | `terminal_` |
-| Desktop pages | `desktop_` |
-| Logger pages | `logger_` |
+| Action pages | `action_` |
 | Assert pages | `assert_` |
+| Desktop pages | `desktop_` |
+| FileSystem pages | `filesystem_` |
+| Input pages | `input_` |
+| IO pages | `io_` |
+| Logger pages | `logger_` |
 | TestSupport pages | `test_support_` |
+| Terminal pages | `terminal_` |
+| Unicode pages | `unicode_` |
+| WindowManager pages | `window_manager_` |
 
 A library child page ID must start with the library page ID. For example, Logger
 child pages use IDs such as `logger_quick_start`, `logger_public_api`, and

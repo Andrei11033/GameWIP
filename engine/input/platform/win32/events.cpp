@@ -17,7 +17,7 @@ namespace GameWIP::Input::Platform::Win32
     /// Focus and value publication
     /// ------------------------------------------------------------
 
-    void invalidateFocus(SystemState &state, AttachmentState &attachment) noexcept
+    void invalidateFocus(SystemState &state, AttachmentState &attachment, Types::SurfaceId surface) noexcept
     {
         for(std::size_t bindingIndex = 0; bindingIndex < attachment.devices.size(); ++bindingIndex)
         {
@@ -48,7 +48,7 @@ namespace GameWIP::Input::Platform::Win32
             for(const Types::ElementInfo &element : state.devices[deviceIndex].elements)
             {
                 if(Types::ElementState *elementState = findState(state, element.id);
-                   elementState != nullptr && elementState->validity == Types::ValueValidity::Valid)
+                   elementState != nullptr && elementState->surface == surface && elementState->validity == Types::ValueValidity::Valid)
                 {
                     const bool previousKnown = elementState->validity == Types::ValueValidity::Valid;
                     elementState->validity = Types::ValueValidity::Unavailable;
@@ -69,10 +69,30 @@ namespace GameWIP::Input::Platform::Win32
         }
 
         attachment.windowMessages.pendingHighSurrogate = 0;
-        attachment.keyboardTransitions.windowTransitionHead = 0;
-        attachment.keyboardTransitions.windowTransitionCount = 0;
-        attachment.keyboardTransitions.rawTransitions.fill({});
-        attachment.keyboardTransitions.nextRawTransition = 0;
+
+        auto &coordinator = attachment.keyboardTransitions;
+        for(KeyboardTransition &transition : coordinator.rawTransitions)
+        {
+            if(transition.surface == surface)
+            {
+                transition = {};
+            }
+        }
+        coordinator.nextRawTransition = 0;
+
+        const std::size_t queuedCount = coordinator.windowTransitionCount;
+        const std::size_t oldHead = coordinator.windowTransitionHead;
+        std::size_t keptCount = 0;
+        for(std::size_t index = 0; index < queuedCount; ++index)
+        {
+            KeyboardTransition transition = coordinator.windowTransitions[(oldHead + index) % coordinator.windowTransitions.size()];
+            if(transition.surface != surface)
+            {
+                coordinator.windowTransitions[keptCount++] = transition;
+            }
+        }
+        coordinator.windowTransitionHead = 0;
+        coordinator.windowTransitionCount = keptCount;
     }
 
     void publish(
@@ -133,7 +153,13 @@ namespace GameWIP::Input::Platform::Win32
         return keyboardUsage(mapped & 0xFFU, (mapped & 0xFF00U) == 0xE000U, false, keyboard.VKey);
     }
 
-    void noteRawKeyboardTransition(AttachmentState &attachment, std::uint32_t usage, bool extended, bool pressed, std::uint32_t messageTime) noexcept
+    void noteRawKeyboardTransition(
+        AttachmentState &attachment,
+        std::uint32_t usage,
+        bool extended,
+        bool pressed,
+        std::uint32_t messageTime,
+        Types::SurfaceId surface) noexcept
     {
         if(usage == 0)
         {
@@ -144,6 +170,7 @@ namespace GameWIP::Input::Platform::Win32
         transition = {
             .usage = usage,
             .messageTime = messageTime,
+            .surface = surface,
             .extended = extended,
             .pressed = pressed,
             .valid = true,
@@ -178,6 +205,7 @@ namespace GameWIP::Input::Platform::Win32
         attachment.keyboardTransitions.windowTransitions[index] = {
             .usage = usage,
             .messageTime = messageTime,
+            .surface = state.activeSurface,
             .captureDelay = 1,
             .extended = extended,
             .pressed = pressed,
@@ -196,9 +224,9 @@ namespace GameWIP::Input::Platform::Win32
     {
         for(KeyboardTransition &rawTransition : attachment.keyboardTransitions.rawTransitions)
         {
-            if(!rawTransition.valid || rawTransition.matched || rawTransition.usage != windowTransition.usage ||
-               rawTransition.extended != windowTransition.extended || rawTransition.pressed != windowTransition.pressed ||
-               !closeMessageTime(rawTransition.messageTime, windowTransition.messageTime))
+            if(!rawTransition.valid || rawTransition.matched || rawTransition.surface != windowTransition.surface ||
+               rawTransition.usage != windowTransition.usage || rawTransition.extended != windowTransition.extended ||
+               rawTransition.pressed != windowTransition.pressed || !closeMessageTime(rawTransition.messageTime, windowTransition.messageTime))
             {
                 continue;
             }
@@ -213,7 +241,7 @@ namespace GameWIP::Input::Platform::Win32
     {
         for(const Types::Event &event : state.pendingEvents)
         {
-            if(event.kind != Types::EventKind::ElementChanged)
+            if(event.kind != Types::EventKind::ElementChanged || event.surface != transition.surface)
             {
                 continue;
             }
@@ -310,7 +338,10 @@ namespace GameWIP::Input::Platform::Win32
                 continue;
             }
 
+            const Types::SurfaceId previousSurface = state.activeSurface;
+            state.activeSurface = transition.surface;
             publish(state, element->id, transition.pressed, false);
+            state.activeSurface = previousSurface;
         }
         return firstFailure;
     }

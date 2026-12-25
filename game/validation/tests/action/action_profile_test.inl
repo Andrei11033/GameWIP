@@ -93,6 +93,20 @@ void testProfiles(TestSupport::Context &context)
     }
     static_cast<void>(context.expectEq("profile retains both bindings", std::size_t{2}, profile.bindings().size()));
 
+    Action::Profile portableSource = profile;
+    const Action::Types::Binding::Id originalSecondId = portableSource.bindings().back().id;
+    static_cast<void>(portableSource.setBindingEnabled(originalSecondId, false));
+    static_cast<void>(portableSource.removeBinding(portableSource.bindings().front().id));
+    const auto portableData = portableSource.data();
+    bool portableRoundTrip = false;
+    if(portableData.ok())
+    {
+        const auto restored = map.makeProfile(portableData.value());
+        portableRoundTrip = restored.ok() && restored.value().bindings().size() == 1 && restored.value().bindings().front().id != originalSecondId &&
+                            !restored.value().bindings().front().enabled;
+    }
+    static_cast<void>(context.expectTrue("portable profile data omits runtime IDs and preserves enabled state", portableRoundTrip));
+
     const auto disabled = profile.setBindingEnabled(added.value(), false);
     if(!context.expectTrue("binding can be disabled", disabled.ok() && !profile.bindings().back().enabled))
     {

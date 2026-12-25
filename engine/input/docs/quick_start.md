@@ -91,7 +91,9 @@ static_cast<void>(window.close());
 ```
 
 The Desktop attachment forwards window messages internally. Capture once per
-iteration of the application's event or frame loop.
+iteration of the application's event or frame loop. Attach every window that
+should publish keyboard, pointer, or text input to the same attachment and
+Input session; each attached window receives a distinct runtime `SurfaceId`.
 
 ## Resolve and read controls
 
@@ -244,12 +246,15 @@ from the public device descriptor. Tests can call `Source::markDiscontinuity()`
 to mark the next captured frame as potentially incomplete and verify how
 consumers recover from source loss.
 
-For text, use `attachment.surfaceId()` to target the attached Desktop window.
-Other synthetic surfaces may use any nonzero application-defined
-`Types::SurfaceId`.
+For text, use `attachment.surfaceId(window)` to find the runtime surface for a
+specific attached Desktop window. Window-bound events and frame state carry
+that surface. Device-wide input, such as controller reports, has an invalid
+surface. Focus loss and surface detach invalidate held controls only for the
+affected window. Surface IDs live only for the current attachment and should
+not be written to user settings.
 
 ```cpp
-const auto surface = attachment.surfaceId();
+const auto surface = attachment.surfaceId(window);
 if(surface.isValid())
 {
     static_cast<void>(source.commitText(surface, "Hello"));

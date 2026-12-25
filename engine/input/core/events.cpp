@@ -228,6 +228,7 @@ namespace GameWIP::Input::Internal
                         if(active != nullptr && *active)
                         {
                             ++group->activeSources;
+                            group->surface = states[stateIndex].surface;
                         }
                     }
                 }
@@ -419,6 +420,7 @@ namespace GameWIP::Input::Internal
 
                 const bool wasActive = group->activeSources != 0;
                 const bool wasKnown = group->knownSources != 0;
+                group->surface = observation.surface;
                 if(observation.previousKnown && observation.previousActive && group->activeSources != 0)
                 {
                     --group->activeSources;
@@ -453,6 +455,7 @@ namespace GameWIP::Input::Internal
                                 .active = isActive,
                                 .previousKnown = wasKnown,
                             },
+                        .surface = observation.surface,
                     });
                     continue;
                 }
@@ -475,6 +478,7 @@ namespace GameWIP::Input::Internal
                             .active = isActive,
                             .previousKnown = wasKnown,
                         },
+                    .surface = observation.surface,
                 });
             }
 
@@ -668,6 +672,7 @@ namespace GameWIP::Input::Internal
                     }
 
                     group.currentSelectedElement = element->id;
+                    group.surface = states[stateIndex].surface;
                     group.currentKind = element->kind;
                     group.currentReporting = element->reporting;
                     group.currentValue = states[stateIndex].value;
@@ -722,6 +727,7 @@ namespace GameWIP::Input::Internal
                     group.latestEventSequence = event.sequence;
                     group.latestEventTimestamp = event.timestamp;
                     group.latestEventCause = event.cause;
+                    group.surface = event.surface;
                 }
                 group.observedThisInterval |= event.kind == Types::EventKind::ElementChanged && currentSelection;
                 group.invalidatedThisInterval |= event.kind == Types::EventKind::ElementInvalidated && previousSelectionInvalidated;
@@ -760,6 +766,7 @@ namespace GameWIP::Input::Internal
                                     .value = group.currentValue,
                                     .validity = Types::ValueValidity::Valid,
                                 },
+                            .surface = group.surface,
                         });
                     }
 
@@ -792,6 +799,7 @@ namespace GameWIP::Input::Internal
                                     .previousKnown = true,
                                     .validity = Types::ValueValidity::Valid,
                                 },
+                            .surface = group.surface,
                         });
                     }
 
@@ -819,6 +827,7 @@ namespace GameWIP::Input::Internal
                                 .previousKnown = true,
                                 .validity = Types::ValueValidity::Unavailable,
                             },
+                        .surface = group.surface,
                     });
                 }
             }

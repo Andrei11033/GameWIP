@@ -83,7 +83,7 @@ namespace GameWIP::Input::Types
     /// Text and spatial identities
     /// ------------------------------------------------------------
 
-    /// @brief Runtime identity for a text-input surface.
+    /// @brief Runtime identity for one window-bound Input surface.
     struct SurfaceId
     {
         std::uint64_t value = 0; ///< Nonzero runtime surface identity.
@@ -880,6 +880,7 @@ namespace GameWIP::Input::Types
         std::uint32_t becameTrueCount = 0;  ///< Boolean false-to-true transitions in the last frame interval.
         std::uint32_t becameFalseCount = 0; ///< Boolean true-to-false transitions in the last frame interval.
         std::uint32_t repeatCount = 0;      ///< Repeated reports in the last frame interval.
+        SurfaceId surface{};                ///< Surface of the latest observation, or invalid for device-wide input.
     };
 
     /// @brief Kind of event published in a frame.
@@ -947,6 +948,7 @@ namespace GameWIP::Input::Types
         ReportingMode reporting = ReportingMode::Absolute; ///< Value reporting mode.
         Value value{};                                     ///< Selected logical absolute state or accumulated relative delta.
         ValueValidity validity = ValueValidity::Unknown;   ///< Whether a selected value is available.
+        SurfaceId surface{};                               ///< Surface of the latest observation, or invalid for device-wide input.
     };
 
     /// @brief Device descriptor transition payload.
@@ -959,7 +961,6 @@ namespace GameWIP::Input::Types
     /// @brief Text composition or commit payload encoded as UTF-8.
     struct TextEvent
     {
-        SurfaceId surface{};                  ///< Text surface receiving the event.
         std::string utf8{};                   ///< UTF-8 text payload.
         std::size_t selectionStartBytes = 0;  ///< Selection start measured in UTF-8 bytes.
         std::size_t selectionLengthBytes = 0; ///< Selection length measured in UTF-8 bytes.
@@ -980,6 +981,7 @@ namespace GameWIP::Input::Types
         EventKind kind = EventKind::ElementChanged; ///< Event category.
         EventCause cause = EventCause::Reported;    ///< Why the event was published.
         EventPayload data{};                        ///< Category-specific payload.
+        SurfaceId surface{};                        ///< Window surface, or invalid for device-wide input.
     };
 
     /// ------------------------------------------------------------

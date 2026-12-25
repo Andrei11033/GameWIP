@@ -224,7 +224,7 @@ void testChordResolution(TestSupport::Context &context)
 void testCrossDeviceChordResolution(TestSupport::Context &context)
 {
     InputFixture fixture;
-    if(!context.expectTrue("cross-device synthetic Input fixture starts", fixture.start()))
+    if(!context.expectTrue("cross-device synthetic Input fixture starts", fixture.start(false, true)))
     {
         return;
     }
@@ -238,7 +238,7 @@ void testCrossDeviceChordResolution(TestSupport::Context &context)
         .elements =
             {{.name = "Key A",
               .persistentKey = "cross-device-key-a",
-              .identity = {.hid = Input::Types::HidControlId{.usagePage = 0x07, .usage = 0x04}},
+              .identity = {.standard = Input::Standard::Key::A, .hid = Input::Types::HidControlId{.usagePage = 0x07, .usage = 0x04}},
               .categories = Input::Types::ControlCategory::Key,
               .kind = Input::Types::ValueKind::Boolean},
              {.name = "Key B",
@@ -316,6 +316,16 @@ void testCrossDeviceChordResolution(TestSupport::Context &context)
     {
         return;
     }
+    if(!globalSingleAction.has_value() || !crossDeviceLongAction.has_value() || !crossDeviceOrderedAction.has_value() ||
+       !crossDeviceScalarAction.has_value() || !crossDeviceVectorAction.has_value())
+    {
+        return;
+    }
+    const Action::Types::ActionId globalSingleId = globalSingleAction.value();
+    const Action::Types::ActionId crossDeviceLongId = crossDeviceLongAction.value();
+    const Action::Types::ActionId crossDeviceOrderedId = crossDeviceOrderedAction.value();
+    const Action::Types::ActionId crossDeviceScalarId = crossDeviceScalarAction.value();
+    const Action::Types::ActionId crossDeviceVectorId = crossDeviceVectorAction.value();
     auto crossDeviceProcessorResult = Action::Processor::create(crossDeviceMap, std::move(crossDeviceProfile).value());
     if(!context.expectTrue("cross-device chord processor is created", crossDeviceProcessorResult.ok()))
     {
@@ -331,8 +341,65 @@ void testCrossDeviceChordResolution(TestSupport::Context &context)
 
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
     static_cast<void>(fixture.source.setAbsoluteValue(secondDeviceKeyA.value(), true));
-    static_cast<void>(context.expectTrue("matching single controls on both devices are processed", fixture.update(crossDeviceProcessor)));
-    static_cast<void>(expectActionActive(context, crossDeviceProcessor, *globalSingleAction, true, "single-control chord activates globally"));
+    const bool capturedMatchingKeys = fixture.capture();
+    const std::size_t matchingKeyEvents = static_cast<std::size_t>(std::count_if(
+        fixture.frame.events().begin(),
+        fixture.frame.events().end(),
+        [&fixture, &secondDeviceKeyA](const Input::Types::Event &event)
+        {
+            if(event.kind == Input::Types::EventKind::ElementChanged)
+            {
+                const auto *element = std::get_if<Input::Types::ElementEvent>(&event.data);
+                const auto *value = element == nullptr ? nullptr : std::get_if<bool>(&element->value);
+                return value != nullptr && *value && (element->id == fixture.keyA || element->id == secondDeviceKeyA.value());
+            }
+            if(event.kind == Input::Types::EventKind::ControlChanged)
+            {
+                const auto *control = std::get_if<Input::Types::ControlEvent>(&event.data);
+                return control != nullptr && control->active &&
+                       (control->device == fixture.primaryDevice || control->device == secondDeviceKeyA.value().device);
+            }
+            return false;
+        }));
+    static_cast<void>(context.expectEq("both matching key events reach the Input frame", 2U, matchingKeyEvents));
+    static_cast<void>(context.expectTrue("matching key frame is not discontinuous", !fixture.frame.discontinuity()));
+    const std::size_t surfacedKeyEvents = static_cast<std::size_t>(std::count_if(
+        fixture.frame.events().begin(),
+        fixture.frame.events().end(),
+        [&fixture, &secondDeviceKeyA](const Input::Types::Event &event)
+        {
+            if(!event.surface.isValid())
+            {
+                return false;
+            }
+            if(event.kind == Input::Types::EventKind::ElementChanged)
+            {
+                const auto *element = std::get_if<Input::Types::ElementEvent>(&event.data);
+                const auto *value = element == nullptr ? nullptr : std::get_if<bool>(&element->value);
+                return value != nullptr && *value && (element->id == fixture.keyA || element->id == secondDeviceKeyA.value());
+            }
+            if(event.kind == Input::Types::EventKind::ControlChanged)
+            {
+                const auto *control = std::get_if<Input::Types::ControlEvent>(&event.data);
+                return control != nullptr && control->active &&
+                       (control->device == fixture.primaryDevice || control->device == secondDeviceKeyA.value().device);
+            }
+            return false;
+        }));
+    static_cast<void>(context.expectEq("device-wide synthetic key events have no window surface", 0U, surfacedKeyEvents));
+    static_cast<void>(context.expectTrue(
+        "matching single controls on both devices are processed",
+        capturedMatchingKeys && crossDeviceProcessor.update(fixture.frame, fixture.devices(), Action::Types::Seconds{0.016F}).ok()));
+    const auto globalSingleBindingState = crossDeviceProcessor.bindingState({1});
+    static_cast<void>(context.expectTrue(
+        "global standard key binding resolves",
+        globalSingleBindingState.ok() && globalSingleBindingState.value().status == Action::Types::Binding::Status::Ready));
+    if(globalSingleBindingState.ok())
+    {
+        static_cast<void>(context.expectEq("global key binding matches both devices", 2U, globalSingleBindingState.value().matchedDeviceCount));
+        static_cast<void>(context.expectEq("global key binding activates both devices", 2U, globalSingleBindingState.value().activeDeviceCount));
+    }
+    static_cast<void>(expectActionActive(context, crossDeviceProcessor, globalSingleId, true, "single-control chord activates globally"));
     static_cast<void>(context.expectEq("one global press is emitted for two matching devices", 1, globalSingleCallbacks.triggered));
     const auto globalSingleState = crossDeviceProcessor.bindingState({1});
     static_cast<void>(context.expectTrue(
@@ -345,22 +412,22 @@ void testCrossDeviceChordResolution(TestSupport::Context &context)
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, false));
     static_cast<void>(context.expectTrue("one matching device releases", fixture.update(crossDeviceProcessor)));
     static_cast<void>(
-        expectActionActive(context, crossDeviceProcessor, *globalSingleAction, true, "global single-control chord stays active on the other device"));
+        expectActionActive(context, crossDeviceProcessor, globalSingleId, true, "global single-control chord stays active on the other device"));
     static_cast<void>(context.expectEq("holding another matching device does not retrigger", 1, globalSingleCallbacks.triggered));
     static_cast<void>(fixture.source.setAbsoluteValue(secondDeviceKeyA.value(), false));
     static_cast<void>(context.expectTrue("last matching device releases", fixture.update(crossDeviceProcessor)));
     static_cast<void>(
-        expectActionActive(context, crossDeviceProcessor, *globalSingleAction, false, "global single-control chord releases after its last match"));
+        expectActionActive(context, crossDeviceProcessor, globalSingleId, false, "global single-control chord releases after its last match"));
 
     static_cast<void>(fixture.source.setAbsoluteValue(secondDeviceKeyB.value(), true));
     static_cast<void>(context.expectTrue("second chord member presses first on another device", fixture.update(crossDeviceProcessor)));
     static_cast<void>(fixture.source.setAbsoluteValue(fixture.keyA, true));
     static_cast<void>(context.expectTrue("first chord member presses second on the primary device", fixture.update(crossDeviceProcessor)));
-    static_cast<void>(expectActionActive(context, crossDeviceProcessor, *crossDeviceLongAction, true, "AnyOrder chord activates across devices"));
-    const Action::Types::ActionState *scalarState = crossDeviceProcessor.state(*crossDeviceScalarAction);
+    static_cast<void>(expectActionActive(context, crossDeviceProcessor, crossDeviceLongId, true, "AnyOrder chord activates across devices"));
+    const Action::Types::ActionState *scalarState = crossDeviceProcessor.state(crossDeviceScalarId);
     const float *scalarValue = scalarState == nullptr ? nullptr : std::get_if<float>(&scalarState->value);
     static_cast<void>(context.expectTrue("cross-device chord contributes one global scalar value", scalarValue != nullptr && *scalarValue == 1.0F));
-    const Action::Types::ActionState *vectorState = crossDeviceProcessor.state(*crossDeviceVectorAction);
+    const Action::Types::ActionState *vectorState = crossDeviceProcessor.state(crossDeviceVectorId);
     const Action::Types::Vector2 *vectorValue = vectorState == nullptr ? nullptr : std::get_if<Action::Types::Vector2>(&vectorState->value);
     static_cast<void>(context.expectTrue(
         "cross-device chord contributes one global vector value",
@@ -368,7 +435,7 @@ void testCrossDeviceChordResolution(TestSupport::Context &context)
     static_cast<void>(expectActionActive(
         context,
         crossDeviceProcessor,
-        *crossDeviceOrderedAction,
+        crossDeviceOrderedId,
         false,
         "ListedOrder chord rejects cross-device presses in the wrong order"));
     static_cast<void>(context.expectEq(
@@ -393,7 +460,7 @@ void testCrossDeviceChordResolution(TestSupport::Context &context)
     static_cast<void>(fixture.source.setAbsoluteValue(secondDeviceKeyB.value(), true));
     static_cast<void>(context.expectTrue("listed-order second selector presses on another device", fixture.update(crossDeviceProcessor)));
     static_cast<void>(
-        expectActionActive(context, crossDeviceProcessor, *crossDeviceOrderedAction, true, "ListedOrder chord activates across devices"));
+        expectActionActive(context, crossDeviceProcessor, crossDeviceOrderedId, true, "ListedOrder chord activates across devices"));
     static_cast<void>(context.expectEq("ordered chord emits one global press", 1, crossDeviceOrderedCallbacks.triggered));
 
     static_cast<void>(fixture.source.setAbsoluteValue(secondDeviceKeyA.value(), true));
@@ -403,7 +470,7 @@ void testCrossDeviceChordResolution(TestSupport::Context &context)
     static_cast<void>(expectActionActive(
         context,
         crossDeviceProcessor,
-        *globalSingleAction,
+        globalSingleId,
         true,
         "global single-control chord stays active on a remaining device"));
     static_cast<void>(context.expectTrue("remaining device advances the shared Hold timer", fixture.update(crossDeviceProcessor, 0.06F)));

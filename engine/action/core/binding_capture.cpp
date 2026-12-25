@@ -787,10 +787,33 @@ namespace GameWIP::Action
         }
     }
 
+    Result<BindingCapture> BindingCapture::create(const Input::Types::Frame &baseline, Types::UpdateScope, Types::Binding::CaptureOptions options)
+    {
+        return create(baseline, std::move(options));
+    }
+
     Result<Types::Binding::CaptureState> BindingCapture::update(
         const Input::Types::Frame &frame,
         std::span<const Input::Types::DeviceInfo> devices,
         Types::Seconds elapsed)
+    {
+        return updateImpl(frame, devices, elapsed, std::nullopt);
+    }
+
+    Result<Types::Binding::CaptureState> BindingCapture::update(
+        const Input::Types::Frame &frame,
+        std::span<const Input::Types::DeviceInfo> devices,
+        Types::Seconds elapsed,
+        Types::UpdateScope scope)
+    {
+        return updateImpl(frame, devices, elapsed, scope);
+    }
+
+    Result<Types::Binding::CaptureState> BindingCapture::updateImpl(
+        const Input::Types::Frame &frame,
+        std::span<const Input::Types::DeviceInfo> devices,
+        Types::Seconds elapsed,
+        std::optional<Types::UpdateScope> scope)
     {
         if(state_ == nullptr)
         {
@@ -850,6 +873,10 @@ namespace GameWIP::Action
                     continue;
                 }
                 state_->lastEventSequence = event.sequence;
+                if(scope.has_value() && (event.surface.isValid() ? event.surface != scope->surface : !scope->includeDeviceWide))
+                {
+                    continue;
+                }
                 if(event.cause == Input::Types::EventCause::Resynchronized ||
                    (event.kind != Input::Types::EventKind::ControlChanged && event.kind != Input::Types::EventKind::ElementChanged &&
                     event.kind != Input::Types::EventKind::ControlValueChanged))
