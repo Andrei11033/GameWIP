@@ -39,6 +39,7 @@ if(GAMEWIP_BUILD_GAME)
             GameWIP::Desktop
             GameWIP::Input
             GameWIP::Action
+            GameWIP::WindowManager
             GameWIP::InputExtensions
             GameWIP::Terminal
             $<BUILD_INTERFACE:GameWIP::Base>

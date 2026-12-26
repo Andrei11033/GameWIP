@@ -3,13 +3,19 @@
 
 #include "window_manager/window_manager.h"
 
+#if WINDOW_MANAGER_INTERNAL_TEST_HOOKS
+#include "window_manager/internal/test_hooks.h"
+#endif
+
 #include "status/result.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <condition_variable>
 #include <cstddef>
 #include <exception>
+#include <limits>
 #include <mutex>
 #include <new>
 #include <optional>
@@ -21,6 +27,9 @@
 
 #ifndef WINDOW_MANAGER_HAS_INPUT_DESKTOP
 #define WINDOW_MANAGER_HAS_INPUT_DESKTOP 0
+#endif
+#ifndef WINDOW_MANAGER_INTERNAL_TEST_HOOKS
+#define WINDOW_MANAGER_INTERNAL_TEST_HOOKS 0
 #endif
 
 #if WINDOW_MANAGER_HAS_INPUT_DESKTOP
@@ -34,6 +43,10 @@ namespace GameWIP::WindowManager::Internal
         using GameWIP::Status::Types::Code;
         using GameWIP::Status::Types::Result;
         using GameWIP::Status::Types::Status;
+
+#if WINDOW_MANAGER_INTERNAL_TEST_HOOKS
+        std::atomic_bool shouldFailNextInputCapture{false};
+#endif
 
         [[nodiscard]] Status failure(Code code) noexcept
         {
@@ -475,6 +488,25 @@ namespace GameWIP::WindowManager::Internal
             if(created == nullptr)
             {
                 return failure(Code::OutOfMemory);
+            }
+            if(settings.inputSetup != nullptr)
+            {
+                try
+                {
+                    const auto setupStatus = settings.inputSetup(*created, settings.inputSetupContext);
+                    if(!setupStatus.ok())
+                    {
+                        return setupStatus.status();
+                    }
+                }
+                catch(const std::bad_alloc &)
+                {
+                    return failure(Code::OutOfMemory);
+                }
+                catch(...)
+                {
+                    return failure(Code::Unknown);
+                }
             }
             const auto openStatus = created->open(settings.input);
             if(!openStatus.ok())
@@ -933,12 +965,6 @@ namespace GameWIP::WindowManager::Internal
                 {
                     return candidate->info.id == id;
                 });
-            std::erase_if(
-                pendingCloseRequests,
-                [id](const Types::CloseRequest &request)
-                {
-                    return request.window == id;
-                });
             if(focused == id)
             {
                 focused.reset();
@@ -996,6 +1022,30 @@ namespace GameWIP::WindowManager::Internal
             return firstFailure;
         }
 
+        [[nodiscard]] Status queueCloseRequest(WindowRecord &record) noexcept
+        {
+            const auto found = std::find_if(
+                pendingCloseRequests.begin(),
+                pendingCloseRequests.end(),
+                [&record](const Types::CloseRequest &request)
+                {
+                    return request.window == record.info.id;
+                });
+            if(found != pendingCloseRequests.end())
+            {
+                return {};
+            }
+            try
+            {
+                pendingCloseRequests.push_back({.window = record.info.id});
+                return {};
+            }
+            catch(const std::bad_alloc &)
+            {
+                return failure(Code::OutOfMemory);
+            }
+        }
+
         [[nodiscard]] Status processCloseRequests() noexcept
         {
             for(std::size_t index = windows.size(); index > 0;)
@@ -1004,6 +1054,11 @@ namespace GameWIP::WindowManager::Internal
                 if(!record->window->isOpen())
                 {
                     const Desktop::Types::WindowId id = record->info.id;
+                    const Status queueStatus = queueCloseRequest(*record);
+                    if(!queueStatus.ok())
+                    {
+                        return queueStatus;
+                    }
                     if(record->info.role == Types::WindowRole::Main)
                     {
                         return closeAllInternal();
@@ -1026,18 +1081,20 @@ namespace GameWIP::WindowManager::Internal
                     {
                         continue;
                     }
-                    try
+                    const Status queueStatus = queueCloseRequest(*record);
+                    if(!queueStatus.ok())
                     {
-                        pendingCloseRequests.push_back({.window = record->info.id});
-                        record->closeRequestReported = true;
+                        return queueStatus;
                     }
-                    catch(const std::bad_alloc &)
-                    {
-                        return failure(Code::OutOfMemory);
-                    }
+                    record->closeRequestReported = true;
                     continue;
                 }
 
+                const Status queueStatus = queueCloseRequest(*record);
+                if(!queueStatus.ok())
+                {
+                    return queueStatus;
+                }
                 if(record->info.role == Types::WindowRole::Main)
                 {
                     return closeAllInternal();
@@ -1107,6 +1164,13 @@ namespace GameWIP::WindowManager::Internal
                 return {};
             }
 
+#if WINDOW_MANAGER_INTERNAL_TEST_HOOKS
+            if(shouldFailNextInputCapture.exchange(false))
+            {
+                return failure(Code::ResourceBusy);
+            }
+#endif
+
             const auto captureStatus = inputSystem->capture(frame);
             if(!captureStatus.ok())
             {
@@ -1170,32 +1234,51 @@ namespace GameWIP::WindowManager::Internal
             return firstFailure;
         }
 
-        [[nodiscard]] Status update(Action::Types::Seconds elapsed) noexcept
+        [[nodiscard]] Result<Types::UpdateResult> update(Action::Types::Seconds elapsed) noexcept
         {
             const auto pumpStatus = Desktop::Events::poll();
             if(!pumpStatus.ok())
             {
-                return pumpStatus.status();
+                return Result<Types::UpdateResult>::failure(pumpStatus.status());
             }
 
+            Types::UpdateResult result{};
+            result.desktopEventsDropped = pumpStatus.value().eventsDropped;
             const Status closeStatus = processCloseRequests();
             if(!closeStatus.ok())
             {
-                return closeStatus;
+                return Result<Types::UpdateResult>::failure(closeStatus);
             }
             refreshFocus();
             const Status mirrorStatus = mirrorMainPresentation();
             if(!mirrorStatus.ok())
             {
-                return mirrorStatus;
+                return Result<Types::UpdateResult>::failure(mirrorStatus);
             }
-            lastElapsed = elapsed;
+            lastInputElapsed = elapsed;
             const Status inputStatus = captureInputFrame();
             if(!inputStatus.ok())
             {
-                return inputStatus;
+                const float total = pendingActionElapsed.count() + elapsed.count();
+                pendingActionElapsed = Action::Types::Seconds{
+                    std::isfinite(total) ? total : std::numeric_limits<float>::max()};
+                result.inputFailure = inputStatus;
+                return Result<Types::UpdateResult>::success(std::move(result));
             }
-            return updateProcessors(elapsed);
+            result.inputCaptured = inputSystem != nullptr && inputSystem->isOpen();
+
+            const float totalElapsed = pendingActionElapsed.count() + elapsed.count();
+            const Action::Types::Seconds actionElapsed{
+                std::isfinite(totalElapsed) ? totalElapsed : std::numeric_limits<float>::max()};
+            pendingActionElapsed = Action::Types::Seconds{};
+            lastActionElapsed = actionElapsed;
+            const Status actionStatus = updateProcessors(actionElapsed);
+            if(!actionStatus.ok())
+            {
+                return Result<Types::UpdateResult>::failure(actionStatus);
+            }
+            result.actionProcessorsUpdated = !activeActionGroups.empty();
+            return Result<Types::UpdateResult>::success(std::move(result));
         }
 
         Types::Settings settings{};
@@ -1212,7 +1295,9 @@ namespace GameWIP::WindowManager::Internal
         std::vector<ActionWorkerGroup *> activeActionGroups{};
         Input::Types::Frame frame{};
         std::span<const Input::Types::DeviceInfo> currentDevices{};
-        Action::Types::Seconds lastElapsed{};
+        Action::Types::Seconds lastInputElapsed{};
+        Action::Types::Seconds lastActionElapsed{};
+        Action::Types::Seconds pendingActionElapsed{};
     };
 
     template <typename Callback>
@@ -1232,6 +1317,21 @@ namespace GameWIP::WindowManager::Internal
         }
         return invokeResult(*state.desktopWorker, std::forward<Callback>(callback));
     }
+
+#if WINDOW_MANAGER_INTERNAL_TEST_HOOKS
+    namespace TestHooks
+    {
+        void resetFailures() noexcept
+        {
+            shouldFailNextInputCapture.store(false);
+        }
+
+        void failNextInputCapture() noexcept
+        {
+            shouldFailNextInputCapture.store(true);
+        }
+    } // namespace TestHooks
+#endif
 } // namespace GameWIP::WindowManager::Internal
 
 namespace GameWIP::WindowManager
@@ -1413,22 +1513,21 @@ namespace GameWIP::WindowManager
             });
     }
 
-    Result<void> Manager::update(Action::Types::Seconds elapsed) noexcept
+    Result<Types::UpdateResult> Manager::update(Action::Types::Seconds elapsed) noexcept
     {
         if(state_ == nullptr)
         {
-            return Result<void>::failure(failure(Code::OutOfMemory));
+            return Result<Types::UpdateResult>::failure(failure(Code::OutOfMemory));
         }
         if(!std::isfinite(elapsed.count()) || elapsed.count() < 0.0F)
         {
-            return Result<void>::failure(failure(Code::InvalidArgument));
+            return Result<Types::UpdateResult>::failure(failure(Code::InvalidArgument));
         }
         return Internal::dispatch(
             *state_,
             [this, elapsed]
             {
-                const Status status = state_->update(elapsed);
-                return status.ok() ? Result<void>::success() : Result<void>::failure(status);
+                return state_->update(elapsed);
             });
     }
 
@@ -1712,7 +1811,7 @@ namespace GameWIP::WindowManager
                     .system = *state_->inputSystem,
                     .frame = state_->frame,
                     .devices = state_->currentDevices,
-                    .elapsed = state_->lastElapsed,
+                    .elapsed = state_->lastInputElapsed,
                 };
                 callback(context, inputContext);
                 return Result<void>::success();
@@ -1743,7 +1842,7 @@ namespace GameWIP::WindowManager
                     .frame = state_->frame,
                     .devices = state_->currentDevices,
                     .scope = record->action->scope,
-                    .elapsed = state_->lastElapsed,
+                    .elapsed = state_->lastActionElapsed,
                 };
                 struct CallbackContext
                 {

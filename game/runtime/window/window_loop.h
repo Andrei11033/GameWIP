@@ -3,9 +3,7 @@
 
 #pragma once
 
-#include "desktop/window.h"
-#include "input/frame.h"
-#include "input/system.h"
+#include "window_manager/window_manager.h"
 
 #include <chrono>
 #include <cstddef>
@@ -33,6 +31,7 @@ namespace GameWIP::Game::Runtime
 
         // Work dropped
         std::uint64_t eventsDropped = 0;            ///< Events reported dropped across pump calls.
+        std::uint64_t windowEventQueueDrops = 0;    ///< Window events dropped by the Main window's bounded queue.
         std::uint64_t inputEventsDropped = 0;       ///< Input events dropped before captured frames.
         std::uint64_t inputObservationsDropped = 0; ///< Backend observations dropped before Input events.
 
@@ -46,18 +45,17 @@ namespace GameWIP::Game::Runtime
     /// ------------------------------------------------------------
 
     /// @brief Logs aggregate loop behavior for normal closure and pump failures.
-    void logWindowEventLoopSummary(const Desktop::Window &window, const EventLoopSummary &summary, double elapsedSeconds, std::string_view outcome);
+    void logWindowEventLoopSummary(const EventLoopSummary &summary, double elapsedSeconds, std::string_view outcome);
 
     /// ------------------------------------------------------------
     /// Window and Input pumping
     /// ------------------------------------------------------------
 
-    /// @brief Pumps Window events and captures Input until close or a Window pump failure.
+    /// @brief Runs managed Window, Input, and Action updates until close or a Manager failure.
     [[nodiscard]] bool pumpWindowEvents(
-        Desktop::Window &window,
-        Input::System &input,
+        WindowManager::Manager &manager,
+        Desktop::Types::WindowId window,
         RuntimeActions &actions,
-        Input::Types::Frame &inputFrame,
         std::chrono::nanoseconds loopInterval,
         bool includeWindowEventDetails,
         bool includeInputTraceDetails,

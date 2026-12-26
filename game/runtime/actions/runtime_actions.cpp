@@ -227,7 +227,7 @@ namespace GameWIP::Game::Runtime
         booleanRebindRequested_ = false;
         scalarRebindRequested_ = false;
         scalarDisplayRequested_ = false;
-        bindingSession_.reset();
+        bindingCapture_.reset();
         scalarTestAction_ = {};
         booleanTestAction_ = {};
         lastBooleanTrigger_.reset();
@@ -276,28 +276,21 @@ namespace GameWIP::Game::Runtime
             return Status::Types::Result<void>::failure(map.status());
         }
 
-        // Seed the runtime processor from its programmer-defined bindings.
+        // Inspect programmer-defined bindings for the live monitor labels.
         auto profile = map.value().makeDefaultProfile();
         if(!profile.ok())
         {
             return Status::Types::Result<void>::failure(profile.status());
         }
 
-        // Install the processor only after construction succeeds.
-        auto processor = Action::Processor::create(map.value(), std::move(profile).value());
-        if(!processor.ok())
-        {
-            return Status::Types::Result<void>::failure(processor.status());
-        }
-
-        processor_ = std::move(processor).value();
-        scalarTestAction_ = map.value().findAction("test.scalar").value_or(Action::Types::ActionId{});
-        booleanTestAction_ = map.value().findAction("test.boolean").value_or(Action::Types::ActionId{});
+        map_ = std::move(map).value();
+        scalarTestAction_ = map_.findAction("test.scalar").value_or(Action::Types::ActionId{});
+        booleanTestAction_ = map_.findAction("test.boolean").value_or(Action::Types::ActionId{});
         if(!scalarTestAction_.isValid() || !booleanTestAction_.isValid())
         {
             return Status::Types::Result<void>::failure(Status::Types::Status(Status::Types::Code::NotFound));
         }
-        for(const Action::Types::Binding::Info &binding : processor_.profile().bindings())
+        for(const Action::Types::Binding::Info &binding : profile.value().bindings())
         {
             if(binding.definition.actionKey == "test.boolean")
             {
@@ -311,12 +304,9 @@ namespace GameWIP::Game::Runtime
         return Status::Types::Result<void>::success();
     }
 
-    Status::Types::Result<void> RuntimeActions::update(
-        const Input::Types::Frame &frame,
-        std::span<const Input::Types::DeviceInfo> devices,
-        Action::Types::Seconds elapsed)
+    const Action::Map &RuntimeActions::map() const noexcept
     {
-        return processor_.update(frame, devices, elapsed);
+        return map_;
     }
 
     bool RuntimeActions::takeBindingReportRequest() noexcept
@@ -340,37 +330,43 @@ namespace GameWIP::Game::Runtime
         return requested;
     }
 
-    Status::Types::Result<void> RuntimeActions::startBooleanRebind(const Input::Types::Frame &baseline)
+    Status::Types::Result<void> RuntimeActions::startBooleanRebind(
+        Action::Processor &processor,
+        const Input::Types::Frame &baseline,
+        Action::Types::UpdateScope scope)
     {
-        if(bindingSession_.has_value())
+        if(bindingCapture_.has_value())
         {
             return Status::Types::Result<void>::failure(Status::Types::Status(Status::Types::Code::ResourceBusy));
         }
 
-        Action::Types::Binding::Definition recipe{
-            .actionKey = "test.boolean",
-            .source = Action::Types::Binding::Chord{.gesture = Action::Types::Binding::Press{}},
-        };
         Action::Types::Binding::CaptureOptions options{};
         options.mode = Action::Types::Binding::CaptureMode::Chord;
         options.timeout = Action::Types::Seconds{15.0F};
 
-        auto session =
-            Action::BindingSession::createAndBind(processor_, baseline, std::move(recipe), options, Action::Types::Binding::EditMode::Replace);
-        if(!session.ok())
+        auto capture = Action::BindingCapture::create(baseline, scope, options);
+        if(!capture.ok())
         {
-            return Status::Types::Result<void>::failure(session.status());
+            return Status::Types::Result<void>::failure(capture.status());
+        }
+        const auto contextStatus = processor.setBindingCaptureActive(true);
+        if(!contextStatus.ok())
+        {
+            return Status::Types::Result<void>::failure(contextStatus.status());
         }
 
-        bindingSession_.emplace(std::move(session).value());
+        bindingCapture_.emplace(std::move(capture).value());
         bindingCaptureIsScalar_ = false;
         Logger::info(LogArea::Runtime, "Boolean test rebind started; press a key or button and release it to finish");
         return Status::Types::Result<void>::success();
     }
 
-    Status::Types::Result<void> RuntimeActions::startScalarRebind(const Input::Types::Frame &baseline)
+    Status::Types::Result<void> RuntimeActions::startScalarRebind(
+        Action::Processor &processor,
+        const Input::Types::Frame &baseline,
+        Action::Types::UpdateScope scope)
     {
-        if(bindingSession_.has_value())
+        if(bindingCapture_.has_value())
         {
             return Status::Types::Result<void>::failure(Status::Types::Status(Status::Types::Code::ResourceBusy));
         }
@@ -380,73 +376,104 @@ namespace GameWIP::Game::Runtime
         options.timeout = Action::Types::Seconds{15.0F};
         options.excludedControlCategories = Input::Types::ControlCategory::Sensor;
 
-        auto session = Action::BindingSession::createCaptureOnly(processor_, baseline, "test.scalar", options);
-        if(!session.ok())
+        auto capture = Action::BindingCapture::create(baseline, scope, options);
+        if(!capture.ok())
         {
-            return Status::Types::Result<void>::failure(session.status());
+            return Status::Types::Result<void>::failure(capture.status());
+        }
+        const auto contextStatus = processor.setBindingCaptureActive(true);
+        if(!contextStatus.ok())
+        {
+            return Status::Types::Result<void>::failure(contextStatus.status());
         }
 
-        bindingSession_.emplace(std::move(session).value());
+        bindingCapture_.emplace(std::move(capture).value());
         bindingCaptureIsScalar_ = true;
         Logger::info(LogArea::Runtime, "Scalar test rebind started; move a nonsensor numeric control to finish");
         return Status::Types::Result<void>::success();
     }
 
     Status::Types::Result<void> RuntimeActions::updateBindingCapture(
+        Action::Processor &processor,
         const Input::Types::Frame &frame,
         std::span<const Input::Types::DeviceInfo> devices,
-        Action::Types::Seconds elapsed)
+        Action::Types::Seconds elapsed,
+        Action::Types::UpdateScope scope)
     {
-        if(!bindingSession_.has_value())
+        if(!bindingCapture_.has_value())
         {
             return Status::Types::Result<void>::success();
         }
+        const auto clearCapture = [&processor, this]
+        {
+            bindingCapture_.reset();
+            bindingCaptureIsScalar_ = false;
+            return processor.setBindingCaptureActive(false);
+        };
 
-        const auto capture = bindingSession_->update(frame, devices, elapsed);
+        const auto capture = bindingCapture_->update(frame, devices, elapsed, scope);
         if(!capture.ok())
         {
-            bindingSession_.reset();
-            bindingCaptureIsScalar_ = false;
-            return Status::Types::Result<void>::failure(capture.status());
+            const auto contextStatus = clearCapture();
+            return Status::Types::Result<void>::failure(contextStatus.ok() ? capture.status() : contextStatus.status());
         }
 
         switch(capture.value())
         {
         case Action::Types::Binding::CaptureState::Captured:
         {
-            if(const Action::Types::Binding::Captured *captured = bindingSession_->captured(); captured != nullptr)
+            const Action::Types::Binding::Captured *captured = bindingCapture_->result();
+            if(captured == nullptr)
             {
-                if(bindingCaptureIsScalar_)
+                const auto contextStatus = clearCapture();
+                return Status::Types::Result<void>::failure(
+                    contextStatus.ok() ? Status::Types::Status(Status::Types::Code::InvalidArgument) : contextStatus.status());
+            }
+            if(bindingCaptureIsScalar_)
+            {
+                const auto *value = std::get_if<Action::Types::Binding::CapturedValue>(&captured->source);
+                if(value == nullptr)
                 {
-                    const auto *value = std::get_if<Action::Types::Binding::CapturedValue>(&captured->source);
-                    if(value == nullptr)
-                    {
-                        bindingSession_.reset();
-                        bindingCaptureIsScalar_ = false;
-                        return Status::Types::Result<void>::failure(Status::Types::Status(Status::Types::Code::InvalidArgument));
-                    }
-
-                    Action::Types::Binding::Definition definition{
-                        .actionKey = "test.scalar",
-                        .source =
-                            Action::Types::Binding::Value{
-                                .control = value->control,
-                                .sourceComponent = value->component,
-                            },
-                    };
-                    const auto bindStatus = processor_.bind(std::move(definition), Action::Types::Binding::EditMode::Replace);
-                    if(!bindStatus.ok())
-                    {
-                        bindingSession_.reset();
-                        bindingCaptureIsScalar_ = false;
-                        return Status::Types::Result<void>::failure(bindStatus.status());
-                    }
-                    scalarBindingLabel_ = capturedControlLabel(*captured);
+                    const auto contextStatus = clearCapture();
+                    return Status::Types::Result<void>::failure(
+                        contextStatus.ok() ? Status::Types::Status(Status::Types::Code::InvalidArgument) : contextStatus.status());
                 }
-                else
+                Action::Types::Binding::Definition definition{
+                    .actionKey = "test.scalar",
+                    .source =
+                        Action::Types::Binding::Value{
+                            .control = value->control,
+                            .sourceComponent = value->component,
+                        },
+                };
+                const auto bindStatus = processor.bind(std::move(definition), Action::Types::Binding::EditMode::Replace);
+                if(!bindStatus.ok())
                 {
-                    booleanBindingLabel_ = capturedControlLabel(*captured);
+                    const auto contextStatus = clearCapture();
+                    return Status::Types::Result<void>::failure(contextStatus.ok() ? bindStatus.status() : contextStatus.status());
                 }
+                scalarBindingLabel_ = capturedControlLabel(*captured);
+            }
+            else
+            {
+                const auto *chord = std::get_if<Action::Types::Binding::CapturedChord>(&captured->source);
+                if(chord == nullptr)
+                {
+                    const auto contextStatus = clearCapture();
+                    return Status::Types::Result<void>::failure(
+                        contextStatus.ok() ? Status::Types::Status(Status::Types::Code::InvalidArgument) : contextStatus.status());
+                }
+                Action::Types::Binding::Definition definition{
+                    .actionKey = "test.boolean",
+                    .source = Action::Types::Binding::Chord{.controls = chord->controls, .gesture = Action::Types::Binding::Press{}},
+                };
+                const auto bindStatus = processor.bind(std::move(definition), Action::Types::Binding::EditMode::Replace);
+                if(!bindStatus.ok())
+                {
+                    const auto contextStatus = clearCapture();
+                    return Status::Types::Result<void>::failure(contextStatus.ok() ? bindStatus.status() : contextStatus.status());
+                }
+                booleanBindingLabel_ = capturedControlLabel(*captured);
             }
             const std::string_view target = bindingCaptureIsScalar_ ? "Scalar" : "Boolean";
             Logger::info(
@@ -454,8 +481,11 @@ namespace GameWIP::Game::Runtime
                 "{} test binding updated: {}",
                 target,
                 bindingCaptureIsScalar_ ? scalarBindingLabel_ : booleanBindingLabel_);
-            bindingSession_.reset();
-            bindingCaptureIsScalar_ = false;
+            const auto contextStatus = clearCapture();
+            if(!contextStatus.ok())
+            {
+                return Status::Types::Result<void>::failure(contextStatus.status());
+            }
             break;
         }
         case Action::Types::Binding::CaptureState::LimitReached:
@@ -463,8 +493,10 @@ namespace GameWIP::Game::Runtime
         case Action::Types::Binding::CaptureState::Cancelled:
         case Action::Types::Binding::CaptureState::TimedOut:
             Logger::warn(LogArea::Runtime, "{} test rebind ended without a new binding", bindingCaptureIsScalar_ ? "Scalar" : "Boolean");
-            bindingSession_.reset();
-            bindingCaptureIsScalar_ = false;
+            if(const auto contextStatus = clearCapture(); !contextStatus.ok())
+            {
+                return Status::Types::Result<void>::failure(contextStatus.status());
+            }
             break;
         case Action::Types::Binding::CaptureState::Waiting:
         case Action::Types::Binding::CaptureState::Collecting:
@@ -477,7 +509,7 @@ namespace GameWIP::Game::Runtime
 
     bool RuntimeActions::bindingCaptureActive() const noexcept
     {
-        return bindingSession_.has_value();
+        return bindingCapture_.has_value();
     }
 
     bool RuntimeActions::takeScalarDisplayRequest() noexcept
@@ -487,9 +519,9 @@ namespace GameWIP::Game::Runtime
         return requested;
     }
 
-    std::optional<float> RuntimeActions::scalarTestValue() const noexcept
+    std::optional<float> RuntimeActions::scalarTestValue(const Action::Processor &processor) const noexcept
     {
-        const Action::Types::ActionState *state = processor_.state(scalarTestAction_);
+        const Action::Types::ActionState *state = processor.state(scalarTestAction_);
         if(state == nullptr)
         {
             return std::nullopt;
@@ -499,9 +531,9 @@ namespace GameWIP::Game::Runtime
         return value == nullptr ? std::nullopt : std::optional<float>{*value};
     }
 
-    std::optional<bool> RuntimeActions::booleanTestValue() const noexcept
+    std::optional<bool> RuntimeActions::booleanTestValue(const Action::Processor &processor) const noexcept
     {
-        const Action::Types::ActionState *state = processor_.state(booleanTestAction_);
+        const Action::Types::ActionState *state = processor.state(booleanTestAction_);
         return state == nullptr ? std::nullopt : std::optional<bool>{state->active};
     }
 
@@ -510,11 +542,11 @@ namespace GameWIP::Game::Runtime
         return lastBooleanTrigger_;
     }
 
-    std::string RuntimeActions::scalarMonitorMessage() const
+    std::string RuntimeActions::scalarMonitorMessage(const Action::Processor &processor) const
     {
-        const auto value = scalarTestValue();
+        const auto value = scalarTestValue(processor);
         std::string message = value.has_value() ? std::format("Scalar value: {:.3f}", *value) : "Scalar value: unavailable";
-        const auto booleanValue = booleanTestValue();
+        const auto booleanValue = booleanTestValue(processor);
         message.append(
             booleanValue.has_value() ? std::format("\nBoolean value: {}", *booleanValue ? "true" : "false") : "\nBoolean value: unavailable");
         if(const auto trigger = lastBooleanTrigger(); trigger.has_value())
@@ -526,7 +558,7 @@ namespace GameWIP::Game::Runtime
             message.append("\nBoolean action triggered: not yet");
         }
         message.append(std::format("\nScalar bound to: {}\nBoolean bound to: {}", scalarBindingLabel_, booleanBindingLabel_));
-        if(bindingSession_.has_value())
+        if(bindingCapture_.has_value())
         {
             message.append(
                 bindingCaptureIsScalar_ ? "\n\nRebinding Scalar: move a nonsensor numeric control."
@@ -539,9 +571,9 @@ namespace GameWIP::Game::Runtime
         return message;
     }
 
-    std::span<const Action::Types::Binding::Info> RuntimeActions::bindings() const noexcept
+    std::span<const Action::Types::Binding::Info> RuntimeActions::bindings(const Action::Processor &processor) const noexcept
     {
-        return processor_.profile().bindings();
+        return processor.profile().bindings();
     }
 
 } // namespace GameWIP::Game::Runtime

@@ -77,22 +77,9 @@ namespace
 
 namespace GameWIP::Game::RuntimeDiagnostics
 {
-    bool finishInputSystem(Input::System &input, InputDetachCallback detach, void *context)
+    void reportInputSystemHealth(const Input::System &input)
     {
-        bool ok = true;
-
-        // Detach native sources before closing Input.
-        if(detach != nullptr)
-        {
-            const auto detachStatus = detach(context);
-            if(!detachStatus.ok())
-            {
-                GameWIP::Game::RuntimeDiagnostics::reportFailure(LogArea::Input, "Failed to detach input source", detachStatus.status());
-                ok = false;
-            }
-        }
-
-        // Capture final health after detaching native sources.
+        // Capture health before Manager detaches and closes the shared Input session.
         const auto healthStatus = input.health();
         if(healthStatus.ok())
         {
@@ -237,6 +224,24 @@ namespace GameWIP::Game::RuntimeDiagnostics
         {
             GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Input, "Failed to query input health", healthStatus.status());
         }
+    }
+
+    bool finishInputSystem(Input::System &input, InputDetachCallback detach, void *context)
+    {
+        bool ok = true;
+
+        // Detach native sources before closing Input.
+        if(detach != nullptr)
+        {
+            const auto detachStatus = detach(context);
+            if(!detachStatus.ok())
+            {
+                GameWIP::Game::RuntimeDiagnostics::reportFailure(LogArea::Input, "Failed to detach input source", detachStatus.status());
+                ok = false;
+            }
+        }
+
+        reportInputSystemHealth(input);
 
         // Close the portable session after all input sources are detached.
         const auto closeStatus = input.close();

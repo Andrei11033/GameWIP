@@ -175,7 +175,11 @@ namespace GameWIP::Validation
 #elif defined(GAMEWIP_CONSUMER_WindowManager)
         GameWIP::WindowManager::Manager manager;
         const auto mainWindow = manager.mainWindow();
-        return mainWindow.ok() && !mainWindow.value().has_value() ? 0 : 1;
+        const auto update = manager.update(GameWIP::Action::Types::Seconds{});
+        const auto closeRequests = manager.takeCloseRequests();
+        return mainWindow.ok() && !mainWindow.value().has_value() && update.ok() && !update.value().actionProcessorsUpdated && closeRequests.ok()
+                   ? 0
+                   : 1;
 #elif defined(GAMEWIP_CONSUMER_InputDualSense)
         GameWIP::Input::System input;
         return GameWIP::Input::Extensions::DualSense::addTo(input).ok() ? 0 : 1;

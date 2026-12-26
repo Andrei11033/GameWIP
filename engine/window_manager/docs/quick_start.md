@@ -62,18 +62,30 @@ if(!updateStatus.ok())
 {
     return 4;
 }
+if(updateStatus.value().inputFailure.has_value())
+{
+    // Report the recoverable failure; Manager carries elapsed time forward.
+}
 ```
 
 Window creation failure is returned by `Result`. Input and Action startup
 failures leave the native window open and are reported in `Types::OpenResult` as
 `inputFailure` and `actionFailure`. Inspect `inputBackends()` and
-`inputHealth()` for session state.
+`inputHealth()` for session state. Each successful `update()` returns an
+`UpdateResult`; `actionProcessorsUpdated` is true only when at least one managed
+processor consumed the frame. Only inspect `withInput()` as a fresh frame when
+`inputCaptured` is true. When `inputFailure` is set, Action processors are
+skipped for that call and receive the accumulated elapsed time on the next
+successful Action update.
 
 ## Read managed Action state
 
 Borrow the processor on its worker. Do not retain it or the context after the
 callback. Manager performs every update and waits for all Action workers before
-returning from `update()`.
+returning from `update()`. A processor-bound helper such as
+`Action::BindingSession` must also stay within one callback. Use
+`Action::BindingCapture` for capture that spans multiple updates, then bind its
+result inside a later callback.
 
 ```cpp
 const auto jump = mapResult.value().findAction("player.jump");

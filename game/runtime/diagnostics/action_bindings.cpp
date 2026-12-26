@@ -289,7 +289,7 @@ namespace GameWIP::Game::RuntimeDiagnostics
                     }
                     else
                     {
-                        text = value.surface.has_value() ? std::format("text(surface={})", value.surface->value) : "text(surface=any)";
+                        text = "text(runtime-scoped)";
                     }
 
                     return text;

@@ -10,97 +10,188 @@
 
 #include "logger/logging.h"
 
+#include <optional>
+#include <string>
+
 namespace GameWIP::Game::Runtime::Internal
 {
+    namespace
+    {
+        GameWIP::Desktop::ProgressDialog scalarMonitor{};
+        bool scalarMonitorWasOpen = false;
+    } // namespace
+
     void reportActionRequests(
-        RuntimeActions &actions,
-        GameWIP::Desktop::Window &window,
-        const GameWIP::Input::Types::Frame &frame,
-        std::span<const GameWIP::Input::Types::DeviceInfo> devices,
-        GameWIP::Action::Types::Seconds elapsed)
+        GameWIP::WindowManager::Manager &manager,
+        GameWIP::Desktop::Types::WindowId window,
+        RuntimeActions &actions)
     {
         using LogArea = GameWIP::Game::Logging::Area;
-        static GameWIP::Desktop::ProgressDialog scalarMonitor;
 
-        if(scalarMonitor.isOpen() && scalarMonitor.hasCancelRequest())
-        {
-            const auto closeStatus = scalarMonitor.close();
-            if(!closeStatus.ok())
+        bool toggleScalarMonitor = false;
+        std::string monitorMessage;
+        const auto actionStatus = manager.withActionProcessor(
+            window,
+            [&](GameWIP::Action::Processor &processor, const GameWIP::WindowManager::Types::ActionContext &context)
             {
-                GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Window, "Failed to close Scalar input monitor", closeStatus.status());
-            }
+                // Advance an existing capture before starting another from this frame's request.
+                if(actions.bindingCaptureActive())
+                {
+                    const auto captureStatus = actions.updateBindingCapture(
+                        processor,
+                        context.frame,
+                        context.devices,
+                        context.elapsed,
+                        context.scope);
+                    if(!captureStatus.ok())
+                    {
+                        GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Runtime, "Binding capture failed", captureStatus.status());
+                    }
+                }
+
+                if(actions.takeBooleanRebindRequest())
+                {
+                    const auto captureStatus = actions.startBooleanRebind(processor, context.frame, context.scope);
+                    if(!captureStatus.ok())
+                    {
+                        GameWIP::Game::RuntimeDiagnostics::reportWarning(
+                            LogArea::Runtime,
+                            "Failed to start Boolean test rebind",
+                            captureStatus.status());
+                    }
+                }
+
+                if(actions.takeScalarRebindRequest())
+                {
+                    const auto captureStatus = actions.startScalarRebind(processor, context.frame, context.scope);
+                    if(!captureStatus.ok())
+                    {
+                        GameWIP::Game::RuntimeDiagnostics::reportWarning(
+                            LogArea::Runtime,
+                            "Failed to start Scalar test rebind",
+                            captureStatus.status());
+                    }
+                }
+
+                toggleScalarMonitor = actions.takeScalarDisplayRequest();
+                if(scalarMonitorWasOpen || toggleScalarMonitor)
+                {
+                    monitorMessage = actions.scalarMonitorMessage(processor);
+                }
+
+                if(actions.takeBindingReportRequest())
+                {
+                    GameWIP::Game::RuntimeDiagnostics::logActionBindings(actions.bindings(processor));
+                }
+            });
+        if(!actionStatus.ok())
+        {
+            GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Runtime, "Failed to process Action requests", actionStatus.status());
+            return;
+        }
+        if(!scalarMonitorWasOpen && !toggleScalarMonitor)
+        {
+            return;
         }
 
-        // Advance an existing capture before starting another from this frame's F1 request.
-        if(actions.bindingCaptureActive())
-        {
-            const auto captureStatus = actions.updateBindingCapture(frame, devices, elapsed);
-            if(!captureStatus.ok())
+        std::optional<GameWIP::Status::Types::Status> monitorFailure;
+        const auto windowStatus = manager.withWindow(
+            window,
+            [&](GameWIP::Desktop::Window &borrowedWindow)
             {
-                GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Runtime, "Binding capture failed", captureStatus.status());
-            }
-        }
+                if(scalarMonitorWasOpen && !scalarMonitor.isOpen())
+                {
+                    scalarMonitorWasOpen = false;
+                }
+                if(scalarMonitor.isOpen() && scalarMonitor.hasCancelRequest())
+                {
+                    const auto closeStatus = scalarMonitor.close();
+                    if(!closeStatus.ok())
+                    {
+                        monitorFailure = closeStatus.status();
+                        return;
+                    }
+                    scalarMonitorWasOpen = false;
+                }
 
-        if(actions.takeBooleanRebindRequest())
-        {
-            const auto captureStatus = actions.startBooleanRebind(frame);
-            if(!captureStatus.ok())
-            {
-                GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Runtime, "Failed to start Boolean test rebind", captureStatus.status());
-            }
-        }
+                if(toggleScalarMonitor)
+                {
+                    if(scalarMonitor.isOpen())
+                    {
+                        const auto closeStatus = scalarMonitor.close();
+                        if(!closeStatus.ok())
+                        {
+                            monitorFailure = closeStatus.status();
+                            return;
+                        }
+                        scalarMonitorWasOpen = false;
+                    }
+                    else
+                    {
+                        const auto openStatus = scalarMonitor.open({
+                            .owner = &borrowedWindow,
+                            .title = "GameWIP Input Monitor",
+                            .heading = "Input test values",
+                            .message = monitorMessage,
+                            .presentationMode = GameWIP::Desktop::Types::Dialogs::Progress::Mode::Indeterminate,
+                            .showProgressIndicator = false,
+                            .cancelable = true,
+                            .blocksOwner = false,
+                        });
+                        if(!openStatus.ok())
+                        {
+                            monitorFailure = openStatus.status();
+                            return;
+                        }
+                        scalarMonitorWasOpen = true;
+                    }
+                }
 
-        if(actions.takeScalarRebindRequest())
+                if(scalarMonitor.isOpen() && scalarMonitorWasOpen)
+                {
+                    const auto updateStatus = scalarMonitor.setMessage(monitorMessage);
+                    if(!updateStatus.ok())
+                    {
+                        monitorFailure = updateStatus.status();
+                    }
+                }
+            });
+        if(!windowStatus.ok())
         {
-            const auto captureStatus = actions.startScalarRebind(frame);
-            if(!captureStatus.ok())
-            {
-                GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Runtime, "Failed to start Scalar test rebind", captureStatus.status());
-            }
+            GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Window, "Failed to update Scalar input monitor", windowStatus.status());
         }
-
-        if(actions.takeScalarDisplayRequest())
+        else if(monitorFailure.has_value())
         {
-            GameWIP::Status::Types::Result<void> monitorStatus = GameWIP::Status::Types::Result<void>::success();
-            if(scalarMonitor.isOpen())
-            {
-                monitorStatus = scalarMonitor.close();
-            }
-            else
-            {
-                static_cast<void>(scalarMonitor.close());
-                monitorStatus = scalarMonitor.open({
-                    .owner = &window,
-                    .title = "GameWIP Input Monitor",
-                    .heading = "Input test values",
-                    .message = actions.scalarMonitorMessage(),
-                    .presentationMode = GameWIP::Desktop::Types::Dialogs::Progress::Mode::Indeterminate,
-                    .showProgressIndicator = false,
-                    .cancelable = true,
-                    .blocksOwner = false,
-                });
-            }
-            if(!monitorStatus.ok())
-            {
-                GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Window, "Failed to toggle Scalar input monitor", monitorStatus.status());
-            }
+            GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Window, "Failed to update Scalar input monitor", *monitorFailure);
         }
+    }
 
-        if(scalarMonitor.isOpen())
-        {
-            const auto monitorUpdateStatus = scalarMonitor.setMessage(actions.scalarMonitorMessage());
-            if(!monitorUpdateStatus.ok())
+    void closeActionReports(GameWIP::WindowManager::Manager &manager, GameWIP::Desktop::Types::WindowId window)
+    {
+        using LogArea = GameWIP::Game::Logging::Area;
+        std::optional<GameWIP::Status::Types::Status> monitorFailure;
+        const auto windowStatus = manager.withWindow(
+            window,
+            [&](GameWIP::Desktop::Window &)
             {
-                GameWIP::Game::RuntimeDiagnostics::reportWarning(
-                    LogArea::Window,
-                    "Failed to update Scalar input monitor",
-                    monitorUpdateStatus.status());
-            }
-        }
-
-        if(actions.takeBindingReportRequest())
+                if(scalarMonitor.isOpen())
+                {
+                    const auto closeStatus = scalarMonitor.close();
+                    if(!closeStatus.ok())
+                    {
+                        monitorFailure = closeStatus.status();
+                        return;
+                    }
+                }
+                scalarMonitorWasOpen = false;
+            });
+        if(!windowStatus.ok())
         {
-            GameWIP::Game::RuntimeDiagnostics::logActionBindings(actions.bindings());
+            GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Window, "Failed to close Scalar input monitor", windowStatus.status());
+        }
+        else if(monitorFailure.has_value())
+        {
+            GameWIP::Game::RuntimeDiagnostics::reportWarning(LogArea::Window, "Failed to close Scalar input monitor", *monitorFailure);
         }
     }
 } // namespace GameWIP::Game::Runtime::Internal

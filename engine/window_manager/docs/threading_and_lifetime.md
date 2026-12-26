@@ -24,6 +24,13 @@ overlap or arrive out of order. Shared processors run serially on their group;
 Dedicated groups run in parallel. Use Dedicated only when processor work is
 large enough to justify the extra thread and memory.
 
+When an Input capture or device query fails, `update()` succeeds with
+`UpdateResult::inputFailure`, marks `inputCaptured` and
+`actionProcessorsUpdated` false, and skips Action for that call. Manager adds
+that call's elapsed time to the next Action update. Other Desktop, close, or
+Action worker failures are returned as failed `Result` values. If no Input
+system is open, Manager can still run Action with the current empty frame.
+
 ## Callback threads
 
 - `withWindow()` and `withInput()` callbacks run on the owner worker.
@@ -34,6 +41,10 @@ large enough to justify the extra thread and memory.
 - Callback arguments are borrowed for the callback duration. Do not store
   references or pointers to a Window, Input frame, device span, Action processor,
   or `Types::ActionContext`.
+- `Settings::inputSetup` runs on the owner worker before each fresh Input open.
+  Its context is borrowed and must outlive Manager.
+- Manager and every callback context must outlive all callbacks. Do not destroy
+  Manager from a callback.
 
 Action callbacks should update thread-safe state or post commands to the game
 thread. Do not assume a callback runs on the thread calling `Manager::update()`.

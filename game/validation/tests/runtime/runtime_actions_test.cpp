@@ -169,7 +169,10 @@ namespace
             return true;
         }
 
-        [[nodiscard]] bool update(TestSupport::Context &context, Runtime::RuntimeActions &actions)
+        [[nodiscard]] bool update(
+            TestSupport::Context &context,
+            Action::Processor &processor,
+            Action::Types::UpdateScope scope)
         {
             const auto capture = system.capture(frame);
             if(!capture.ok())
@@ -185,7 +188,7 @@ namespace
                 return false;
             }
 
-            const auto updateStatus = actions.update(frame, devices.value(), Action::Types::Seconds{0.016F});
+            const auto updateStatus = processor.update(frame, devices.value(), Action::Types::Seconds{0.016F}, scope);
             if(!updateStatus.ok())
             {
                 static_cast<void>(context.expectEq("Action frame processing succeeds", Status::Types::Code::Success, updateStatus.status().code()));
@@ -195,9 +198,12 @@ namespace
         }
     };
 
-    [[nodiscard]] std::size_t bindingCount(const Runtime::RuntimeActions &actions, std::string_view actionKey)
+    [[nodiscard]] std::size_t bindingCount(
+        const Runtime::RuntimeActions &actions,
+        const Action::Processor &processor,
+        std::string_view actionKey)
     {
-        const auto bindings = actions.bindings();
+        const auto bindings = actions.bindings(processor);
         return static_cast<std::size_t>(std::count_if(
             bindings.begin(),
             bindings.end(),
@@ -215,21 +221,34 @@ namespace
             return;
         }
 
-        static_cast<void>(context.expectTrue("Escape is the default Exit binding", bindingCount(actions, "app.exit") == 1));
-        static_cast<void>(context.expectTrue("Enter is the default binding report", bindingCount(actions, "app.logBindings") == 1));
-        static_cast<void>(context.expectTrue("F1 starts Boolean rebinding", bindingCount(actions, "app.rebindBoolean") == 1));
-        static_cast<void>(context.expectTrue("F2 starts Scalar rebinding", bindingCount(actions, "app.rebindScalar") == 1));
-        static_cast<void>(context.expectTrue("F3 toggles the live input monitor", bindingCount(actions, "app.showScalar") == 1));
-        static_cast<void>(context.expectTrue("runtime exposes application and test bindings", actions.bindings().size() == 7));
-        static_cast<void>(context.expectTrue("default wheel binding maps one Scalar component", bindingCount(actions, "test.scalar") == 1));
+        auto profile = actions.map().makeDefaultProfile();
+        if(!context.expectTrue("runtime action profile initializes", profile.ok()))
+        {
+            return;
+        }
+        auto processorResult = Action::Processor::create(actions.map(), std::move(profile).value());
+        if(!context.expectTrue("standalone runtime action processor initializes", processorResult.ok()))
+        {
+            return;
+        }
+        Action::Processor &processor = processorResult.value();
+        const Action::Types::UpdateScope scope{};
+
+        static_cast<void>(context.expectTrue("Escape is the default Exit binding", bindingCount(actions, processor, "app.exit") == 1));
+        static_cast<void>(context.expectTrue("Enter is the default binding report", bindingCount(actions, processor, "app.logBindings") == 1));
+        static_cast<void>(context.expectTrue("F1 starts Boolean rebinding", bindingCount(actions, processor, "app.rebindBoolean") == 1));
+        static_cast<void>(context.expectTrue("F2 starts Scalar rebinding", bindingCount(actions, processor, "app.rebindScalar") == 1));
+        static_cast<void>(context.expectTrue("F3 toggles the live input monitor", bindingCount(actions, processor, "app.showScalar") == 1));
+        static_cast<void>(context.expectTrue("runtime exposes application and test bindings", actions.bindings(processor).size() == 7));
+        static_cast<void>(context.expectTrue("default wheel binding maps one Scalar component", bindingCount(actions, processor, "test.scalar") == 1));
         const auto initialScalarBinding = std::find_if(
-            actions.bindings().begin(),
-            actions.bindings().end(),
+            actions.bindings(processor).begin(),
+            actions.bindings(processor).end(),
             [](const Action::Types::Binding::Info &binding)
             {
                 return binding.definition.actionKey == "test.scalar";
             });
-        const auto *initialScalarValue = initialScalarBinding == actions.bindings().end()
+        const auto *initialScalarValue = initialScalarBinding == actions.bindings(processor).end()
                                              ? nullptr
                                              : std::get_if<Action::Types::Binding::Value>(&initialScalarBinding->definition.source);
         static_cast<void>(
@@ -241,14 +260,14 @@ namespace
            !context.expectTrue("Enter baseline is released", input.source.setAbsoluteValue(input.enter, false).ok()) ||
            !context.expectTrue("F1 baseline is released", input.source.setAbsoluteValue(input.f1, false).ok()) ||
            !context.expectTrue("F2 baseline is released", input.source.setAbsoluteValue(input.f2, false).ok()) ||
-           !context.expectTrue("F3 baseline is released", input.source.setAbsoluteValue(input.f3, false).ok()) || !input.update(context, actions))
+           !context.expectTrue("F3 baseline is released", input.source.setAbsoluteValue(input.f3, false).ok()) || !input.update(context, processor, scope))
         {
             return;
         }
-        static_cast<void>(context.expectTrue("Boolean test starts released", actions.booleanTestValue() == std::optional<bool>{false}));
+        static_cast<void>(context.expectTrue("Boolean test starts released", actions.booleanTestValue(processor) == std::optional<bool>{false}));
 
         // Enter reports the active Action profile without ending the session.
-        if(!context.expectTrue("Enter press is published", input.source.setAbsoluteValue(input.enter, true).ok()) || !input.update(context, actions))
+        if(!context.expectTrue("Enter press is published", input.source.setAbsoluteValue(input.enter, true).ok()) || !input.update(context, processor, scope))
         {
             return;
         }
@@ -257,58 +276,60 @@ namespace
         static_cast<void>(context.expectFalse("Enter does not request exit", actions.exitRequested()));
 
         static_cast<void>(input.source.setAbsoluteValue(input.f1, true));
-        static_cast<void>(context.expectTrue("F1 press is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("F1 press is processed", input.update(context, processor, scope)));
         static_cast<void>(context.expectTrue("F1 requests Boolean rebinding", actions.takeBooleanRebindRequest()));
         static_cast<void>(input.source.setAbsoluteValue(input.f1, false));
-        static_cast<void>(context.expectTrue("F1 release is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("F1 release is processed", input.update(context, processor, scope)));
 
-        static_cast<void>(context.expectTrue("Boolean capture starts", actions.startBooleanRebind(input.frame).ok()));
+        static_cast<void>(context.expectTrue("Boolean capture starts", actions.startBooleanRebind(processor, input.frame, scope).ok()));
         static_cast<void>(input.source.setAbsoluteValue(input.space, true));
-        static_cast<void>(context.expectTrue("Boolean capture press is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("Boolean capture press is processed", input.update(context, processor, scope)));
         auto booleanDevices = input.system.devices();
         static_cast<void>(context.expectTrue(
             "Boolean capture collects the press",
-            booleanDevices.ok() && actions.updateBindingCapture(input.frame, booleanDevices.value(), Action::Types::Seconds{0.016F}).ok()));
+            booleanDevices.ok() &&
+            actions.updateBindingCapture(processor, input.frame, booleanDevices.value(), Action::Types::Seconds{0.016F}, scope).ok()));
         static_cast<void>(input.source.setAbsoluteValue(input.space, false));
-        static_cast<void>(context.expectTrue("Boolean capture release is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("Boolean capture release is processed", input.update(context, processor, scope)));
         booleanDevices = input.system.devices();
         static_cast<void>(context.expectTrue(
             "Boolean capture applies the replacement binding",
-            booleanDevices.ok() && actions.updateBindingCapture(input.frame, booleanDevices.value(), Action::Types::Seconds{0.016F}).ok()));
+            booleanDevices.ok() &&
+            actions.updateBindingCapture(processor, input.frame, booleanDevices.value(), Action::Types::Seconds{0.016F}, scope).ok()));
         static_cast<void>(context.expectFalse("Boolean capture releases its context", actions.bindingCaptureActive()));
         static_cast<void>(context.expectTrue(
             "Boolean binding label reports the captured control",
-            actions.scalarMonitorMessage().contains("Boolean bound to: Space")));
+            actions.scalarMonitorMessage(processor).contains("Boolean bound to: Space")));
 
         static_cast<void>(input.source.setAbsoluteValue(input.space, true));
-        static_cast<void>(context.expectTrue("rebound Boolean press is processed", input.update(context, actions)));
-        static_cast<void>(context.expectTrue("Boolean test action becomes active", actions.booleanTestValue() == std::optional<bool>{true}));
+        static_cast<void>(context.expectTrue("rebound Boolean press is processed", input.update(context, processor, scope)));
+        static_cast<void>(context.expectTrue("Boolean test action becomes active", actions.booleanTestValue(processor) == std::optional<bool>{true}));
         static_cast<void>(context.expectEq(
             "Boolean action reports its Press trigger",
             std::optional{Action::Types::Binding::TriggerKind::Press},
             actions.lastBooleanTrigger()));
-        static_cast<void>(context.expectTrue("monitor shows Boolean value", actions.scalarMonitorMessage().contains("Boolean value: true")));
+        static_cast<void>(context.expectTrue("monitor shows Boolean value", actions.scalarMonitorMessage(processor).contains("Boolean value: true")));
         static_cast<void>(
-            context.expectTrue("monitor shows matching action trigger", actions.scalarMonitorMessage().contains("Boolean action triggered: press")));
+            context.expectTrue("monitor shows matching action trigger", actions.scalarMonitorMessage(processor).contains("Boolean action triggered: press")));
         static_cast<void>(input.source.setAbsoluteValue(input.space, false));
-        static_cast<void>(context.expectTrue("rebound Boolean release is processed", input.update(context, actions)));
-        static_cast<void>(context.expectTrue("Boolean test action returns released", actions.booleanTestValue() == std::optional<bool>{false}));
+        static_cast<void>(context.expectTrue("rebound Boolean release is processed", input.update(context, processor, scope)));
+        static_cast<void>(context.expectTrue("Boolean test action returns released", actions.booleanTestValue(processor) == std::optional<bool>{false}));
 
         static_cast<void>(input.source.setAbsoluteValue(input.f2, true));
-        static_cast<void>(context.expectTrue("F2 press is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("F2 press is processed", input.update(context, processor, scope)));
         static_cast<void>(context.expectTrue("F2 requests Scalar rebinding", actions.takeScalarRebindRequest()));
         static_cast<void>(input.source.setAbsoluteValue(input.f2, false));
-        static_cast<void>(context.expectTrue("F2 release is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("F2 release is processed", input.update(context, processor, scope)));
 
         static_cast<void>(input.source.setAbsoluteValue(input.f3, true));
-        static_cast<void>(context.expectTrue("F3 press is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("F3 press is processed", input.update(context, processor, scope)));
         static_cast<void>(context.expectTrue("F3 requests the live input monitor", actions.takeScalarDisplayRequest()));
 
-        static_cast<void>(context.expectTrue("Scalar capture starts", actions.startScalarRebind(input.frame).ok()));
+        static_cast<void>(context.expectTrue("Scalar capture starts", actions.startScalarRebind(processor, input.frame, scope).ok()));
         static_cast<void>(input.source.setAbsoluteValue(input.sensorAxis, 0.0F));
-        static_cast<void>(context.expectTrue("sensor neutral sample is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("sensor neutral sample is processed", input.update(context, processor, scope)));
         static_cast<void>(input.source.setAbsoluteValue(input.sensorAxis, 0.9F));
-        static_cast<void>(context.expectTrue("sensor movement is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("sensor movement is processed", input.update(context, processor, scope)));
         const auto devices = input.system.devices();
         if(!context.expectTrue("sensor descriptors are available", devices.ok()))
         {
@@ -316,58 +337,64 @@ namespace
         }
         static_cast<void>(context.expectTrue(
             "Scalar capture advances",
-            actions.updateBindingCapture(input.frame, devices.value(), Action::Types::Seconds{0.3F}).ok()));
+            actions.updateBindingCapture(processor, input.frame, devices.value(), Action::Types::Seconds{0.3F}, scope).ok()));
         static_cast<void>(context.expectTrue("Sensor input is excluded from Scalar rebinding", actions.bindingCaptureActive()));
-        static_cast<void>(context.expectTrue("next frame is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("next frame is processed", input.update(context, processor, scope)));
         const auto timeoutDevices = input.system.devices();
         static_cast<void>(context.expectTrue(
             "expired Scalar capture advances",
-            timeoutDevices.ok() && actions.updateBindingCapture(input.frame, timeoutDevices.value(), Action::Types::Seconds{15.1F}).ok()));
+            timeoutDevices.ok() &&
+            actions.updateBindingCapture(processor, input.frame, timeoutDevices.value(), Action::Types::Seconds{15.1F}, scope).ok()));
         static_cast<void>(context.expectFalse("timed-out capture releases its context", actions.bindingCaptureActive()));
 
-        static_cast<void>(context.expectTrue("wheel capture starts", actions.startScalarRebind(input.frame).ok()));
+        static_cast<void>(context.expectTrue("wheel capture starts", actions.startScalarRebind(processor, input.frame, scope).ok()));
         static_cast<void>(input.source.addRelativeDelta(input.wheel, Input::Types::Vector2F32{3.0F, -8.0F}));
-        static_cast<void>(context.expectTrue("wheel movement is processed", input.update(context, actions)));
+        static_cast<void>(context.expectTrue("wheel movement is processed", input.update(context, processor, scope)));
         auto wheelDevices = input.system.devices();
         static_cast<void>(context.expectTrue(
             "wheel capture starts selection window",
-            wheelDevices.ok() && actions.updateBindingCapture(input.frame, wheelDevices.value(), Action::Types::Seconds{0.016F}).ok()));
-        static_cast<void>(context.expectTrue("wheel selection window advances", input.update(context, actions)));
+            wheelDevices.ok() &&
+            actions.updateBindingCapture(processor, input.frame, wheelDevices.value(), Action::Types::Seconds{0.016F}, scope).ok()));
+        static_cast<void>(context.expectTrue("wheel selection window advances", input.update(context, processor, scope)));
         wheelDevices = input.system.devices();
         static_cast<void>(context.expectTrue(
             "wheel capture completes",
-            wheelDevices.ok() && actions.updateBindingCapture(input.frame, wheelDevices.value(), Action::Types::Seconds{0.3F}).ok()));
+            wheelDevices.ok() &&
+            actions.updateBindingCapture(processor, input.frame, wheelDevices.value(), Action::Types::Seconds{0.3F}, scope).ok()));
         static_cast<void>(context.expectFalse("wheel capture releases its context", actions.bindingCaptureActive()));
-        static_cast<void>(context.expectEq("wheel capture replaces one Scalar binding", std::size_t{1}, bindingCount(actions, "test.scalar")));
+        static_cast<void>(context.expectEq(
+            "wheel capture replaces one Scalar binding",
+            std::size_t{1},
+            bindingCount(actions, processor, "test.scalar")));
         const auto reboundScalarBinding = std::find_if(
-            actions.bindings().begin(),
-            actions.bindings().end(),
+            actions.bindings(processor).begin(),
+            actions.bindings(processor).end(),
             [](const Action::Types::Binding::Info &binding)
             {
                 return binding.definition.actionKey == "test.scalar";
             });
-        const auto *reboundScalarValue = reboundScalarBinding == actions.bindings().end()
+        const auto *reboundScalarValue = reboundScalarBinding == actions.bindings(processor).end()
                                              ? nullptr
                                              : std::get_if<Action::Types::Binding::Value>(&reboundScalarBinding->definition.source);
         static_cast<void>(context.expectTrue(
             "wheel capture retains the strongest single component",
             reboundScalarValue != nullptr && reboundScalarValue->sourceComponent == 1));
-        static_cast<void>(context.expectTrue("monitor labels selected wheel component", actions.scalarMonitorMessage().contains("Y component")));
+        static_cast<void>(context.expectTrue("monitor labels selected wheel component", actions.scalarMonitorMessage(processor).contains("Y component")));
 
         static_cast<void>(input.source.addRelativeDelta(input.wheel, Input::Types::Vector2F32{2.0F, -4.0F}));
-        static_cast<void>(context.expectTrue("wheel value update is processed", input.update(context, actions)));
-        const auto scalarValue = actions.scalarTestValue();
+        static_cast<void>(context.expectTrue("wheel value update is processed", input.update(context, processor, scope)));
+        const auto scalarValue = actions.scalarTestValue(processor);
         static_cast<void>(context.expectTrue("Scalar monitor shows selected wheel component", scalarValue.has_value() && *scalarValue == -4.0F));
 
         if(!context.expectTrue("Enter release is published", input.source.setAbsoluteValue(input.enter, false).ok()) ||
-           !input.update(context, actions))
+           !input.update(context, processor, scope))
         {
             return;
         }
 
         // Escape invokes the application exit action.
         if(!context.expectTrue("Escape press is published", input.source.setAbsoluteValue(input.escape, true).ok()) ||
-           !input.update(context, actions))
+           !input.update(context, processor, scope))
         {
             return;
         }

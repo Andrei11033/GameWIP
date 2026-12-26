@@ -3,6 +3,7 @@
 
 #include "runtime/game.h"
 
+#include "runtime/actions/action_reports.h"
 #include "runtime/actions/runtime_actions.h"
 #include "runtime/diagnostics/display_report.h"
 #include "runtime/diagnostics/runtime_diagnostics.h"
@@ -14,11 +15,11 @@
 #include "runtime/runtime_input.h"
 #include "runtime/settings/window.h"
 #include "runtime/window/window_loop.h"
+#include "window_manager/window_manager.h"
 
 #include "logger/logging.h"
 #include "logger/message_format.h"
 #include "logger/reports.h"
-#include "desktop/window.h"
 
 #include <gamewip/version.h>
 
@@ -30,6 +31,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace
 {
@@ -39,33 +41,16 @@ namespace
     namespace Runtime = GameWIP::Game::Runtime;
     namespace Settings = GameWIP::Game::Runtime::Settings;
     namespace Diagnostics = GameWIP::Game::RuntimeDiagnostics;
+    namespace RuntimeInternal = GameWIP::Game::Runtime::Internal;
     using LogArea = GameLogging::Area;
 
     /// ------------------------------------------------------------
     /// Window lifecycle
     /// ------------------------------------------------------------
-
-    /// @brief Opens the runtime window inside its profiling zone.
-    [[nodiscard]] GameWIP::Status::Types::Result<void> openRuntimeWindow(
-        GameWIP::Desktop::Window &window,
-        std::optional<GameWIP::Desktop::Types::Display::MonitorId> targetMonitor)
+    [[nodiscard]] GameWIP::Status::Types::Result<void> setupRuntimeInput(GameWIP::Input::System &input, void *)
     {
-        GAMEWIP_PROFILE_ZONE("Open borderless fullscreen window", Color::kInitialization);
-        return window.open(Settings::windowDescription(targetMonitor));
-    }
-
-    /// @brief Closes the runtime window inside its profiling zone.
-    [[nodiscard]] GameWIP::Status::Types::Result<void> closeRuntimeWindow(GameWIP::Desktop::Window &window)
-    {
-        GAMEWIP_PROFILE_ZONE("Close borderless fullscreen window", Color::kShutdown);
-
-        const auto status = window.close();
-        if(status.ok())
-        {
-            Logger::info(LogArea::Window, "Window stopped");
-            GameWIP::Game::Runtime::Profiling::message("Borderless fullscreen window closed");
-        }
-        return status;
+        GameWIP::Game::Runtime::registerInputExtensions(input);
+        return GameWIP::Status::Types::Result<void>::success();
     }
 
     /// @brief Logs a completed runtime session with its duration and stop reason.
@@ -73,6 +58,25 @@ namespace
     {
         Logger::info(LogArea::Runtime, Logger::record().field("stop_reason", stopReason), "Stopped after {:.1f}s", Logger::number(elapsedSeconds));
         GameWIP::Game::Runtime::Profiling::message(std::format("Runtime stopped after {:.1f}s", elapsedSeconds));
+    }
+
+    /// @brief Reports retained Input health while Manager still owns the open session.
+    [[nodiscard]] bool reportManagedInputHealth(GameWIP::WindowManager::Manager &manager)
+    {
+        const auto status = manager.withInput(
+            [](const GameWIP::WindowManager::Types::InputContext &input)
+            {
+                Diagnostics::reportInputSystemHealth(input.system);
+            });
+        if(status.ok())
+        {
+            return true;
+        }
+        if(status.status().code() != GameWIP::Status::Types::Code::NotOpen)
+        {
+            Diagnostics::reportWarning(LogArea::Input, "Failed to inspect final Input health", status.status());
+        }
+        return false;
     }
 
     /// ------------------------------------------------------------
@@ -194,7 +198,7 @@ namespace
     /// Session execution
     /// ------------------------------------------------------------
 
-    /// @brief Runs the session's display, Input, window, and cleanup sequence.
+    /// @brief Runs the session through WindowManager-owned Desktop, Input, and Action lifetimes.
     [[nodiscard]] int runSession(const Runtime::Options &options)
     {
         // Display inspection must precede window creation so it logs the pre-fullscreen topology.
@@ -231,7 +235,7 @@ namespace
             }
         }
 
-        // Initialize the actions
+        // Keep callback state alive until after Manager has closed its Action workers.
         Runtime::RuntimeActions actions;
         const auto actionStatus = actions.initialize();
         if(!actionStatus.ok())
@@ -240,64 +244,82 @@ namespace
             return EXIT_FAILURE;
         }
 
-        // Open the Input session.
-        Runtime::RuntimeInput input;
+        // Configure the shared Input session before Manager opens it.
         GameWIP::Input::Types::Configuration inputConfiguration;
         inputConfiguration.captureControlStates = true;
         inputConfiguration.captureRawReports = options.inputDebug && Logger::shouldLog(Logger::Types::Level::Trace, LogArea::Input);
-        input.applyBackendSelection(options, inputConfiguration);
+        Runtime::RuntimeInput::applyBackendSelection(options, inputConfiguration);
+        GameWIP::WindowManager::Types::Settings managerSettings{};
+        managerSettings.input = std::move(inputConfiguration);
+        managerSettings.inputSetup = &setupRuntimeInput;
+        GameWIP::WindowManager::Manager manager(std::move(managerSettings));
 
-        GameWIP::Game::Runtime::registerInputExtensions(input.system);
-
-        const auto inputOpenStatus = input.system.open(inputConfiguration);
-        if(!inputOpenStatus.ok())
+        GameWIP::WindowManager::Types::ActionSettings mainActions{.map = actions.map()};
+        GameWIP::Status::Types::Result<GameWIP::WindowManager::Types::OpenResult> openResult = [&]
         {
-            Diagnostics::reportFailure(LogArea::Input, "Failed to open input system", inputOpenStatus.status());
+            GAMEWIP_PROFILE_ZONE("Open borderless fullscreen window", Color::kInitialization);
+            // Handle Main close intent so its borrowed ProgressDialog can close before Main is destroyed.
+            return manager.openMain(
+                Settings::windowDescription(targetMonitor),
+                std::move(mainActions),
+                GameWIP::WindowManager::Types::ClosePolicy::Manual);
+        }();
+        if(!openResult.ok())
+        {
+            Diagnostics::reportFailure(LogArea::Window, std::format("{} failed to open", Settings::kWindow.logName), openResult.status());
             return EXIT_FAILURE;
         }
-        Logger::info(LogArea::Input, "Input started");
 
-        // Create the runtime Window.
-        GameWIP::Desktop::Window window;
-        const GameWIP::Status::Types::Result<void> openStatus = openRuntimeWindow(window, targetMonitor);
-        if(!openStatus.ok())
+        const GameWIP::Desktop::Types::WindowId mainWindow = openResult.value().window;
+        if(openResult.value().inputFailure.has_value())
         {
-            Diagnostics::reportFailure(LogArea::Window, std::format("{} failed to open", Settings::kWindow.logName), openStatus.status());
-            static_cast<void>(input.finish());
+            Diagnostics::reportWarning(LogArea::Input, "Input startup or attachment failed; the window remains available", *openResult.value().inputFailure);
+        }
+        else
+        {
+            Logger::info(LogArea::Input, "Input started and linked to the Main window");
+        }
+        const auto backendStatus = manager.withInput(
+            [](const GameWIP::WindowManager::Types::InputContext &input)
+            {
+                Runtime::RuntimeInput::logBackends(input.system);
+            });
+        if(!backendStatus.ok() && backendStatus.status().code() != GameWIP::Status::Types::Code::NotOpen)
+        {
+            Diagnostics::reportWarning(LogArea::Input, "Failed to inspect Input backends", backendStatus.status());
+        }
+        if(openResult.value().actionFailure.has_value())
+        {
+            Diagnostics::reportFailure(LogArea::Runtime, "Failed to start Main Action processor", *openResult.value().actionFailure);
+            RuntimeInternal::closeActionReports(manager, mainWindow);
+            const bool inputWasOpen = reportManagedInputHealth(manager);
+            static_cast<void>(manager.closeAll());
+            if(inputWasOpen)
+            {
+                Logger::info(LogArea::Input, "Input stopped");
+            }
             return EXIT_FAILURE;
         }
 
         GameWIP::Game::Runtime::Profiling::message(std::format("{} opened", Settings::kWindow.logName));
-        Diagnostics::logWindowSnapshot(window);
-
-        // Attach Input to the Window when the active platform has a native adapter.
-        if(input.usesWindowAttachment())
-        {
-            const auto inputAttachStatus = input.attachToWindow(window);
-            if(!inputAttachStatus.ok())
+        const auto windowSnapshotStatus = manager.withWindow(
+            mainWindow,
+            [](GameWIP::Desktop::Window &window)
             {
-                Diagnostics::reportFailure(LogArea::Input, "Failed to attach Input to Desktop Window", inputAttachStatus.status());
-                static_cast<void>(input.finish());
-
-                const GameWIP::Status::Types::Result<void> cleanupStatus = closeRuntimeWindow(window);
-                if(!cleanupStatus.ok())
-                {
-                    Diagnostics::reportFailure(LogArea::Window, "Failed to close window after input attach failure", cleanupStatus.status());
-                }
-                return EXIT_FAILURE;
-            }
-
-            Logger::info(LogArea::Input, "Input linked to window");
-            input.logBackends();
-        }
-
-        // Capture initial Input state and report connected devices.
-        const GameWIP::Input::Types::CaptureResult initialCapture = input.system.capture(input.frame);
-        if(!initialCapture.ok())
+                Diagnostics::logWindowSnapshot(window);
+            });
+        if(!windowSnapshotStatus.ok())
         {
-            Diagnostics::reportWarning(LogArea::Input, "Initial Input capture failed", initialCapture.status());
+            Diagnostics::reportFailure(LogArea::Window, "Failed to inspect the Main window", windowSnapshotStatus.status());
+            RuntimeInternal::closeActionReports(manager, mainWindow);
+            const bool inputWasOpen = reportManagedInputHealth(manager);
+            static_cast<void>(manager.closeAll());
+            if(inputWasOpen)
+            {
+                Logger::info(LogArea::Input, "Input stopped");
+            }
+            return EXIT_FAILURE;
         }
-        Diagnostics::logInputDevices(input.system, options.inputDevices);
 
         Logger::info(
             LogArea::Runtime,
@@ -309,10 +331,9 @@ namespace
         const auto runStart = std::chrono::steady_clock::now();
         Runtime::EventLoopSummary loopSummary;
         if(!Runtime::pumpWindowEvents(
-               window,
-               input.system,
+               manager,
+               mainWindow,
                actions,
-               input.frame,
                options.eventLoopInterval,
                options.windowEvents,
                options.inputDevices,
@@ -321,13 +342,17 @@ namespace
                loopSummary))
         {
             const double eventLoopSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
-            Runtime::logWindowEventLoopSummary(window, loopSummary, eventLoopSeconds, "event_loop_failure");
-            static_cast<void>(input.finish());
-
-            const GameWIP::Status::Types::Result<void> closeStatus = closeRuntimeWindow(window);
+            Runtime::logWindowEventLoopSummary(loopSummary, eventLoopSeconds, "event_loop_failure");
+            RuntimeInternal::closeActionReports(manager, mainWindow);
+            const bool inputWasOpen = reportManagedInputHealth(manager);
+            const auto closeStatus = manager.closeAll();
             if(!closeStatus.ok())
             {
-                Diagnostics::reportFailure(LogArea::Window, "Failed to close window after event-loop failure", closeStatus.status());
+                Diagnostics::reportFailure(LogArea::Window, "Failed to close managed windows after event-loop failure", closeStatus.status());
+            }
+            else if(inputWasOpen)
+            {
+                Logger::info(LogArea::Input, "Input stopped");
             }
             const double elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
             logRuntimeStopped("event_loop_failure", elapsedSeconds);
@@ -336,23 +361,29 @@ namespace
 
         const std::string_view stopReason = actions.exitRequested() ? "action_request" : "close_request";
         const double eventLoopSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
-        Runtime::logWindowEventLoopSummary(window, loopSummary, eventLoopSeconds, stopReason);
-        const bool inputClosed = input.finish();
+        Runtime::logWindowEventLoopSummary(loopSummary, eventLoopSeconds, stopReason);
 
-        // Detach and close Input before destroying the Window that forwards its native messages.
-        const GameWIP::Status::Types::Result<void> closeStatus = closeRuntimeWindow(window);
+        // Close Input and windows on their owner thread through Manager.
+        RuntimeInternal::closeActionReports(manager, mainWindow);
+        const bool inputWasOpen = reportManagedInputHealth(manager);
+        const auto closeStatus = manager.closeAll();
         if(!closeStatus.ok())
         {
-            Diagnostics::reportFailure(LogArea::Window, std::format("{} failed to close", Settings::kWindow.logName), closeStatus.status());
+            Diagnostics::reportFailure(LogArea::Window, "Failed to close managed windows", closeStatus.status());
+        }
+        else
+        {
+            if(inputWasOpen)
+            {
+                Logger::info(LogArea::Input, "Input stopped");
+            }
+            Logger::info(LogArea::Window, "Window stopped");
+            GameWIP::Game::Runtime::Profiling::message("Managed windows closed");
         }
 
         const double elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - runStart).count();
         logRuntimeStopped(stopReason, elapsedSeconds);
-        if(!closeStatus.ok())
-        {
-            return EXIT_FAILURE;
-        }
-        return inputClosed ? EXIT_SUCCESS : EXIT_FAILURE;
+        return closeStatus.ok() ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 
 } // namespace

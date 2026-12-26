@@ -50,10 +50,9 @@ vertically and continue changing after their first foundation slice.
 | `[ ]` | Required before the concrete milestone is complete. |
 | `[TBD]` | A decision belongs in the milestone but is not settled yet; it may be active now or remain open until that milestone is promoted. |
 
-The R01 `[TBD]` item is the active near-term decision. The `[TBD]` items in
-R02–R05 record later design choices without making them current blockers; their
-evidence, owners, and exit criteria remain in GitHub issues and become active
-when the corresponding milestone is promoted.
+The `[TBD]` items in R02–R05 record later design choices without making them
+current blockers; their evidence, owners, and exit criteria remain in GitHub
+issues and become active when the corresponding milestone is promoted.
 
 ## Development principles and cross-cutting concerns
 
@@ -169,13 +168,13 @@ R01 is complete when:
 - [ ] Binding storage and composition live at the appropriate game or configuration layer.
 - [ ] Any binding-data schema has its own compatibility version rather than using the GameWIP project version.
 - [x] `engine/window_manager` composes Desktop window ownership and polling,
-  multi-surface Input attachment, and scoped Action processors. Runtime-loop
-  integration remains an application task.
-- [x] `GameWIP::Game::run()` initializes Logger and Input, opens a Desktop
-  window, attaches Input on Windows, and runs an event loop.
-- [ ] The runtime loop captures Input frames and routes them through Action.
+  multi-surface Input attachment, and scoped Action processors. Runtime policy
+  remains an application task; the GameWIP runtime now uses this integration.
+- [x] `GameWIP::Game::run()` opens the Main window and manages shared Input and
+  Main Action through WindowManager.
+- [x] The runtime loop captures Input frames and routes them through Action.
 - [x] The runtime loop exits cleanly after a window-close request.
-- [ ] The runtime loop can also exit through an explicit action.
+- [x] The runtime loop can also exit through an explicit action.
 - [x] Once initialized, Logger reports expected runtime startup and lifecycle
   failures.
 - [ ] Assert integration covers engine startup failures.
@@ -186,8 +185,8 @@ R01 is complete when:
 - [x] WindowManager has public API documentation, a quick start, examples,
   validation guidance, troubleshooting guidance, and backend notes. Input and
   Action manuals now include focused multi-window and scope guidance.
-- [ ] Complete the broader Action mapping, persistence, runtime, and validation
-  gates listed above.
+- [ ] Complete the remaining Action binding persistence and validation gates
+  listed above.
 - [x] Package and installed-consumer validation cover the maintained Desktop,
   Input, and Action libraries.
 - [x] WindowManager has a package boundary, isolated installed-consumer probe,

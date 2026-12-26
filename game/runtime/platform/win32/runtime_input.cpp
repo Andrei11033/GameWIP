@@ -1,9 +1,8 @@
 /// @file runtime_input.cpp
-/// @brief Connects the runtime Input session to Win32 services.
+/// @brief Applies runtime Input settings and reports Win32 backend status.
 
 #include "runtime/platform/win32/runtime_input.h"
 
-#include "runtime/diagnostics/runtime_diagnostics.h"
 #include "runtime/platform/win32/input_backends.h"
 
 #include <cstddef>
@@ -12,22 +11,7 @@
 
 namespace GameWIP::Game::Runtime
 {
-    namespace
-    {
-        /// @brief Detaches the runtime's Win32 source before the generic session closes.
-        [[nodiscard]] GameWIP::Status::Types::Result<void> detachInput(void *context) noexcept
-        {
-            auto *attachment = static_cast<Input::Attachment *>(context);
-            if(attachment == nullptr || !attachment->isAttached())
-            {
-                return GameWIP::Status::Types::Result<void>::success();
-            }
-
-            return attachment->detach();
-        }
-    } // namespace
-
-    void RuntimeInput::applyBackendSelection(const Options &options, Input::Types::Configuration &configuration) const
+    void RuntimeInput::applyBackendSelection(const Options &options, Input::Types::Configuration &configuration)
     {
         if(!options.inputBackendsConfigured)
         {
@@ -43,18 +27,8 @@ namespace GameWIP::Game::Runtime
         configuration.enabledBackends = std::move(enabledBackends);
     }
 
-    GameWIP::Status::Types::Result<void> RuntimeInput::attachToWindow(Desktop::Window &window) noexcept
-    {
-        return attachment.attach(system, window);
-    }
-
-    void RuntimeInput::logBackends()
+    void RuntimeInput::logBackends(const Input::System &system)
     {
         Platform::Win32::logInputBackends(system);
-    }
-
-    bool RuntimeInput::finish()
-    {
-        return RuntimeDiagnostics::finishInputSystem(system, &detachInput, &attachment);
     }
 } // namespace GameWIP::Game::Runtime

@@ -1,5 +1,5 @@
 /// @file window_loop.cpp
-/// @brief Pumps Window events, captures Input frames, and records loop telemetry.
+/// @brief Updates WindowManager and records aggregate runtime telemetry.
 
 #include "window_loop.h"
 
@@ -12,6 +12,7 @@
 #include "logger/logging.h"
 #include "logger/message_format.h"
 #include "desktop/window/events.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -24,6 +25,7 @@ namespace
     namespace Logger = GameWIP::Logger;
     namespace Diagnostics = GameWIP::Game::RuntimeDiagnostics;
     namespace RuntimeInternal = GameWIP::Game::Runtime::Internal;
+    namespace Input = GameWIP::Input;
     namespace Action = GameWIP::Action;
     using LogArea = GameWIP::Game::Logging::Area;
 } // namespace
@@ -34,20 +36,19 @@ namespace GameWIP::Game::Runtime
     /// Event-loop summary
     /// ------------------------------------------------------------
 
-    void logWindowEventLoopSummary(const Desktop::Window &window, const EventLoopSummary &summary, double elapsedSeconds, std::string_view outcome)
+    void logWindowEventLoopSummary(const EventLoopSummary &summary, double elapsedSeconds, std::string_view outcome)
     {
         if(!Logger::shouldLog(Logger::Types::Level::Debug, LogArea::Window))
         {
             return;
         }
 
-        const auto queue = window.eventQueueInfo();
         Logger::Record record = Logger::record();
         record.field("outcome", outcome)
             .field("window_events", summary.eventsDrained)
             .field("input_events", summary.inputEvents)
             .field("device_changes", summary.deviceChanges)
-            .field("window_events_dropped", queue.droppedEvents)
+            .field("window_events_dropped", summary.windowEventQueueDrops)
             .field("input_events_dropped", summary.inputEventsDropped)
             .field("input_observations_dropped", summary.inputObservationsDropped);
 
@@ -70,14 +71,13 @@ namespace GameWIP::Game::Runtime
     }
 
     /// ------------------------------------------------------------
-    /// Window and Input pumping
+    /// Managed Window and Input updates
     /// ------------------------------------------------------------
 
     bool pumpWindowEvents(
-        Desktop::Window &window,
-        Input::System &input,
+        WindowManager::Manager &manager,
+        Desktop::Types::WindowId window,
         RuntimeActions &actions,
-        Input::Types::Frame &inputFrame,
         std::chrono::nanoseconds loopInterval,
         bool includeWindowEventDetails,
         bool includeInputTraceDetails,
@@ -89,146 +89,165 @@ namespace GameWIP::Game::Runtime
         const Clock::duration cadence = std::chrono::duration_cast<Clock::duration>(loopInterval);
         std::uint64_t reportedDroppedEvents = 0;
         bool inputCaptureFailureReported = false;
-        auto nextPumpAt = Clock::now() + cadence;
-        auto previousActionUpdateAt = Clock::now();
+        bool inputDevicesLogged = false;
+        auto nextUpdateAt = Clock::now() + cadence;
+        auto previousUpdateAt = Clock::now();
 
         while(true)
         {
-            Desktop::Types::Events::PumpResult events = Desktop::Types::Events::PumpResult::success({});
-
-            // Mark this frame before event processing and Input capture begin.
+            // Mark this frame before Manager pumps Desktop and captures Input.
             GameWIP::Game::Runtime::Profiling::frameMark();
             GAMEWIP_PROFILE_ZONE("Runtime event cycle", Color::kFrame);
 
-            if(!window.hasCloseRequest())
+            const auto updateAt = Clock::now();
+            const auto elapsed = std::chrono::duration_cast<Action::Types::Seconds>(updateAt - previousUpdateAt);
+            previousUpdateAt = updateAt;
+            const auto update = manager.update(elapsed);
+            ++summary.pumps;
+
+            if(update.ok())
             {
-                events = Desktop::Events::poll();
-                ++summary.pumps;
-                if(events.hasValue())
+                summary.eventsDropped += update.value().desktopEventsDropped;
+            }
+
+            // Manager retains close intent even when the corresponding window has already closed.
+            const auto closeRequests = manager.takeCloseRequests();
+            if(!closeRequests.ok())
+            {
+                Diagnostics::reportFailure(LogArea::Window, "Failed to read Window close requests", closeRequests.status());
+                return false;
+            }
+            bool mainCloseRequested = false;
+            for(const WindowManager::Types::CloseRequest &request : closeRequests.value())
+            {
+                if(request.window == window)
                 {
-                    summary.eventsDropped += events.value().eventsDropped;
+                    mainCloseRequested = true;
                 }
             }
 
-            // Drain Window events before capturing Input for this tick.
-            std::size_t drained = 0;
+            if(!update.ok())
             {
-                GAMEWIP_PROFILE_ZONE("Drain Window Events", Color::kFrame);
-                Desktop::Types::Event event;
-                while(window.popEvent(event))
-                {
-                    Diagnostics::logWindowEvent(event, includeWindowEventDetails);
-                    ++drained;
-                }
-            }
-            summary.eventsDrained += drained;
-            GAMEWIP_PROFILE_PLOT("Window events per pump", static_cast<std::int64_t>(drained));
-
-            // Report new queue drops once, with the current queue capacity.
-            const auto queue = window.eventQueueInfo();
-            if(queue.droppedEvents > reportedDroppedEvents)
-            {
-                const std::uint64_t droppedThisPump = events.hasValue() ? events.value().eventsDropped : 0;
-                Logger::warn(
-                    LogArea::Window,
-                    Logger::record()
-                        .field("events_dropped_this_pump", droppedThisPump)
-                        .field("events_dropped_total", queue.droppedEvents)
-                        .field("queue_capacity", queue.capacity),
-                    "Window event queue dropped events");
-                reportedDroppedEvents = queue.droppedEvents;
+                Diagnostics::reportFailure(LogArea::Window, "WindowManager update failed", update.status());
+                return false;
             }
 
-            // Capture Input and report only the first failure until it resumes.
-            const Input::Types::CaptureResult capture = [&]
-            {
-                GAMEWIP_PROFILE_ZONE("Capture Input Frame", Color::kInput);
-                return input.capture(inputFrame);
-            }();
-
-            if(!capture.ok())
+            if(update.value().inputFailure.has_value())
             {
                 ++summary.inputCaptureFailures;
                 if(!inputCaptureFailureReported)
                 {
-                    Diagnostics::reportWarning(LogArea::Input, "Input capture failed", capture.status());
+                    Diagnostics::reportWarning(LogArea::Input, "Input capture failed; the runtime will retry", *update.value().inputFailure);
                     inputCaptureFailureReported = true;
                 }
             }
-            else
+            else if(update.value().inputCaptured && inputCaptureFailureReported)
             {
-                // Report recovery after a failed capture.
-                if(inputCaptureFailureReported)
-                {
-                    Logger::info(LogArea::Input, "Input capture resumed");
-                    inputCaptureFailureReported = false;
-                }
-
-                // Update capture totals and profiling data.
-                ++summary.inputCaptures;
-                summary.inputEvents += inputFrame.events().size();
-                summary.inputEventsDropped += inputFrame.droppedEvents();
-                summary.inputObservationsDropped += inputFrame.droppedObservations();
-                GAMEWIP_PROFILE_PLOT("Input events per capture", static_cast<std::int64_t>(inputFrame.events().size()));
-                GAMEWIP_PROFILE_PLOT("Input event drops per capture", static_cast<std::int64_t>(inputFrame.droppedEvents()));
-                GAMEWIP_PROFILE_PLOT("Input observation drops per capture", static_cast<std::int64_t>(inputFrame.droppedObservations()));
-
-                // Evaluate the captured frame against the current device descriptors.
-                const auto devices = input.devices();
-                if(!devices.ok())
-                {
-                    Diagnostics::reportFailure(LogArea::Input, "Failed to get devices for Action update", devices.status());
-                    return false;
-                }
-
-                const auto actionUpdateAt = Clock::now();
-                const auto elapsed = std::chrono::duration_cast<GameWIP::Action::Types::Seconds>(actionUpdateAt - previousActionUpdateAt);
-                previousActionUpdateAt = actionUpdateAt;
-
-                const auto actionStatus = actions.update(inputFrame, devices.value(), elapsed);
-                if(!actionStatus.ok())
-                {
-                    Diagnostics::reportFailure(LogArea::Runtime, "Action update failed", actionStatus.status());
-                    return false;
-                }
-
-                // Count device changes in this frame.
-                for(const Input::Types::Event &inputEvent : inputFrame.events())
-                {
-                    if(inputEvent.kind == Input::Types::EventKind::DeviceConnected ||
-                       inputEvent.kind == Input::Types::EventKind::DeviceDisconnected || inputEvent.kind == Input::Types::EventKind::DeviceChanged)
-                    {
-                        ++summary.deviceChanges;
-                    }
-                }
-
-                // Report the captured input events.
-                {
-                    GAMEWIP_PROFILE_ZONE("Log Input Events", Color::kInput);
-                    Diagnostics::logInputEvents(input, inputFrame, includeInputTraceDetails, includeInputControlEvents, includeInputSensorEvents);
-                }
-
-                // Report profile requests after Action callbacks finish.
-                RuntimeInternal::reportActionRequests(actions, window, inputFrame, devices.value(), elapsed);
+                Logger::info(LogArea::Input, "Input capture resumed");
+                inputCaptureFailureReported = false;
             }
 
-            // Stop on a pump failure, an Action exit request, or a Window close request.
-            if(!events.ok())
-            {
-                Diagnostics::reportFailure(LogArea::Window, "Event pump failed", events.status());
-                return false;
-            }
-
-            if(window.hasCloseRequest() || actions.exitRequested())
+            if(mainCloseRequested)
             {
                 break;
             }
 
-            // Pace after this frame's work so the next Tracy frame starts at the next work interval.
+            // Drain the Main queue after Manager's one Desktop pump for this cycle.
+            const auto windowStatus = manager.withWindow(
+                window,
+                [&](Desktop::Window &borrowedWindow)
+                {
+                    std::size_t drained = 0;
+                    {
+                        GAMEWIP_PROFILE_ZONE("Drain Window Events", Color::kFrame);
+                        Desktop::Types::Event event;
+                        while(borrowedWindow.popEvent(event))
+                        {
+                            Diagnostics::logWindowEvent(event, includeWindowEventDetails);
+                            ++drained;
+                        }
+                    }
+                    summary.eventsDrained += drained;
+                    GAMEWIP_PROFILE_PLOT("Window events per pump", static_cast<std::int64_t>(drained));
+
+                    const auto queue = borrowedWindow.eventQueueInfo();
+                    summary.windowEventQueueDrops = std::max(summary.windowEventQueueDrops, queue.droppedEvents);
+                    if(queue.droppedEvents > reportedDroppedEvents)
+                    {
+                        Logger::warn(
+                            LogArea::Window,
+                            Logger::record()
+                                .field("events_dropped_total", queue.droppedEvents)
+                                .field("queue_capacity", queue.capacity),
+                            "Window event queue dropped events");
+                        reportedDroppedEvents = queue.droppedEvents;
+                    }
+                });
+            if(!windowStatus.ok())
+            {
+                Diagnostics::reportFailure(LogArea::Window, "Failed to read Main window events", windowStatus.status());
+                return false;
+            }
+
+            if(update.value().inputCaptured)
+            {
+                const auto inputStatus = manager.withInput(
+                    [&](const WindowManager::Types::InputContext &input)
+                    {
+                        ++summary.inputCaptures;
+                        summary.inputEvents += input.frame.events().size();
+                        summary.inputEventsDropped += input.frame.droppedEvents();
+                        summary.inputObservationsDropped += input.frame.droppedObservations();
+                        GAMEWIP_PROFILE_PLOT("Input events per capture", static_cast<std::int64_t>(input.frame.events().size()));
+                        GAMEWIP_PROFILE_PLOT("Input event drops per capture", static_cast<std::int64_t>(input.frame.droppedEvents()));
+                        GAMEWIP_PROFILE_PLOT(
+                            "Input observation drops per capture",
+                            static_cast<std::int64_t>(input.frame.droppedObservations()));
+
+                        if(!inputDevicesLogged)
+                        {
+                            Diagnostics::logInputDevices(input.system, includeInputTraceDetails);
+                            inputDevicesLogged = true;
+                        }
+                        for(const Input::Types::Event &event : input.frame.events())
+                        {
+                            if(event.kind == Input::Types::EventKind::DeviceConnected ||
+                               event.kind == Input::Types::EventKind::DeviceDisconnected ||
+                               event.kind == Input::Types::EventKind::DeviceChanged)
+                            {
+                                ++summary.deviceChanges;
+                            }
+                        }
+                        GAMEWIP_PROFILE_ZONE("Log Input Events", Color::kInput);
+                        Diagnostics::logInputEvents(
+                            input.system,
+                            input.frame,
+                            includeInputTraceDetails,
+                            includeInputControlEvents,
+                            includeInputSensorEvents);
+                    });
+                if(!inputStatus.ok())
+                {
+                    Diagnostics::reportWarning(LogArea::Input, "Failed to inspect captured Input frame", inputStatus.status());
+                }
+            }
+
+            if(update.value().actionProcessorsUpdated)
+            {
+                RuntimeInternal::reportActionRequests(manager, window, actions);
+            }
+
+            // Stop after the ordered Action barrier and request processing.
+            if(actions.exitRequested())
+            {
+                break;
+            }
+
+            // Pace after this cycle's work so the next Tracy frame starts at the next work interval.
             {
                 GAMEWIP_PROFILE_ZONE("Wait for runtime tick", Color::kWait);
                 const auto waitStart = Clock::now();
-                std::this_thread::sleep_until(nextPumpAt);
+                std::this_thread::sleep_until(nextUpdateAt);
                 const std::chrono::duration<double, std::milli> waited = Clock::now() - waitStart;
                 GAMEWIP_PROFILE_PLOT("Runtime wait (ms)", waited.count());
 
@@ -236,12 +255,12 @@ namespace GameWIP::Game::Runtime
                 summary.maximumWaitMilliseconds = std::max(summary.maximumWaitMilliseconds, waited.count());
             }
 
-            nextPumpAt += cadence;
+            nextUpdateAt += cadence;
             const auto cycleEnd = Clock::now();
-            while(nextPumpAt <= cycleEnd)
+            while(nextUpdateAt <= cycleEnd)
             {
                 ++summary.skippedTicks;
-                nextPumpAt += cadence;
+                nextUpdateAt += cadence;
             }
         }
 

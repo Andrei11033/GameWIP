@@ -8,8 +8,10 @@ its API.
 
 `WindowManager::Manager` is noncopyable and nonmovable. Construct it with
 `Types::Settings{}` or provide `Types::Settings` to choose shared Input
-configuration and the default Action worker mode. Worker threads start lazily
-on the first Manager operation that needs them.
+configuration and the default Action worker mode. `Settings::inputSetup` can
+register decoders or configure the closed `Input::System` before each fresh
+open; its borrowed context must outlive Manager. Worker threads start lazily on
+the first Manager operation that needs them.
 
 ## Open methods
 
@@ -36,14 +38,22 @@ setup, so a failure in either subsystem does not discard the usable window.
 
 `update(elapsed)` requires finite, nonnegative elapsed time. It pumps Desktop
 once, applies close requests, captures Input once when open, and waits for all
-Action processors to consume that frame.
+Action processors to consume that frame. Its successful result reports Desktop
+queue drops, whether a fresh Input frame was captured, and whether any managed
+Action processor consumed the frame. An Input capture or device-query failure is
+recoverable and appears as `inputFailure`; that call does not update Action,
+and its elapsed time is included in the next successful Action update. Desktop
+pump, close handling, and Action worker failures remain failed `Result` values.
 
 `close(id)` closes an Auxiliary by itself. Closing Main closes all managed
 windows. `closeAll()` closes every window and the shared Input session.
 `requestClose(id)` queues a close intent for Manager policy to process during
-the next update. `takeCloseRequests()` drains requests from Manual-policy
-windows; `dismissCloseRequest(id)` clears the native sticky request so another
-one can be reported.
+the next update. `takeCloseRequests()` drains all native close intents,
+including RoleDefault requests that Manager already handled and windows that
+are now closed. A Main close request is reported before Manager closes the
+whole group. `dismissCloseRequest(id)` clears a Manual window's native sticky
+request so another one can be reported. Explicit `close(id)` calls do not
+create close notifications.
 
 `mainWindow()`, `focusedWindow()`, `windows()`, and `isOpen()` return snapshots.
 `inputBackends()` and `inputHealth()` inspect the shared Input session.
@@ -65,11 +75,16 @@ gives an `Action::Processor&` plus `Types::ActionContext` with the latest frame,
 device descriptors, scope, and elapsed time. Use it for profile, binding,
 context, and state APIs. Do not call `Processor::update()`; Manager owns that
 ordering. Callback arguments are valid only until the callback returns.
+Processor-bound helpers such as `Action::BindingSession` must also end within
+the callback. For capture that spans updates, keep an `Action::BindingCapture`
+outside and advance it and bind its result inside each callback.
 
 Manager methods called from any Manager callback return `ResourceBusy`; this
 prevents a synchronous cross-thread call from waiting on the worker that is
 currently running the callback. Callbacks return `void`; capture results by
 reference and keep those references alive through the synchronous call.
+Manager must outlive callback contexts and must not be destroyed from one of
+its callbacks.
 
 ## Status behavior
 

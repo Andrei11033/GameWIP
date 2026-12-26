@@ -5,8 +5,10 @@ windows and checks the public API without changing the visible desktop. It
 covers:
 
 - one Main, multiple Auxiliary windows, and independent Auxiliary close;
-- Main close requests closing the full managed group;
+- Main close requests closing the full managed group and remain observable;
 - Manual close reporting and dismissal;
+- Input setup callback ordering, owner-thread execution, and retry after setup failure;
+- structured update state for captured Input and completed Action barriers;
 - Manager callbacks running on the owner worker and rejecting recursive calls;
 - Shared and Dedicated Action worker placement, role scopes, and explicit
   device-wide policy changes;

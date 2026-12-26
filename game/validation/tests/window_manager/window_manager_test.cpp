@@ -9,6 +9,7 @@
 #include "status/result.h"
 #include "test_support/test_support.h"
 #include "validation/tests/internal/helpers/runner_helpers.h"
+#include "window_manager/internal/test_hooks.h"
 #include "window_manager/window_manager.h"
 
 #include <format>
@@ -25,6 +26,31 @@ namespace
     namespace WindowManager = GameWIP::WindowManager;
 
     using GameWIP::Status::Types::Code;
+
+    struct InputSetupState
+    {
+        std::thread::id callerThread{};
+        std::size_t calls = 0;
+        bool alwaysSawClosedSystem = true;
+        bool alwaysRanOnManagerWorker = true;
+    };
+
+    [[nodiscard]] GameWIP::Status::Types::Result<void> setupInput(Input::System &input, void *context)
+    {
+        auto *state = static_cast<InputSetupState *>(context);
+        if(state == nullptr)
+        {
+            return GameWIP::Status::Types::Result<void>::failure(GameWIP::Status::Types::Status(Code::InvalidArgument));
+        }
+        ++state->calls;
+        state->alwaysSawClosedSystem = state->alwaysSawClosedSystem && !input.isOpen();
+        state->alwaysRanOnManagerWorker = state->alwaysRanOnManagerWorker && std::this_thread::get_id() != state->callerThread;
+        if(state->calls == 1)
+        {
+            return GameWIP::Status::Types::Result<void>::failure(GameWIP::Status::Types::Status(Code::Unsupported));
+        }
+        return GameWIP::Status::Types::Result<void>::success();
+    }
 
     [[nodiscard]] Desktop::Types::Description hiddenWindow()
     {
@@ -53,6 +79,11 @@ namespace
         {
             return;
         }
+
+        const auto idleUpdate = manager.update(Action::Types::Seconds{0.016F});
+        static_cast<void>(context.expectTrue(
+            "Action update state stays false when no processors are managed",
+            idleUpdate.ok() && !idleUpdate.value().actionProcessorsUpdated));
 
         const auto auxiliaryClose = manager.close(auxiliary.value().window);
         const auto remainingWindows = manager.windows();
@@ -96,6 +127,93 @@ namespace
         static_cast<void>(manager.close(window.value().window));
     }
 
+    void testInputSetupCallback(TestSupport::Context &context)
+    {
+        Action::MapDefinition definition{
+            .contexts = {{.key = "setup", .activeByDefault = true}},
+            .actions = {{.key = "setup.test", .kind = Action::Types::ActionKind::Button, .contexts = {"setup"}}},
+        };
+        const auto map = Action::Map::create(std::move(definition));
+        if(!context.expectTrue("Action map is created for Input setup test", map.ok()))
+        {
+            return;
+        }
+
+        InputSetupState setupState{.callerThread = std::this_thread::get_id()};
+        WindowManager::Types::Settings settings{};
+        settings.input.enabledBackends.emplace();
+        settings.inputSetup = &setupInput;
+        settings.inputSetupContext = &setupState;
+        WindowManager::Manager manager(settings);
+
+        const auto first = manager.open(
+            WindowManager::Types::WindowRole::Auxiliary,
+            hiddenWindow(),
+            WindowManager::Types::ActionSettings{.map = map.value()},
+            WindowManager::Types::InputAttachmentPolicy::None);
+        const auto second = manager.open(
+            WindowManager::Types::WindowRole::Auxiliary,
+            hiddenWindow(),
+            WindowManager::Types::ActionSettings{.map = map.value()},
+            WindowManager::Types::InputAttachmentPolicy::None);
+        const bool retriedBeforeOpen = first.ok() && first.value().inputFailure.has_value() && second.ok() &&
+                                       !second.value().inputFailure.has_value() && !first.value().actionFailure.has_value() &&
+                                       !second.value().actionFailure.has_value() && setupState.calls == 2 &&
+                                       setupState.alwaysSawClosedSystem && setupState.alwaysRanOnManagerWorker;
+        static_cast<void>(context.expectTrue("Input setup runs before each fresh open and a failed setup can retry", retriedBeforeOpen));
+        static_cast<void>(manager.closeAll());
+    }
+
+    void testRecoverableInputCaptureFailure(TestSupport::Context &context)
+    {
+        WindowManager::Internal::TestHooks::resetFailures();
+
+        Action::MapDefinition definition{
+            .contexts = {{.key = "gameplay", .activeByDefault = true}},
+            .actions = {{.key = "game.test", .kind = Action::Types::ActionKind::Button, .contexts = {"gameplay"}}},
+        };
+        const auto map = Action::Map::create(std::move(definition));
+        if(!context.expectTrue("Action map is created for recoverable capture failure", map.ok()))
+        {
+            return;
+        }
+
+        WindowManager::Types::Settings settings{};
+        settings.input.enabledBackends.emplace();
+        WindowManager::Manager manager(settings);
+        const auto main = manager.open(
+            WindowManager::Types::WindowRole::Main,
+            hiddenWindow(),
+            WindowManager::Types::ActionSettings{.map = map.value()},
+            WindowManager::Types::InputAttachmentPolicy::None);
+        if(!context.expectTrue("Main Input and Action open", main.ok() && !main.value().actionFailure.has_value()))
+        {
+            return;
+        }
+
+        WindowManager::Internal::TestHooks::failNextInputCapture();
+        const auto failedCapture = manager.update(Action::Types::Seconds{0.125F});
+        const bool captureFailureIsRecoverable = failedCapture.ok() && failedCapture.value().inputFailure.has_value() &&
+                                                 failedCapture.value().inputFailure->code() == Code::ResourceBusy &&
+                                                 !failedCapture.value().inputCaptured && !failedCapture.value().actionProcessorsUpdated;
+        static_cast<void>(context.expectTrue("Input capture failure is reported and skips Action for this call", captureFailureIsRecoverable));
+
+        const auto recoveredCapture = manager.update(Action::Types::Seconds{0.25F});
+        Action::Types::Seconds actionElapsed{};
+        const auto processorStatus = manager.withActionProcessor(
+            main.value().window,
+            [&](Action::Processor &, const WindowManager::Types::ActionContext &actionContext)
+            {
+                actionElapsed = actionContext.elapsed;
+            });
+        const bool elapsedWasCarried = recoveredCapture.ok() && recoveredCapture.value().inputCaptured &&
+                                       recoveredCapture.value().actionProcessorsUpdated && processorStatus.ok() &&
+                                       actionElapsed.count() == 0.375F;
+        static_cast<void>(context.expectTrue("elapsed from a failed capture reaches the next Action update", elapsedWasCarried));
+        WindowManager::Internal::TestHooks::resetFailures();
+        static_cast<void>(manager.closeAll());
+    }
+
     void testMainCloseRequestClosesGroup(TestSupport::Context &context)
     {
         WindowManager::Manager manager;
@@ -112,9 +230,17 @@ namespace
             return;
         }
 
-        const bool requested = manager.requestClose(main.value().window).ok() && manager.update(Action::Types::Seconds{0.016F}).ok();
+        const auto update = [&]
+        {
+            const bool requestedMain = manager.requestClose(main.value().window).ok();
+            const auto updateResult = manager.update(Action::Types::Seconds{0.016F});
+            const auto closeRequests = manager.takeCloseRequests();
+            const bool notified = closeRequests.ok() && closeRequests.value().size() == 1 &&
+                                  closeRequests.value().front().window == main.value().window;
+            return requestedMain && updateResult.ok() && notified;
+        }();
         const auto openState = manager.isOpen();
-        static_cast<void>(context.expectTrue("Main close request closes Main and Auxiliary", requested && openState.ok() && !openState.value()));
+        static_cast<void>(context.expectTrue("Main close request closes the group and remains observable", update && openState.ok() && !openState.value()));
     }
 
     void testOwnerThreadAndReentrancy(TestSupport::Context &context)
@@ -187,7 +313,8 @@ namespace
             return;
         }
 
-        const bool updated = manager.update(Action::Types::Seconds{0.02F}).ok();
+        const auto updateResult = manager.update(Action::Types::Seconds{0.02F});
+        const bool updated = updateResult.ok() && updateResult.value().inputCaptured && updateResult.value().actionProcessorsUpdated;
         bool inputCallbackRanOnOwner = false;
         bool inputCallbackGotFrame = false;
         bool inputCallbackRejectedManagerReentry = false;
@@ -282,6 +409,8 @@ namespace GameWIP::Test
 
         runner.runSuite("Window roles and close policy", testWindowRolesAndClosePolicies);
         runner.runSuite("Manual close requests", testManualCloseRequests);
+        runner.runSuite("Input setup callback", testInputSetupCallback);
+        runner.runSuite("Recoverable Input capture failure", testRecoverableInputCaptureFailure);
         runner.runSuite("Main close policy", testMainCloseRequestClosesGroup);
         runner.runSuite("Owner-thread callbacks", testOwnerThreadAndReentrancy);
         runner.runSuite("Input and Action workers", testActionWorkersAndInputAccess);

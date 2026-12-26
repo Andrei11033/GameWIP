@@ -59,11 +59,17 @@ namespace GameWIP::WindowManager
             Manual       ///< Report the request and keep the window open until the caller closes it.
         };
 
+        /// @brief Configures one Input system before the Manager opens it.
+        /// @details Called on the Manager's Desktop/Input owner thread. The context is borrowed and must outlive the Manager.
+        using InputSetupCallback = GameWIP::Status::Types::Result<void> (*)(Input::System &, void *);
+
         /// @brief Manager-wide Input and Action worker defaults.
         struct Settings
         {
             Input::Types::Configuration input{};                      ///< Shared Input session configuration.
             ActionWorkerMode actionWorker = ActionWorkerMode::Shared; ///< Default worker mode for Action processors.
+            InputSetupCallback inputSetup = nullptr;                  ///< Optional pre-open Input extension/configuration callback.
+            void *inputSetupContext = nullptr;                         ///< Borrowed context passed to inputSetup.
         };
 
         /// @brief Action map and optional profile for one window's processor.
@@ -96,7 +102,7 @@ namespace GameWIP::WindowManager
             bool hasActionProcessor = false;                       ///< Whether an Action processor is managed for this window.
         };
 
-        /// @brief Close request reported while a window uses ClosePolicy::Manual.
+        /// @brief Native close request observed by Manager, whether handled automatically or manually.
         struct CloseRequest
         {
             Desktop::Types::WindowId window{}; ///< Window with the pending close request.
@@ -106,9 +112,9 @@ namespace GameWIP::WindowManager
         struct InputContext
         {
             const Input::System &system;                       ///< Shared Input session; valid only for the callback.
-            const Input::Types::Frame &frame;                  ///< Latest captured frame; valid only for the callback.
+            const Input::Types::Frame &frame;                  ///< Latest published frame; check UpdateResult::inputCaptured for freshness.
             std::span<const Input::Types::DeviceInfo> devices; ///< Current device descriptors; valid only for the callback.
-            Action::Types::Seconds elapsed{};                  ///< Elapsed time supplied to the last Manager::update().
+            Action::Types::Seconds elapsed{};                  ///< Elapsed time supplied to the most recent Manager::update().
         };
 
         /// @brief Borrowed Input data available during withActionProcessor().
@@ -117,7 +123,16 @@ namespace GameWIP::WindowManager
             const Input::Types::Frame &frame;                  ///< Latest captured frame; valid only for the callback.
             std::span<const Input::Types::DeviceInfo> devices; ///< Current device descriptors; valid only for the callback.
             Action::Types::UpdateScope scope{};                ///< Surface and device-wide event policy for this processor.
-            Action::Types::Seconds elapsed{};                  ///< Elapsed time supplied to the last Manager::update().
+            Action::Types::Seconds elapsed{};                  ///< Delta supplied to the most recent Action update, including carried capture-failure time.
+        };
+
+        /// @brief Outcome of one Manager update where Desktop pumping succeeded.
+        struct UpdateResult
+        {
+            std::uint64_t desktopEventsDropped = 0;                       ///< Events dropped by the Desktop pump.
+            bool inputCaptured = false;                                   ///< Whether this update captured a fresh Input frame.
+            bool actionProcessorsUpdated = false;                         ///< Whether at least one managed processor consumed this frame.
+            std::optional<GameWIP::Status::Types::Status> inputFailure{}; ///< Recoverable Input capture or descriptor failure.
         };
     } // namespace Types
 
@@ -129,6 +144,7 @@ namespace GameWIP::WindowManager
     /// @brief Owns and coordinates an application's Desktop windows, shared Input session, and Action processors.
     /// @details One Manager thread owns all managed Desktop::Window objects and the shared Input system. Action callbacks run on their
     ///          processor's shared or dedicated worker. Manager operations are synchronous; calls from a Manager callback return ResourceBusy.
+    ///          The Manager must outlive every callback context and must not be destroyed from one of its callbacks.
     class WINDOW_MANAGER_EXPORT Manager final
     {
     public:
@@ -196,10 +212,11 @@ namespace GameWIP::WindowManager
             Desktop::Types::Description description = {},
             Types::ClosePolicy close = Types::ClosePolicy::RoleDefault) noexcept;
 
-        /// @brief Pumps Desktop once, captures one Input frame, and synchronously updates all managed Action processors.
+        /// @brief Pumps Desktop once, captures Input, and synchronously updates managed Action processors.
         /// @details Frames remain ordered. Separate Dedicated processors update in parallel; the call waits for every processor before returning.
+        ///          Input capture failures are reported in UpdateResult and do not update Action; elapsed time is carried to the next captured frame.
         /// @param elapsed Time since the previous update, used for Action gesture timers.
-        [[nodiscard]] GameWIP::Status::Types::Result<void> update(Action::Types::Seconds elapsed) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<Types::UpdateResult> update(Action::Types::Seconds elapsed) noexcept;
 
         /// @brief Closes one Auxiliary window immediately, or closes every managed window when @p window is Main.
         /// @param window Managed window to close.
@@ -212,7 +229,8 @@ namespace GameWIP::WindowManager
         /// @param window Managed window that should receive a close request.
         [[nodiscard]] GameWIP::Status::Types::Result<void> requestClose(Desktop::Types::WindowId window) noexcept;
 
-        /// @brief Copies and clears Manual close requests reported since the previous call.
+        /// @brief Copies and clears native close requests reported since the previous call.
+        /// @details Includes automatically handled RoleDefault requests, whose windows may already be closed, and Manual requests.
         /// @return Requests copied from the pending queue.
         [[nodiscard]] GameWIP::Status::Types::Result<std::vector<Types::CloseRequest>> takeCloseRequests() noexcept;
 
@@ -283,6 +301,7 @@ namespace GameWIP::WindowManager
 
         /// @brief Runs a callback on the Action worker that owns one managed processor.
         /// @details The callback must not call Manager APIs or retain the processor or Types::ActionContext references beyond the callback.
+        ///          Processor-bound helpers, such as Action::BindingSession, must not outlive the callback.
         /// @param id Managed window whose Action processor is borrowed.
         /// @param callback Synchronous callback receiving the processor and its latest runtime context.
         template <typename Callback>

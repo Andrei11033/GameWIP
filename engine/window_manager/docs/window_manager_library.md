@@ -58,6 +58,16 @@ receives the same ordered frame. The default Shared Action worker updates its
 processors serially; Dedicated processors run in parallel. `update()` waits
 until all processors have finished, so their states are current on return.
 
+When capture or device discovery fails, `update()` returns a successful
+`Types::UpdateResult` containing `inputFailure`, with Input and Action marked
+not updated for that call. Manager retries on later calls and carries elapsed
+time into the next successful Action update. A missing Input system is distinct
+from a failed capture: Action can still update against the empty frame.
+
+`takeCloseRequests()` includes native close intent after automatic RoleDefault
+handling as well as Manual requests. A Main close request is queued before
+Manager closes the entire group, so the caller can observe it after `update()`.
+
 Main Action uses the Main surface and includes device-wide input by default.
 Tool Action uses its own surface and excludes device-wide input by default.
 `setDeviceWideInput()` changes this policy for one processor. These rules

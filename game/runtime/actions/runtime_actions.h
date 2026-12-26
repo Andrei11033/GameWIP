@@ -15,7 +15,7 @@
 
 namespace GameWIP::Game::Runtime
 {
-    /// @brief Fixed application actions evaluated from each captured Input frame.
+    /// @brief Fixed application action definitions and runtime request state.
     class RuntimeActions final
     {
     public:
@@ -25,14 +25,11 @@ namespace GameWIP::Game::Runtime
         RuntimeActions(RuntimeActions &&) = delete;
         RuntimeActions &operator=(RuntimeActions &&) = delete;
 
-        /// @brief Creates the runtime action map and its default profile.
+        /// @brief Creates the runtime action map and initializes request state.
         [[nodiscard]] GameWIP::Status::Types::Result<void> initialize();
 
-        /// @brief Evaluates one captured Input frame.
-        [[nodiscard]] GameWIP::Status::Types::Result<void> update(
-            const GameWIP::Input::Types::Frame &frame,
-            std::span<const GameWIP::Input::Types::DeviceInfo> devices,
-            GameWIP::Action::Types::Seconds elapsed);
+        /// @brief Borrows the fixed runtime Action map for Manager processor creation.
+        [[nodiscard]] const GameWIP::Action::Map &map() const noexcept;
 
         /// @brief Consumes the request raised by the profile-report action.
         [[nodiscard]] bool takeBindingReportRequest() noexcept;
@@ -44,16 +41,24 @@ namespace GameWIP::Game::Runtime
         [[nodiscard]] bool takeScalarRebindRequest() noexcept;
 
         /// @brief Starts Boolean test binding capture from the current input frame.
-        [[nodiscard]] GameWIP::Status::Types::Result<void> startBooleanRebind(const GameWIP::Input::Types::Frame &baseline);
+        [[nodiscard]] GameWIP::Status::Types::Result<void> startBooleanRebind(
+            GameWIP::Action::Processor &processor,
+            const GameWIP::Input::Types::Frame &baseline,
+            GameWIP::Action::Types::UpdateScope scope);
 
         /// @brief Starts Scalar test binding capture from the current input frame.
-        [[nodiscard]] GameWIP::Status::Types::Result<void> startScalarRebind(const GameWIP::Input::Types::Frame &baseline);
+        [[nodiscard]] GameWIP::Status::Types::Result<void> startScalarRebind(
+            GameWIP::Action::Processor &processor,
+            const GameWIP::Input::Types::Frame &baseline,
+            GameWIP::Action::Types::UpdateScope scope);
 
         /// @brief Advances an active binding capture using the current input frame.
         [[nodiscard]] GameWIP::Status::Types::Result<void> updateBindingCapture(
+            GameWIP::Action::Processor &processor,
             const GameWIP::Input::Types::Frame &frame,
             std::span<const GameWIP::Input::Types::DeviceInfo> devices,
-            GameWIP::Action::Types::Seconds elapsed);
+            GameWIP::Action::Types::Seconds elapsed,
+            GameWIP::Action::Types::UpdateScope scope);
 
         /// @brief Reports whether Boolean test binding capture is active.
         [[nodiscard]] bool bindingCaptureActive() const noexcept;
@@ -62,19 +67,19 @@ namespace GameWIP::Game::Runtime
         [[nodiscard]] bool takeScalarDisplayRequest() noexcept;
 
         /// @brief Returns the latest Scalar test action value when available.
-        [[nodiscard]] std::optional<float> scalarTestValue() const noexcept;
+        [[nodiscard]] std::optional<float> scalarTestValue(const GameWIP::Action::Processor &processor) const noexcept;
 
         /// @brief Returns whether the Boolean test action is currently active when available.
-        [[nodiscard]] std::optional<bool> booleanTestValue() const noexcept;
+        [[nodiscard]] std::optional<bool> booleanTestValue(const GameWIP::Action::Processor &processor) const noexcept;
 
         /// @brief Returns the most recent Boolean test trigger kind, if it has triggered.
         [[nodiscard]] std::optional<GameWIP::Action::Types::Binding::TriggerKind> lastBooleanTrigger() const noexcept;
 
         /// @brief Formats the latest Scalar value, binding labels, and capture status for the live monitor.
-        [[nodiscard]] std::string scalarMonitorMessage() const;
+        [[nodiscard]] std::string scalarMonitorMessage(const GameWIP::Action::Processor &processor) const;
 
         /// @brief Borrows the current profile entries for diagnostics.
-        [[nodiscard]] std::span<const GameWIP::Action::Types::Binding::Info> bindings() const noexcept;
+        [[nodiscard]] std::span<const GameWIP::Action::Types::Binding::Info> bindings(const GameWIP::Action::Processor &processor) const noexcept;
 
         /// @brief Reports whether an action requested runtime exit.
         [[nodiscard]] bool exitRequested() const noexcept
@@ -90,9 +95,9 @@ namespace GameWIP::Game::Runtime
         static void onScalarDisplayTriggered(void *userData, const GameWIP::Action::Types::Binding::TriggerEvent &event) noexcept;
         static void onBooleanTestTriggered(void *userData, const GameWIP::Action::Types::Binding::TriggerEvent &event) noexcept;
 
-        // Action processing
-        GameWIP::Action::Processor processor_{};
-        std::optional<GameWIP::Action::BindingSession> bindingSession_{};
+        // Action definitions
+        GameWIP::Action::Map map_{};
+        std::optional<GameWIP::Action::BindingCapture> bindingCapture_{};
         GameWIP::Action::Types::ActionId scalarTestAction_{};
         GameWIP::Action::Types::ActionId booleanTestAction_{};
         std::optional<GameWIP::Action::Types::Binding::TriggerKind> lastBooleanTrigger_{};

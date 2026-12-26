@@ -71,6 +71,10 @@ namespace GameWIP::Game::RuntimeDiagnostics
     /// Input cleanup
     /// ------------------------------------------------------------
 
+    /// @brief Logs health counters and retained backend, decoder, and report failures for an open Input session.
+    /// @param input Input session to inspect.
+    void reportInputSystemHealth(const Input::System &input);
+
     /// @brief Native source detach callback run before Input closes.
     using InputDetachCallback = Status::Types::Result<void> (*)(void *context) noexcept;
 

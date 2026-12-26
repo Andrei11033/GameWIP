@@ -10,3 +10,7 @@ if(TARGET GameWIP::InputDesktop)
 else()
     target_compile_definitions(GameWIPTestModule_window_manager PRIVATE WINDOW_MANAGER_TEST_HAS_INPUT_DESKTOP=0)
 endif()
+
+if(GAMEWIP_TESTS_REQUIRED)
+    target_compile_definitions(GameWIPTestModule_window_manager PRIVATE WINDOW_MANAGER_INTERNAL_TEST_HOOKS=1)
+endif()

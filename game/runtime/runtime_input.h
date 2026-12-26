@@ -1,5 +1,5 @@
 /// @file runtime_input.h
-/// @brief Runtime input session and selected platform attachment.
+/// @brief Runtime Input backend configuration and diagnostics.
 
 #pragma once
 

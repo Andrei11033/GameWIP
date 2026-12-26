@@ -339,7 +339,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                     break;
                 }
                 // Keep text content private while retaining composition metadata.
-                record.field("surface", textEvent->surface.value)
+                record.field("surface", event.surface.value)
                     .field("text_bytes", textEvent->utf8.size())
                     .field("selection_start_bytes", textEvent->selectionStartBytes)
                     .field("selection_length_bytes", textEvent->selectionLengthBytes)
@@ -348,7 +348,7 @@ namespace GameWIP::Game::RuntimeDiagnostics::InputControlEvents
                     LogArea::Input,
                     record,
                     "Input text on surface #{} ({} bytes)",
-                    Logger::number(textEvent->surface.value),
+                    Logger::number(event.surface.value),
                     Logger::number(textEvent->utf8.size()));
                 break;
             }

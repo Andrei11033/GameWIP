@@ -4,16 +4,16 @@
 #pragma once
 
 #include "runtime/actions/runtime_actions.h"
-
-#include "desktop/window.h"
+#include "window_manager/window_manager.h"
 
 namespace GameWIP::Game::Runtime::Internal
 {
     /// @brief Logs the current Action profile when its report action fires.
     void reportActionRequests(
-        RuntimeActions &actions,
-        GameWIP::Desktop::Window &window,
-        const GameWIP::Input::Types::Frame &frame,
-        std::span<const GameWIP::Input::Types::DeviceInfo> devices,
-        GameWIP::Action::Types::Seconds elapsed);
+        GameWIP::WindowManager::Manager &manager,
+        GameWIP::Desktop::Types::WindowId window,
+        RuntimeActions &actions);
+
+    /// @brief Closes Runtime Action reporting dialogs while their managed owner Window is still alive.
+    void closeActionReports(GameWIP::WindowManager::Manager &manager, GameWIP::Desktop::Types::WindowId window);
 } // namespace GameWIP::Game::Runtime::Internal
