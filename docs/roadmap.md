@@ -160,10 +160,10 @@ R01 is complete when:
   support deterministic capture elsewhere.
 - [x] Input publishes reusable frame snapshots with state and event
   transitions.
-- [ ] `engine/action` maps raw input to named actions.
-- [ ] Actions support press, release, held, and analog-style values where relevant.
+- [x] `engine/action` maps raw input to named actions.
+- [x] Actions support press, release, held, and analog-style values where relevant.
 - [ ] User action bindings can be saved and loaded.
-- [ ] Reusable Input and Action libraries expose the data needed to serialize and restore bindings without depending directly on FileSystem or a
+- [x] Reusable Input and Action libraries expose the data needed to serialize and restore bindings without depending directly on FileSystem or a
   world-save system.
 - [ ] Binding storage and composition live at the appropriate game or configuration layer.
 - [ ] Any binding-data schema has its own compatibility version rather than using the GameWIP project version.
@@ -180,7 +180,7 @@ R01 is complete when:
 - [ ] Assert integration covers engine startup failures.
 - [x] Input correctness tests cover deterministic state transitions and
   lifecycle behavior.
-- [ ] Correctness tests cover Action mapping and its lifecycle edge cases.
+- [x] Correctness tests cover Action mapping and its lifecycle edge cases.
 - [x] Manual validation exists for behavior that requires a real window.
 - [x] WindowManager has public API documentation, a quick start, examples,
   validation guidance, troubleshooting guidance, and backend notes. Input and
