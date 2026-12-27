@@ -262,11 +262,11 @@ namespace GameWIP::WindowManager::Internal
 
                     if(task.waiter != nullptr)
                     {
-                        {
-                            std::scoped_lock lock(task.waiter->mutex);
-                            task.waiter->status = taskStatus;
-                            task.waiter->complete = true;
-                        }
+                        std::scoped_lock lock(task.waiter->mutex);
+                        task.waiter->status = taskStatus;
+                        task.waiter->complete = true;
+                        // The waiter is stack-owned. Notify before releasing its mutex so a spurious wake
+                        // cannot observe completion and destroy the condition variable before this call.
                         task.waiter->condition.notify_one();
                     }
                 }
@@ -399,13 +399,12 @@ namespace GameWIP::WindowManager::Internal
                 }
             }
 
+            std::scoped_lock lock(batch->mutex);
+            if(batch->remaining != 0)
             {
-                std::scoped_lock lock(batch->mutex);
-                if(batch->remaining != 0)
-                {
-                    --batch->remaining;
-                }
+                --batch->remaining;
             }
+            // The batch is stack-owned by updateProcessors; notify before unlocking to keep it alive.
             batch->condition.notify_one();
         }
     } // namespace

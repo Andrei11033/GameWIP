@@ -9,7 +9,8 @@ covers:
 - Manual close reporting and dismissal;
 - Input setup callback ordering, owner-thread execution, and retry after setup failure;
 - structured update state for captured Input and completed Action barriers;
-- Manager callbacks running on the owner worker and rejecting recursive calls;
+- Manager callbacks running on the owner worker, rejecting recursive calls, and
+  repeated Window/Input round trips;
 - Shared and Dedicated Action worker placement, role scopes, and explicit
   device-wide policy changes;
 - distinct Input surfaces and provider-anchor rebinding when an attached

@@ -354,6 +354,19 @@ namespace
             updated && inputStatus.ok() && inputCallbackRanOnOwner && inputCallbackGotFrame && inputCallbackRejectedManagerReentry));
         static_cast<void>(context.expectTrue("Shared and Dedicated Action processors use independent workers and role scopes", workerContracts));
 
+        bool repeatedManagerCallsCompleted = true;
+        for(std::size_t index = 0; index < 512; ++index)
+        {
+            const auto windowStatus = manager.withWindow(main.value().window, [](Desktop::Window &) {});
+            const auto repeatedInputStatus = manager.withInput([](const WindowManager::Types::InputContext &) {});
+            if(!windowStatus.ok() || !repeatedInputStatus.ok())
+            {
+                repeatedManagerCallsCompleted = false;
+                break;
+            }
+        }
+        static_cast<void>(context.expectTrue("repeated Window and Input worker round trips complete", repeatedManagerCallsCompleted));
+
         const bool deviceWideOverride = manager.setDeviceWideInput(tool.value().window, true).ok();
         bool toolOverrideVisible = false;
         const auto overrideStatus = manager.withActionProcessor(
