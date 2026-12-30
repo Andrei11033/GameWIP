@@ -204,8 +204,8 @@ defines the boundary between them.
 ## Repository workflow and releases
 
 Feature work normally moves from an issue to a short-lived branch, a pull
-request with concrete validation evidence, and a squash merge. Prefer this
-style for pull request and commit subjects:
+request with concrete validation evidence, and a squash merge. Pull request
+titles use this format; commit subjects preferably use the same style:
 
 ```text
 action(area): imperative summary

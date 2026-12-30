@@ -9,7 +9,7 @@ const test = require('node:test');
 const { hasMeaningfulContent, validatePullRequest } = require('./pr-standards.js');
 
 const valid = {
-    title: 'github: standardize repository policy',
+    title: 'refactor(github): standardize repository policy',
     body: '## Summary\nStandardizes policy.\n## Validation\nRan tests.',
     labels: [{ name: 'area:github' }, { name: 'type:task' }, { name: 'priority:normal' }],
 };
@@ -101,9 +101,36 @@ test('rejects unsupported metadata values', () => {
     );
 });
 
-test('rejects a placeholder pull-request title', () => {
-    const errors = validatePullRequest({ ...valid, title: 'area: imperative summary' });
-    assert.ok(errors.some((error) => error.includes('PR title must use')));
+test('accepts action and area pull-request titles', () => {
+    for (const title of ['fix(desktop): keep window state available', 'refactor(test-support): simplify fixtures']) {
+        assert.deepEqual(validatePullRequest({ ...valid, title }), []);
+    }
+});
+
+test('rejects malformed or placeholder pull-request titles', () => {
+    for (const title of [
+        'github: standardize repository policy',
+        'fix(): missing area',
+        '(desktop): missing action',
+        'Fix(desktop): uppercase action',
+        'fix(Desktop): uppercase area',
+        'fix(desktop): Uppercase summary',
+        'fix(desktop): ',
+        'fix(desktop): valid summary\nsecond line',
+        'fix(desktop): valid summary\n',
+        'action(area): imperative summary',
+    ]) {
+        const errors = validatePullRequest({ ...valid, title });
+        assert.ok(
+            errors.some((error) => error.includes('PR title must use')),
+            title,
+        );
+    }
+});
+
+test('rejects the GitHub-generated pull-request suffix', () => {
+    const errors = validatePullRequest({ ...valid, title: 'fix(desktop): keep window state available (#123)' });
+    assert.ok(errors.some((error) => error.includes('should not include')));
 });
 
 test('does not let removed HTML comments reform comment openers', () => {

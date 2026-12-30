@@ -2,7 +2,7 @@
 
 'use strict';
 
-const TITLE_PATTERN = /^[a-z][a-z0-9_-]*: [a-z0-9][^\r\n]*$/;
+const TITLE_PATTERN = /^[a-z][a-z0-9_-]*\([a-z][a-z0-9_-]*\): [a-z0-9][^\r\n]*$/;
 const REQUIRED_SECTIONS = ['Summary', 'Validation'];
 const ALLOWED_TYPE_LABELS = new Set(['type:bug', 'type:feature', 'type:task', 'type:decision', 'type:release']);
 const ALLOWED_PRIORITY_LABELS = new Set(['priority:high', 'priority:normal', 'priority:low']);
@@ -48,8 +48,8 @@ function validatePullRequest(pr) {
     const errors = [];
 
     // Validate the title and required body sections.
-    if (!TITLE_PATTERN.test(pr.title) || pr.title === 'area: imperative summary') {
-        errors.push('PR title must use `area: imperative summary`.');
+    if (!TITLE_PATTERN.test(pr.title) || pr.title === 'action(area): imperative summary') {
+        errors.push('PR title must use `action(area): imperative summary`.');
     }
 
     if (/\s\(#\d+\)$/.test(pr.title)) {

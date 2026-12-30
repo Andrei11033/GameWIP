@@ -132,7 +132,7 @@ the official repository, project settings, releases, or branding.
 Open a pull request before merging into `master`. `CODEOWNERS` routes review to
 the maintainer, and required checks must pass before the merge.
 
-Prefer this format for pull request titles and commit subjects:
+Use this format for pull request titles; prefer it for commit subjects:
 
 ```text
 action(area): imperative summary
@@ -144,8 +144,9 @@ For example:
 refactor(validation): split accessibility tests
 ```
 
-This is a style preference, not an enforced rule. Keep the action and area
-specific to the change. Issue titles use their work type instead.
+PR Standards enforces lowercase action and area names, followed by a summary
+starting with a lowercase letter or digit. Keep the action and area specific to
+the change. Issue titles use their work type instead.
 
 Use the repository pull-request template. Keep `Summary` focused on what
 changed and why, record checks and results under `Validation`, add `Linked
