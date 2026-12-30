@@ -4,10 +4,12 @@
 /logs/
 /install/
 /install-*/
+
 # MSYS / temp
 *.log
 *.tmp
 *.cache
+
 # Ruff Cache
 .ruff_cache/
 
@@ -31,3 +33,4 @@ __pycache__/
 *.py[cod]
 *.user
 *.suo
+.continue
