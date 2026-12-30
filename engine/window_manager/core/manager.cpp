@@ -46,6 +46,8 @@ namespace GameWIP::WindowManager::Internal
 
 #if WINDOW_MANAGER_INTERNAL_TEST_HOOKS
         std::atomic_bool shouldFailNextInputCapture{false};
+        std::atomic_bool shouldFailNextWindowOpen{false};
+        std::atomic_bool shouldFailNextActionProcessor{false};
 #endif
 
         [[nodiscard]] Status failure(Code code) noexcept
@@ -584,6 +586,12 @@ namespace GameWIP::WindowManager::Internal
 
         [[nodiscard]] Status addAction(WindowRecord &record, Types::ActionSettings settingsValue) noexcept
         {
+#if WINDOW_MANAGER_INTERNAL_TEST_HOOKS
+            if(shouldFailNextActionProcessor.exchange(false))
+            {
+                return failure(Code::ResourceBusy);
+            }
+#endif
             if(settingsValue.worker.has_value() && *settingsValue.worker != Types::ActionWorkerMode::Shared &&
                *settingsValue.worker != Types::ActionWorkerMode::Dedicated)
             {
@@ -738,6 +746,13 @@ namespace GameWIP::WindowManager::Internal
             {
                 return Result<Types::OpenResult>::failure(failure(Code::AlreadyExists));
             }
+
+#if WINDOW_MANAGER_INTERNAL_TEST_HOOKS
+            if(shouldFailNextWindowOpen.exchange(false))
+            {
+                return Result<Types::OpenResult>::failure(failure(Code::ResourceBusy));
+            }
+#endif
 
             bool inserted = false;
             WindowRecord *insertedRecord = nullptr;
@@ -1323,11 +1338,23 @@ namespace GameWIP::WindowManager::Internal
         void resetFailures() noexcept
         {
             shouldFailNextInputCapture.store(false);
+            shouldFailNextWindowOpen.store(false);
+            shouldFailNextActionProcessor.store(false);
         }
 
         void failNextInputCapture() noexcept
         {
             shouldFailNextInputCapture.store(true);
+        }
+
+        void failNextWindowOpen() noexcept
+        {
+            shouldFailNextWindowOpen.store(true);
+        }
+
+        void failNextActionProcessor() noexcept
+        {
+            shouldFailNextActionProcessor.store(true);
         }
     } // namespace TestHooks
 #endif

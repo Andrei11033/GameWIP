@@ -64,11 +64,12 @@ namespace GameWIP::Input::Internal
         Types::BackendKind backend,
         const Status &status,
         std::string_view context,
-        std::optional<Types::DeviceId> device) noexcept
+        std::optional<Types::DeviceId> device,
+        bool recoveredByFallback) noexcept
     {
         if(state_ != nullptr && state_->open)
         {
-            state_->recordBackendFailure(backend, device, context, status);
+            state_->recordBackendFailure(backend, device, context, status, recoveredByFallback);
         }
     }
 

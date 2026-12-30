@@ -84,7 +84,8 @@ namespace GameWIP::Input::Internal
         std::optional<Types::BackendKind> backend,
         std::optional<Types::DeviceId> device,
         std::string_view context,
-        const GameWIP::Status::Types::Status &status) noexcept
+        const GameWIP::Status::Types::Status &status,
+        bool recoveredByFallback) noexcept
     {
         if(status.ok())
         {
@@ -104,7 +105,7 @@ namespace GameWIP::Input::Internal
             const std::string_view recordedMessage =
                 recordedDiagnostic == nullptr ? std::string_view{} : std::string_view{recordedDiagnostic->message};
             if(failure.backend == backend && failure.device == device && failure.context == context && failure.status.code() == status.code() &&
-               nativeCode == recordedNativeCode && message == recordedMessage)
+               failure.recoveredByFallback == recoveredByFallback && nativeCode == recordedNativeCode && message == recordedMessage)
             {
                 ++failure.occurrences;
                 return;
@@ -130,6 +131,7 @@ namespace GameWIP::Input::Internal
                 .context = context,
                 .status = status,
                 .occurrences = 1,
+                .recoveredByFallback = recoveredByFallback,
             });
         }
         catch(const std::bad_alloc &)

@@ -18,5 +18,11 @@ namespace GameWIP::WindowManager::Internal::TestHooks
 
     /// @brief Makes the next Manager Input capture return ResourceBusy once.
     WINDOW_MANAGER_EXPORT void failNextInputCapture() noexcept;
+
+    /// @brief Makes the next Window open fail with ResourceBusy before Desktop creates a native window.
+    WINDOW_MANAGER_EXPORT void failNextWindowOpen() noexcept;
+
+    /// @brief Makes the next Action processor setup return ResourceBusy once.
+    WINDOW_MANAGER_EXPORT void failNextActionProcessor() noexcept;
 } // namespace GameWIP::WindowManager::Internal::TestHooks
 #endif

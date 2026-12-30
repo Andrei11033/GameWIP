@@ -177,7 +177,7 @@ R01 is complete when:
 - [x] The runtime loop can also exit through an explicit action.
 - [x] Once initialized, Logger reports expected runtime startup and lifecycle
   failures.
-- [ ] Assert integration covers engine startup failures.
+- [x] Assert integration covers engine startup failures.
 - [x] Input correctness tests cover deterministic state transitions and
   lifecycle behavior.
 - [x] Correctness tests cover Action mapping and its lifecycle edge cases.

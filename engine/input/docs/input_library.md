@@ -171,7 +171,8 @@ control values. Standard identifiers and lookup helpers live under
 - Backend status describes whether each provider is disabled, enabled,
   unavailable, awaiting attachment, or failed to initialize. Runtime failures do
   not by themselves change provider availability; `System::backendFailures()`
-  reports their backend, status, context, and occurrence count. `System::health()`
+  reports their backend, status, context, occurrence count, and whether an
+  active fallback still supplies the affected input reports. `System::health()`
   retains the total and counts details omitted by the bounded query.
 - The Win32 HID provider consumes asynchronous snapshots from HIDDevice. System
   discovery, interface opens, and descriptor preparation run off the Input
@@ -179,13 +180,15 @@ control values. Standard identifiers and lookup helpers live under
   path applies ready descriptors and reads available reports. When selected, its
   attached-window Raw Input route supplies reports for interfaces Windows will
   not open directly; the HID library parses the descriptor and report bytes for
-  either route. While that route is being prepared, Input retains up to 2048
-  reports with a combined payload limit of 16 MiB and a per-report limit of
-  64 KiB, preserving their arrival order across devices; overflow marks the
-  capture interval incomplete. Each attached-window Raw Input packet is
-  limited to 8 MiB; larger packets are rejected and mark the capture interval
-  incomplete. This does not enable the separate Raw Input keyboard/mouse
-  backend.
+  either route. A failed direct open is marked recovered when the active Raw
+  Input route still supplies that interface's input reports. A
+  device-disconnected read failure remains a disconnect and is not classified
+  as recovered. While that route is being prepared, Input retains up to 2048
+  reports with a combined payload limit of 16 MiB and a per-report limit of 64 KiB, preserving their arrival
+  order across devices; overflow marks the capture interval incomplete. Each
+  attached-window Raw Input packet is limited to 8 MiB. Larger packets are
+  rejected and mark the capture interval incomplete. This does not enable the
+  separate Raw Input keyboard/mouse backend.
 - The optional Win32 Precision Touchpad backend receives the two-finger gesture
   pointer messages Windows exposes to touchpad-capable windows. It reports the
   contacts and positions carried by those messages, and leaves them available

@@ -11,6 +11,8 @@
 #include "desktop/window/events.h"
 #include "desktop/native/win32.h"
 #include "desktop/window.h"
+#include "hid/device/platform/win32/internal/error_mapping.h"
+#include "input/backends/hid/win32/internal/failure_policy.h"
 #include "input/input.h"
 #include "input/query.h"
 #include "input/desktop/attachment.h"
@@ -36,6 +38,72 @@ namespace
     /// ------------------------------------------------------------
     /// Keyboard mapping
     /// ------------------------------------------------------------
+
+    /// @brief Verifies HID fallback classification and unplug error mapping without hardware.
+    void testHidFailurePolicy(TestSupport::Context &context)
+    {
+        namespace HidPolicy = GameWIP::Input::Internal::Backends::Hid::Win32;
+        namespace HidErrors = GameWIP::HID::Platform::Win32::Internal;
+        using Code = GameWIP::Status::Types::Code;
+        using OpenKind = GameWIP::Input::Internal::Backends::Hid::Win32::HidOpenKind;
+        using ReadDisposition = HidPolicy::ReadFailureDisposition;
+
+        const Code sharingViolation = HidErrors::errorCode(ERROR_SHARING_VIOLATION, Code::OpenFailed);
+        static_cast<void>(context.expectEq("Win32 sharing violation remains an open failure", Code::OpenFailed, sharingViolation));
+        static_cast<void>(context.expectTrue(
+            "sharing-violation-style direct open failure is recovered while Raw Input is active",
+            HidPolicy::isRecoveredByRawInputFallback(OpenKind::DeviceConnection, true, sharingViolation)));
+        const Code accessDenied = HidErrors::errorCode(ERROR_ACCESS_DENIED, Code::OpenFailed);
+        static_cast<void>(context.expectEq("Win32 access denied maps to PermissionDenied", Code::PermissionDenied, accessDenied));
+        static_cast<void>(context.expectTrue(
+            "access-denied direct open failure is recovered while Raw Input is active",
+            HidPolicy::isRecoveredByRawInputFallback(OpenKind::DeviceConnection, true, accessDenied)));
+        static_cast<void>(context.expectTrue(
+            "busy direct open failure is recovered while Raw Input is active",
+            HidPolicy::isRecoveredByRawInputFallback(OpenKind::DeviceConnection, true, Code::ResourceBusy)));
+        static_cast<void>(context.expectFalse(
+            "direct open failure is not recovered without an active Raw Input route",
+            HidPolicy::isRecoveredByRawInputFallback(OpenKind::DeviceConnection, false, Code::OpenFailed)));
+        static_cast<void>(context.expectFalse(
+            "Raw Input decoder failure is not classified as an active fallback",
+            HidPolicy::isRecoveredByRawInputFallback(OpenKind::RawInputDecoder, true, Code::OpenFailed)));
+
+        static_cast<void>(context.expectEq(
+            "Win32 device-disconnected error maps to NotFound",
+            Code::NotFound,
+            HidErrors::errorCode(ERROR_DEVICE_NOT_CONNECTED, Code::OpenFailed)));
+        static_cast<void>(context.expectFalse(
+            "device disconnect is never hidden by a stale Raw Input fallback flag",
+            HidPolicy::isRecoveredByRawInputFallback(OpenKind::DeviceConnection, true, Code::NotFound)));
+        static_cast<void>(context.expectEq(
+            "device-disconnected read failure invalidates the device",
+            ReadDisposition::Disconnect,
+            HidPolicy::readFailureDisposition(Code::NotFound)));
+        static_cast<void>(context.expectEq(
+            "temporary empty read retries without invalidating the device",
+            ReadDisposition::Retry,
+            HidPolicy::readFailureDisposition(Code::WouldBlock)));
+        static_cast<void>(context.expectEq(
+            "timed-out read retries without invalidating the device",
+            ReadDisposition::Retry,
+            HidPolicy::readFailureDisposition(Code::TimedOut)));
+        static_cast<void>(context.expectEq(
+            "interrupted read retries without invalidating the device",
+            ReadDisposition::Retry,
+            HidPolicy::readFailureDisposition(Code::Interrupted)));
+        static_cast<void>(context.expectEq(
+            "busy read retries after marking the capture discontinuous",
+            ReadDisposition::RetryAfterDiscontinuity,
+            HidPolicy::readFailureDisposition(Code::ResourceBusy)));
+        static_cast<void>(context.expectEq(
+            "invalid report data is reported without declaring a disconnect",
+            ReadDisposition::InvalidReport,
+            HidPolicy::readFailureDisposition(Code::InvalidData)));
+        static_cast<void>(context.expectEq(
+            "unclassified read failures invalidate the device",
+            ReadDisposition::Disconnect,
+            HidPolicy::readFailureDisposition(Code::ReadFailed)));
+    }
 
     /// @brief Verifies standard and extended Win32 keyboard scan-code mappings.
     void testKeyboardMapping(TestSupport::Context &context)
@@ -465,6 +533,7 @@ namespace GameWIP::Test::InputPlatform
 
     void registerSuites(TestSupport::Runner &runner)
     {
+        runner.runSuite("Win32 HID fallback and disconnect policy", testHidFailurePolicy);
         runner.runSuite("Win32 keyboard scan-code mapping", testKeyboardMapping);
         runner.runSuite("Win32 Desktop attachment", testDesktopAttachment);
         runner.runSuite("Win32 multi-window Desktop attachment", testDesktopMultiWindowAttachment);

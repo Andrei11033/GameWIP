@@ -284,6 +284,10 @@ operating-system exceptions or process termination. A normal-path flush or
 shutdown failure also changes the result to `EXIT_FAILURE`. Undelivered
 operation failures retain their original status on stderr.
 
+CTest runs the executable with deterministic Window open and Main Action
+processor failures. Each case must report the startup failure, return a failure
+exit code, and stop before the Runtime enters its running state.
+
 Runtime messages use the registered area IDs, so the console can group and
 color each subsystem consistently. The default line layout places the padded
 area before the padded severity, followed by the message. Structured records

@@ -214,6 +214,45 @@ namespace
         static_cast<void>(manager.closeAll());
     }
 
+    void testInjectedStartupFailures(TestSupport::Context &context)
+    {
+        WindowManager::Internal::TestHooks::resetFailures();
+
+        Action::MapDefinition definition{
+            .contexts = {{.key = "startup", .activeByDefault = true}},
+            .actions = {{.key = "startup.test", .kind = Action::Types::ActionKind::Button, .contexts = {"startup"}}},
+        };
+        const auto map = Action::Map::create(std::move(definition));
+        if(!context.expectTrue("Action map is created for startup failure validation", map.ok()))
+        {
+            return;
+        }
+
+        WindowManager::Types::Settings settings{};
+        settings.input.enabledBackends.emplace();
+        WindowManager::Manager manager(settings);
+
+        WindowManager::Internal::TestHooks::failNextWindowOpen();
+        const auto failedWindow = manager.openMain(hiddenWindow());
+        static_cast<void>(context.expectTrue(
+            "injected Main open failure is returned before native Window creation",
+            !failedWindow.ok() && failedWindow.status().code() == Code::ResourceBusy));
+
+        WindowManager::Internal::TestHooks::failNextActionProcessor();
+        const auto failedAction = manager.open(
+            WindowManager::Types::WindowRole::Main,
+            hiddenWindow(),
+            WindowManager::Types::ActionSettings{.map = map.value()},
+            WindowManager::Types::InputAttachmentPolicy::None);
+        const bool actionFailureIsReported = failedAction.ok() && failedAction.value().actionFailure.has_value() &&
+                                             failedAction.value().actionFailure->code() == Code::ResourceBusy &&
+                                             !failedAction.value().inputFailure.has_value();
+        static_cast<void>(
+            context.expectTrue("injected Action setup failure remains distinct from Window and Input failure", actionFailureIsReported));
+        WindowManager::Internal::TestHooks::resetFailures();
+        static_cast<void>(manager.closeAll());
+    }
+
     void testMainCloseRequestClosesGroup(TestSupport::Context &context)
     {
         WindowManager::Manager manager;
@@ -424,6 +463,7 @@ namespace GameWIP::Test
         runner.runSuite("Manual close requests", testManualCloseRequests);
         runner.runSuite("Input setup callback", testInputSetupCallback);
         runner.runSuite("Recoverable Input capture failure", testRecoverableInputCaptureFailure);
+        runner.runSuite("Injected startup failures", testInjectedStartupFailures);
         runner.runSuite("Main close policy", testMainCloseRequestClosesGroup);
         runner.runSuite("Owner-thread callbacks", testOwnerThreadAndReentrancy);
         runner.runSuite("Input and Action workers", testActionWorkersAndInputAccess);

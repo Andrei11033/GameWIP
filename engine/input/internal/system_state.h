@@ -321,7 +321,8 @@ namespace GameWIP::Input::Internal
             std::optional<Types::BackendKind> backend,
             std::optional<Types::DeviceId> device,
             std::string_view context,
-            const GameWIP::Status::Types::Status &status) noexcept;
+            const GameWIP::Status::Types::Status &status,
+            bool recoveredByFallback = false) noexcept;
 
         // Device and element lookup
         /// @brief Finds a device descriptor by runtime ID.

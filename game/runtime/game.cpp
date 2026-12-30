@@ -17,6 +17,14 @@
 #include "runtime/window/window_loop.h"
 #include "window_manager/window_manager.h"
 
+#ifndef GAMEWIP_RUNTIME_INTERNAL_TEST_HOOKS
+#define GAMEWIP_RUNTIME_INTERNAL_TEST_HOOKS 0
+#endif
+
+#if GAMEWIP_RUNTIME_INTERNAL_TEST_HOOKS
+#include "window_manager/internal/test_hooks.h"
+#endif
+
 #include "logger/logging.h"
 #include "logger/message_format.h"
 #include "logger/reports.h"
@@ -43,6 +51,36 @@ namespace
     namespace Diagnostics = GameWIP::Game::RuntimeDiagnostics;
     namespace RuntimeInternal = GameWIP::Game::Runtime::Internal;
     using LogArea = GameLogging::Area;
+
+#if GAMEWIP_RUNTIME_INTERNAL_TEST_HOOKS
+    enum class StartupTestFault
+    {
+        None,
+        MainWindowOpen,
+        MainActionProcessor
+    };
+
+    /// @brief Reads the source-tree-only Runtime failure selected by an integration test.
+    [[nodiscard]] StartupTestFault startupTestFault() noexcept
+    {
+        const char *value = std::getenv("GAMEWIP_TEST_RUNTIME_STARTUP_FAULT");
+        if(value == nullptr)
+        {
+            return StartupTestFault::None;
+        }
+
+        const std::string_view fault{value};
+        if(fault == "main_window_open")
+        {
+            return StartupTestFault::MainWindowOpen;
+        }
+        if(fault == "main_action_processor")
+        {
+            return StartupTestFault::MainActionProcessor;
+        }
+        return StartupTestFault::None;
+    }
+#endif
 
     /// ------------------------------------------------------------
     /// Window lifecycle
@@ -244,25 +282,59 @@ namespace
             return EXIT_FAILURE;
         }
 
+#if GAMEWIP_RUNTIME_INTERNAL_TEST_HOOKS
+        const StartupTestFault startupFault = startupTestFault();
+#endif
+
         // Configure the shared Input session before Manager opens it.
         GameWIP::Input::Types::Configuration inputConfiguration;
         inputConfiguration.captureControlStates = true;
         inputConfiguration.captureRawReports = options.inputDebug && Logger::shouldLog(Logger::Types::Level::Trace, LogArea::Input);
         Runtime::RuntimeInput::applyBackendSelection(options, inputConfiguration);
+#if GAMEWIP_RUNTIME_INTERNAL_TEST_HOOKS
+        if(startupFault != StartupTestFault::None)
+        {
+            inputConfiguration.enabledBackends.emplace();
+        }
+#endif
         GameWIP::WindowManager::Types::Settings managerSettings{};
         managerSettings.input = std::move(inputConfiguration);
         managerSettings.inputSetup = &setupRuntimeInput;
         GameWIP::WindowManager::Manager manager(std::move(managerSettings));
 
         GameWIP::WindowManager::Types::ActionSettings mainActions{.map = actions.map()};
+        GameWIP::Desktop::Types::Description mainDescription = Settings::windowDescription(targetMonitor);
+#if GAMEWIP_RUNTIME_INTERNAL_TEST_HOOKS
+        if(startupFault == StartupTestFault::MainActionProcessor)
+        {
+            mainDescription = {};
+            mainDescription.title = "GameWIP Runtime Startup Validation";
+            mainDescription.windowed.clientSize = {320, 200};
+            mainDescription.activation.visible = false;
+            mainDescription.activation.focusable = false;
+        }
+#endif
         GameWIP::Status::Types::Result<GameWIP::WindowManager::Types::OpenResult> openResult = [&]
         {
             GAMEWIP_PROFILE_ZONE("Open borderless fullscreen window", Color::kInitialization);
             // Handle Main close intent so its borrowed ProgressDialog can close before Main is destroyed.
-            return manager.openMain(
-                Settings::windowDescription(targetMonitor),
-                std::move(mainActions),
-                GameWIP::WindowManager::Types::ClosePolicy::Manual);
+#if GAMEWIP_RUNTIME_INTERNAL_TEST_HOOKS
+            if(startupFault == StartupTestFault::MainWindowOpen)
+            {
+                GameWIP::WindowManager::Internal::TestHooks::failNextWindowOpen();
+            }
+            else if(startupFault == StartupTestFault::MainActionProcessor)
+            {
+                GameWIP::WindowManager::Internal::TestHooks::failNextActionProcessor();
+                return manager.open(
+                    GameWIP::WindowManager::Types::WindowRole::Main,
+                    std::move(mainDescription),
+                    std::move(mainActions),
+                    GameWIP::WindowManager::Types::InputAttachmentPolicy::Attach,
+                    GameWIP::WindowManager::Types::ClosePolicy::Manual);
+            }
+#endif
+            return manager.openMain(std::move(mainDescription), std::move(mainActions), GameWIP::WindowManager::Types::ClosePolicy::Manual);
         }();
         if(!openResult.ok())
         {
@@ -273,7 +345,10 @@ namespace
         const GameWIP::Desktop::Types::WindowId mainWindow = openResult.value().window;
         if(openResult.value().inputFailure.has_value())
         {
-            Diagnostics::reportWarning(LogArea::Input, "Input startup or attachment failed; the window remains available", *openResult.value().inputFailure);
+            Diagnostics::reportWarning(
+                LogArea::Input,
+                "Input startup or attachment failed; the window remains available",
+                *openResult.value().inputFailure);
         }
         else
         {

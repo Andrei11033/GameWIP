@@ -2,6 +2,7 @@
 /// @brief Win32 discovery and report transport for HID devices.
 
 #include "hid/device/platform/backend.h"
+#include "hid/device/platform/win32/internal/error_mapping.h"
 #include "hid/device/platform/win32/internal/raw_input_decoder.h"
 #include "hid/descriptor.h"
 #include "hid/report.h"
@@ -47,32 +48,11 @@ namespace GameWIP::HID::Platform
             return Status::withDiagnostic(code, message);
         }
 
-        [[nodiscard]] Code errorCode(DWORD error, Code fallback) noexcept
-        {
-            switch(error)
-            {
-            case ERROR_ACCESS_DENIED:
-            case ERROR_PRIVILEGE_NOT_HELD:
-                return Code::PermissionDenied;
-            case ERROR_FILE_NOT_FOUND:
-            case ERROR_PATH_NOT_FOUND:
-            case ERROR_DEVICE_NOT_CONNECTED:
-                return Code::NotFound;
-            case ERROR_OPERATION_ABORTED:
-                return Code::Interrupted;
-            case ERROR_NOT_ENOUGH_MEMORY:
-            case ERROR_OUTOFMEMORY:
-                return Code::OutOfMemory;
-            default:
-                return fallback;
-            }
-        }
-
         [[nodiscard]] Status nativeFailure(Code fallback, std::string_view operation) noexcept
         {
             const DWORD error = GetLastError();
             return Status::withDiagnostic(
-                errorCode(error, fallback),
+                GameWIP::HID::Platform::Win32::Internal::errorCode(error, fallback),
                 GameWIP::Status::Types::NativeCode{GameWIP::Status::Types::NativeCodeDomain::Win32Error, error},
                 operation);
         }

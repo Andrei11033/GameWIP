@@ -6,6 +6,8 @@
 #include "runtime/diagnostics/input/event_format.h"
 #include "logger/logging.h"
 
+#include <cstdint>
+
 namespace
 {
     namespace Logger = GameWIP::Logger;
@@ -159,13 +161,16 @@ namespace GameWIP::Game::RuntimeDiagnostics
             if(backendFailureResult.ok())
             {
                 bool hasExpectedHidProbeFailure = false;
+                bool hasRecoveredFallbackFailure = false;
                 bool hasOtherBackendFailure = false;
+                std::uint64_t recoveredFallbackOccurrences = 0;
                 for(const GameWIP::Input::Types::BackendFailureInfo &failure : backendFailureResult.value())
                 {
                     Logger::Record record = Logger::record();
                     record.field("status", GameWIP::Status::Types::codeName(failure.status.code()))
                         .field("reason", failure.context)
-                        .field("occurrences", failure.occurrences);
+                        .field("occurrences", failure.occurrences)
+                        .field("recovered_by_fallback", failure.recoveredByFallback);
                     if(failure.backend.has_value())
                     {
                         record.field("backend", GameWIP::Game::RuntimeDiagnostics::InputEventFormat::backend(*failure.backend));
@@ -181,6 +186,12 @@ namespace GameWIP::Game::RuntimeDiagnostics
                     {
                         hasExpectedHidProbeFailure = true;
                         Logger::debug(LogArea::Input, record, "HID interface skipped during discovery");
+                    }
+                    else if(failure.recoveredByFallback)
+                    {
+                        hasRecoveredFallbackFailure = true;
+                        recoveredFallbackOccurrences += failure.occurrences;
+                        Logger::debug(LogArea::Input, record, "HID direct input-report route unavailable; Raw Input fallback remains active");
                     }
                     else
                     {
@@ -202,14 +213,16 @@ namespace GameWIP::Game::RuntimeDiagnostics
                             .field("decoder_failures", health.totalDecoderFailures),
                         "Input session reported failures");
                 }
-                else if(hasExpectedHidProbeFailure)
+                else if(hasExpectedHidProbeFailure || hasRecoveredFallbackFailure)
                 {
                     Logger::debug(
                         LogArea::Input,
                         Logger::record()
                             .field("backend_failures", health.totalBackendFailures)
-                            .field("backend_failure_details_omitted", health.totalBackendFailureDetailsOmitted),
-                        "Input session reported skipped HID interfaces");
+                            .field("backend_failure_details_omitted", health.totalBackendFailureDetailsOmitted)
+                            .field("recovered_hid_fallbacks", recoveredFallbackOccurrences)
+                            .field("has_skipped_hid_interfaces", hasExpectedHidProbeFailure),
+                        "Input session used HID fallbacks or skipped interfaces");
                 }
             }
             else

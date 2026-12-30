@@ -5,6 +5,7 @@
 
 #include "input/internal/backend_writer.h"
 #include "input/backends/hid/win32/backend_policy.h"
+#include "input/backends/hid/win32/internal/failure_policy.h"
 #include "input/internal/provider_registry.h"
 #include "input/internal/system_state.h"
 #include "input/internal/value.h"
@@ -1596,11 +1597,16 @@ namespace GameWIP::Input::Platform::Win32
                 return {};
             }
 
+            const bool recoveredByFallback = Internal::Backends::Hid::Win32::isRecoveredByRawInputFallback(
+                result.kind,
+                existing != provider.devices.end() && existing->rawInputActive,
+                result.status.code());
             writer.recordBackendFailure(
                 Types::BackendKind::Win32Hid,
                 withInterfacePath(result.status, result.device.path),
                 "Failed to initialize or reopen HID interface",
-                existing == provider.devices.end() ? Types::DeviceId{} : existing->inputDevice);
+                existing == provider.devices.end() ? Types::DeviceId{} : existing->inputDevice,
+                recoveredByFallback);
             if(hasPendingRawInputReport(provider, result.device.path) &&
                std::find(provider.rawInputFailedPaths.begin(), provider.rawInputFailedPaths.end(), result.device.path) ==
                    provider.rawInputFailedPaths.end())
@@ -2014,25 +2020,22 @@ namespace GameWIP::Input::Platform::Win32
                     const auto read = device.connection.readInput(device.reportBuffer, std::chrono::milliseconds::zero());
                     if(!read.ok())
                     {
-                        if(read.status().code() == Code::WouldBlock || read.status().code() == Code::TimedOut ||
-                           read.status().code() == Code::Interrupted)
+                        switch(Internal::Backends::Hid::Win32::readFailureDisposition(read.status().code()))
                         {
+                        case Internal::Backends::Hid::Win32::ReadFailureDisposition::Retry:
                             continue;
-                        }
-                        if(read.status().code() == Code::ResourceBusy)
-                        {
+                        case Internal::Backends::Hid::Win32::ReadFailureDisposition::RetryAfterDiscontinuity:
                             writer.markDiscontinuity();
                             continue;
-                        }
-
-                        if(read.status().code() == Code::InvalidData)
-                        {
+                        case Internal::Backends::Hid::Win32::ReadFailureDisposition::InvalidReport:
                             writer.recordInvalidReport(
                                 read.status().code(),
                                 "The HID transport returned an Input report outside its descriptor.",
                                 Types::BackendKind::Win32Hid,
                                 device.inputDevice);
                             continue;
+                        case Internal::Backends::Hid::Win32::ReadFailureDisposition::Disconnect:
+                            break;
                         }
 
                         writer.markDiscontinuity();

@@ -133,7 +133,8 @@ namespace GameWIP::Input::Internal
             Types::BackendKind backend,
             const GameWIP::Status::Types::Status &status,
             std::string_view context,
-            std::optional<Types::DeviceId> device = std::nullopt) noexcept;
+            std::optional<Types::DeviceId> device = std::nullopt,
+            bool recoveredByFallback = false) noexcept;
 
         /// @brief Retains one bounded raw report and its optional decoded HID fields.
         void appendRawReport(

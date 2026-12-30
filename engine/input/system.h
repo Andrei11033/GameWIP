@@ -71,6 +71,7 @@ namespace GameWIP::Input::Types
         std::string_view context{};                  ///< Static explanation owned by the Input implementation.
         GameWIP::Status::Types::Status status{};     ///< Portable cause and optional native diagnostic.
         std::uint64_t occurrences = 0;               ///< Number of matching failures in the session.
+        bool recoveredByFallback = false;            ///< Whether another active route still supplies the affected input reports.
     };
 } // namespace GameWIP::Input::Types
 

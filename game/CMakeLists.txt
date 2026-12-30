@@ -22,8 +22,10 @@ if(GAMEWIP_BUILD_GAME)
             GAMEWIP_STARTUP_TESTS_ENABLED=$<BOOL:${GAMEWIP_ENABLE_STARTUP_TESTS}>
             GAMEWIP_STARTUP_BENCHMARKS_ENABLED=$<BOOL:${GAMEWIP_RUN_BENCHMARKS_AT_STARTUP}>
             GAMEWIP_STANDALONE_BENCHMARKS_ENABLED=$<BOOL:${GAMEWIP_BUILD_BENCHMARKS}>
+            GAMEWIP_RUNTIME_INTERNAL_TEST_HOOKS=$<BOOL:${GAMEWIP_TESTS_REQUIRED}>
             GAMEWIP_RUNTIME_DEFAULT_LOG_LEVEL_INFO=$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>
             GAMEWIP_TRACY_ENABLED=$<BOOL:${GAMEWIP_ENABLE_TRACY}>
+            WINDOW_MANAGER_INTERNAL_TEST_HOOKS=$<BOOL:${GAMEWIP_TESTS_REQUIRED}>
     )
     target_include_directories(GameWIP PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${PROJECT_BINARY_DIR}/generated")
 
@@ -78,6 +80,21 @@ if(GAMEWIP_BUILD_GAME)
             )
         endif()
         set_tests_properties(validation.game.version PROPERTIES TIMEOUT 60)
+        if(GAMEWIP_TESTS_REQUIRED)
+            add_test(
+                NAME validation.game.runtime_startup_failures
+                COMMAND
+                    "${CMAKE_COMMAND}" "-DEXECUTABLE=$<TARGET_FILE:GameWIP>" -P
+                    "${PROJECT_SOURCE_DIR}/cmake/TestGameWIPRuntimeStartup.cmake"
+            )
+            set_tests_properties(
+                validation.game.runtime_startup_failures
+                PROPERTIES
+                    LABELS "validation;runtime"
+                    TIMEOUT 120
+                    WORKING_DIRECTORY "$<TARGET_FILE_DIR:GameWIP>"
+            )
+        endif()
     endif()
 endif()
 
