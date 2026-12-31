@@ -278,10 +278,6 @@ namespace GameWIP::Terminal::Internal
             return {};
         }
 
-        if(mode == Types::Style::Mode::Never)
-        {
-            return {};
-        }
         Types::Output::CapabilitiesResult capabilities = Platform::getOutputCapabilities(stream);
 
         if(capabilities.ok())

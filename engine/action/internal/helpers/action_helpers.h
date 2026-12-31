@@ -10,6 +10,8 @@
 
 namespace GameWIP::Action::Internal::Helpers
 {
+    inline constexpr std::size_t kMaximumChordControls = 32;
+
     // Map and profile lookup
     [[nodiscard]] std::optional<std::size_t> actionIndex(const MapState &map, std::string_view key) noexcept;
     [[nodiscard]] std::optional<std::size_t> contextIndex(const MapState &map, std::string_view key) noexcept;

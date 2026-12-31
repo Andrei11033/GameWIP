@@ -15,8 +15,6 @@ namespace GameWIP::Action::Internal::Helpers
         using GameWIP::Status::Types::Code;
         using GameWIP::Status::Types::Status;
 
-        constexpr std::size_t kMaximumChordControls = 32;
-
         [[nodiscard]] bool validKey(std::string_view key) noexcept
         {
             return !key.empty() && !key.contains('\0');

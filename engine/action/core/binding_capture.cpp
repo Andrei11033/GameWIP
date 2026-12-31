@@ -29,8 +29,8 @@ namespace GameWIP::Action
         using CaptureMode = Internal::BindingCaptureMode;
         using CapturedAxis = Internal::CapturedAxisRuntime;
         using CapturedControl = Internal::CapturedControlRuntime;
-        constexpr std::size_t kMaximumChordControls = 32;
-        constexpr std::size_t kUnassignedSelector = kMaximumChordControls;
+        using Helpers::kMaximumChordControls;
+        constexpr std::size_t kUnassignedSelector = Helpers::kMaximumChordControls;
 
         [[nodiscard]] Status failure(Code code) noexcept
         {

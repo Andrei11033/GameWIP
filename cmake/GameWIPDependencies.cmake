@@ -27,10 +27,6 @@ endif()
 
 set(GAMEWIP_DEPENDENCY_CACHE_DIR "${_gamewip_default_dependency_cache}" CACHE PATH "GameWIP local dependency cache")
 
-# Drop cache metadata from the removed default-path migration.
-unset(GAMEWIP_DEPENDENCY_CACHE_DIR_AUTO_DEFAULT CACHE)
-unset(GAMEWIP_DEPENDENCY_CACHE_DEFAULT CACHE)
-
 unset(_gamewip_default_dependency_cache)
 unset(_gamewip_cache_root)
 
@@ -248,7 +244,6 @@ function(gamewip_make_dependency_available DEPENDENCY_NAME)
     gamewip_get_dependency("${DEPENDENCY_NAME}" _repository _commit _cache_directory)
 
     string(TOUPPER "${DEPENDENCY_NAME}" _dependency_upper)
-    string(TOLOWER "${DEPENDENCY_NAME}" _dependency_lower)
 
     if(GAMEWIP_DEPENDENCY_CACHE_DIR)
         set(_expected_source_directory "${_gamewip_fetchcontent_root}/${_cache_directory}-src")

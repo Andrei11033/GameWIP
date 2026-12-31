@@ -3,6 +3,7 @@
 
 #include "desktop/internal/desktop_test_hooks.h"
 #include "desktop/platform/window.h"
+#include "desktop/platform/win32/internal/com.h"
 #include "desktop/platform/win32/internal/compat.h"
 #include "desktop/platform/win32/internal/display_config.h"
 #include "desktop/platform/win32/internal/window_backend.h"
@@ -26,53 +27,6 @@ namespace GameWIP::Desktop::Platform
 
     namespace
     {
-        /// @brief Owns a COM interface returned by a DXGI query.
-        template <typename Interface> class ComReference final
-        {
-        public:
-            ComReference() noexcept = default;
-            ~ComReference() noexcept
-            {
-                reset();
-            }
-
-            ComReference(const ComReference &) = delete;
-            ComReference &operator=(const ComReference &) = delete;
-
-            [[nodiscard]] Interface *get() const noexcept
-            {
-                return value;
-            }
-
-            [[nodiscard]] Interface **put() noexcept
-            {
-                reset();
-                return &value;
-            }
-
-            void reset() noexcept
-            {
-                if(value != nullptr)
-                {
-                    value->Release();
-                    value = nullptr;
-                }
-            }
-
-            [[nodiscard]] Interface *operator->() const noexcept
-            {
-                return value;
-            }
-
-            [[nodiscard]] explicit operator bool() const noexcept
-            {
-                return value != nullptr;
-            }
-
-        private:
-            Interface *value = nullptr;
-        };
-
         struct DisplayColorFactoryState
         {
             // Explicit cleanup keeps DXGI Release calls inside an active Desktop
@@ -109,7 +63,7 @@ namespace GameWIP::Desktop::Platform
 
             for(UINT adapterIndex = 0;; ++adapterIndex)
             {
-                ComReference<IDXGIAdapter1> adapter;
+                ComPtr<IDXGIAdapter1> adapter;
                 const HRESULT adapterResult = displayColorFactory.factory->EnumAdapters1(adapterIndex, adapter.put());
 
                 if(adapterResult == DXGI_ERROR_NOT_FOUND)
@@ -124,7 +78,7 @@ namespace GameWIP::Desktop::Platform
 
                 for(UINT outputIndex = 0;; ++outputIndex)
                 {
-                    ComReference<IDXGIOutput> output;
+                    ComPtr<IDXGIOutput> output;
                     const HRESULT outputResult = adapter->EnumOutputs(outputIndex, output.put());
 
                     if(outputResult == DXGI_ERROR_NOT_FOUND)
@@ -144,7 +98,7 @@ namespace GameWIP::Desktop::Platform
                         continue;
                     }
 
-                    ComReference<IDXGIOutput6> output6;
+                    ComPtr<IDXGIOutput6> output6;
 
                     if(FAILED(output->QueryInterface(IID_IDXGIOutput6, reinterpret_cast<void **>(output6.put()))))
                     {
