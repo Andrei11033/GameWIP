@@ -3,15 +3,17 @@
 
 #pragma once
 
-#include "test_support/internal/path_text.h"
 #include "test_support/test_support.h"
 #include "terminal/output.h"
 
 #include <array>
 #include <filesystem>
 #include <iostream>
+#include <new>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace GameWIP::Test::Internal::RunnerHelpers
 {
@@ -22,7 +24,20 @@ namespace GameWIP::Test::Internal::RunnerHelpers
     /// @brief Returns a filesystem path as UTF-8 text for validation output.
     [[nodiscard]] inline std::string pathText(const std::filesystem::path &path)
     {
-        return GameWIP::TestSupport::Internal::pathText(path);
+        auto result = GameWIP::TestSupport::pathText(path);
+        if(!result.ok())
+        {
+            if(result.status().code() == GameWIP::Status::Types::Code::OutOfMemory)
+            {
+                throw std::bad_alloc();
+            }
+            if(result.status().code() == GameWIP::Status::Types::Code::SizeLimitExceeded)
+            {
+                throw std::length_error("Path text exceeds the string size limit");
+            }
+            throw std::runtime_error(GameWIP::TestSupport::formatStatus(result.status()));
+        }
+        return std::move(result).value();
     }
 
     /// ------------------------------------------------------------

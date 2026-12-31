@@ -11,6 +11,7 @@
 
 // Include only the selected package's public headers.
 #if defined(GAMEWIP_CONSUMER_Status)
+#include "status/format.h"
 #include "status/result.h"
 #include "status/status.h"
 #elif defined(GAMEWIP_CONSUMER_Unicode)
@@ -105,8 +106,9 @@ namespace GameWIP::Validation
         using GameWIP::Status::Types::Result;
 
         const auto status = GameWIP::Status::Types::Status(Code::Success);
+        const auto formatted = GameWIP::Status::formatStatus(status);
         const auto result = Result<int>::success(7);
-        return status.ok() && result.ok() && result.value() == 7 ? 0 : 1;
+        return status.ok() && formatted.ok() && formatted.value() == "Success" && result.ok() && result.value() == 7 ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_Unicode)
         const GameWIP::Unicode::Types::Version version = GameWIP::Unicode::getStandardVersion();
         const GameWIP::Unicode::Types::Utf8::EncodeResult encoded = GameWIP::Unicode::Utf8::encodeScalar(static_cast<char32_t>(0x1F600));
@@ -186,7 +188,8 @@ namespace GameWIP::Validation
         const auto openStatus = input.open();
         const auto closeStatus = input.close();
         const bool inputClosed = openStatus.ok() && closeStatus.ok() && !input.isOpen();
-        return inputClosed ? 0 : 1;
+        const auto component = GameWIP::Input::Values::component(GameWIP::Input::Types::Value{42.0F}, 0);
+        return inputClosed && component == std::optional<GameWIP::Input::Types::Scalar>{GameWIP::Input::Types::Scalar{42.0F}} ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_InputDesktop)
         GameWIP::Input::Attachment attachment;
         const auto detach = attachment.detach();
@@ -285,6 +288,7 @@ namespace GameWIP::Validation
         const GameWIP::TestSupport::Types::Process::Result childResult =
             GameWIP::TestSupport::Types::Process::Result::success(GameWIP::TestSupport::Types::Process::Execution{});
         const std::string statusText = GameWIP::TestSupport::formatStatus(status);
+        const auto pathText = GameWIP::TestSupport::pathText(std::filesystem::path{"installed"});
         GameWIP::TestSupport::Types::Reporting::Options reportingOptions;
         reportingOptions.writeConsole = false;
         reportingOptions.writeReport = false;
@@ -295,7 +299,8 @@ namespace GameWIP::Validation
         GameWIP::TestSupport::Context context("installed", reportingOptions);
         const auto contextFinalReport = context.finalize();
 
-        const bool processDefaultsAreUsable = status.ok() && statusText == "Success" && childResult.ok() &&
+        const bool processDefaultsAreUsable = status.ok() && statusText == "Success" && pathText.ok() && pathText.value() == "installed" &&
+                                              childResult.ok() &&
                                               childResult.value().outcome == GameWIP::TestSupport::Types::Process::Outcome::NotStarted &&
                                               childResult.value().outputBytes.empty();
         const bool runnerReportingIsDisabled = runnerInitialReport.state == GameWIP::TestSupport::Types::Reporting::SinkState::Disabled &&

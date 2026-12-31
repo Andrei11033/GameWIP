@@ -7,6 +7,19 @@ void testFileHelpers(TestSupport::Context &context, const std::filesystem::path 
     TestSupport::ScopedProcessState processState;
     static_cast<void>(context.expectTrue("Process-state scope construction succeeds", processState.status().ok()));
 
+    const auto pathText = TestSupport::pathText(std::filesystem::path{u8"caf\u00e9"});
+    static_cast<void>(context.expectTrue("Path text preserves non-ASCII names", pathText.ok() && pathText.value() == "caf\xc3\xa9"));
+#if defined(_WIN32)
+    const auto invalidPath = TestSupport::pathText(std::filesystem::path{std::wstring(1, static_cast<wchar_t>(0xD800))});
+    static_cast<void>(context.expectTrue(
+        "Invalid native path reports conversion failure",
+        !invalidPath.ok() && invalidPath.status().code() == GameWIP::Status::Types::Code::EncodingFailed));
+#else
+    const std::string nativeBytes{"\xff", 1};
+    const auto rawPath = TestSupport::pathText(std::filesystem::path{nativeBytes});
+    static_cast<void>(context.expectTrue("Native path bytes remain unchanged", rawPath.ok() && rawPath.value() == nativeBytes));
+#endif
+
     // Exercise file creation, content queries, and cleanup.
     const std::filesystem::path path = root / "files" / "sample.txt";
     static_cast<void>(context.expectTrue("writeTextFile succeeds", TestSupport::writeTextFile(path, "alpha beta alpha beta").ok()));

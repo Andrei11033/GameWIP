@@ -5,6 +5,7 @@
 
 #include "input/internal/control_identity.h"
 #include "input/internal/value.h"
+#include "input/value.h"
 
 #include <algorithm>
 #include <cmath>
@@ -231,7 +232,7 @@ namespace GameWIP::Input::Types
 
                 if(state.reporting == ReportingMode::Relative)
                 {
-                    const std::optional<Scalar> current = Internal::component(state.value, componentIndex);
+                    const std::optional<Scalar> current = Values::component(state.value, componentIndex);
                     if(current.has_value())
                     {
                         summary.delta = *current;
@@ -240,7 +241,7 @@ namespace GameWIP::Input::Types
                     continue;
                 }
 
-                const std::optional<Scalar> current = Internal::component(state.value, componentIndex);
+                const std::optional<Scalar> current = Values::component(state.value, componentIndex);
                 if(current.has_value())
                 {
                     summary.delta = zeroLike(*current);
@@ -285,7 +286,7 @@ namespace GameWIP::Input::Types
                     {
                         summary.baselineCaptured = true;
                         const std::optional<Scalar> baseline =
-                            elementEvent->previousKnown ? Internal::component(elementEvent->previousValue, componentIndex) : std::nullopt;
+                            elementEvent->previousKnown ? Values::component(elementEvent->previousValue, componentIndex) : std::nullopt;
                         if(baseline.has_value())
                         {
                             summary.delta = *baseline;
@@ -302,8 +303,8 @@ namespace GameWIP::Input::Types
                         continue;
                     }
 
-                    const std::optional<Scalar> previous = Internal::component(elementEvent->previousValue, componentIndex);
-                    const std::optional<Scalar> current = Internal::component(elementEvent->value, componentIndex);
+                    const std::optional<Scalar> previous = Values::component(elementEvent->previousValue, componentIndex);
+                    const std::optional<Scalar> current = Values::component(elementEvent->value, componentIndex);
                     if(previous.has_value() && current.has_value() && *previous != *current)
                     {
                         ++summary.changeCount;
@@ -330,7 +331,7 @@ namespace GameWIP::Input::Types
                     for(std::size_t componentIndex = 0; componentIndex < componentTotalForState; ++componentIndex)
                     {
                         ComponentChangeSummary &summary = componentChanges_[offset + componentIndex];
-                        const std::optional<Scalar> delta = Internal::component(elementEvent->value, componentIndex);
+                        const std::optional<Scalar> delta = Values::component(elementEvent->value, componentIndex);
                         if(delta.has_value() && nonzero(*delta))
                         {
                             ++summary.changeCount;
@@ -361,7 +362,7 @@ namespace GameWIP::Input::Types
                     continue;
                 }
 
-                const std::optional<Scalar> current = Internal::component(state.value, componentIndex);
+                const std::optional<Scalar> current = Values::component(state.value, componentIndex);
                 if(!current.has_value())
                 {
                     summary.deltaKnown = false;
@@ -431,7 +432,7 @@ namespace GameWIP::Input::Types
     std::optional<Scalar> Frame::component(ComponentId id) const noexcept
     {
         const Value *current = value(id.element);
-        return current == nullptr ? std::nullopt : Internal::component(*current, id.index);
+        return current == nullptr ? std::nullopt : Values::component(*current, id.index);
     }
 
     bool Frame::wasChanged(ElementId id) const noexcept

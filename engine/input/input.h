@@ -5,6 +5,7 @@
 
 #include "input/types.h"
 #include "input/standard.h"
+#include "input/value.h"
 #include "input/frame.h"
 #include "input/query.h"
 #include "input/system.h"

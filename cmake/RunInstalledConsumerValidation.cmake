@@ -91,6 +91,7 @@ set(expected_gamewip_headers
     io/io.h
     io/stream.h
     io/transfer.h
+    status/format.h
     status/result.h
     status/status.h
     logger/config.h
@@ -165,6 +166,7 @@ set(expected_gamewip_headers
     input/synthetic.h
     input/system.h
     input/types.h
+    input/value.h
     action/action.h
     action/types.h
     action/action_export.h

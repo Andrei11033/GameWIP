@@ -166,6 +166,9 @@ control values. Standard identifiers and lookup helpers live under
   exposes current source-scale state, and `Frame::sourceEvents()` preserves
   individual source reports, only when `Configuration::captureSourceDetails`
   is enabled.
+- `Values::component` returns an available numeric component in its original
+  scalar type. Spatial position components precede orientation components;
+  invalid spatial parts, Boolean values, and out-of-range indices have no component.
 - Decoder-authored elements identify their author with a compact
   `ElementInfo::decoder`; use `System::decoderName` to resolve its registered name.
 - Backend status describes whether each provider is disabled, enabled,

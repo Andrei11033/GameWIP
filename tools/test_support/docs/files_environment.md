@@ -34,6 +34,9 @@ parent-directory creation and before a truncating destination open. Existing des
 - `fileExists()` returns successful false for absence, successful true for existence, and failed status for an inspection error.
 - `fileContains()` requires a successful strict-text read; an empty substring succeeds only when that read succeeds.
 - `countFileOccurrences()` counts non-overlapping matches. Empty search text produces successful zero only after a successful read.
+- `pathText()` converts a native path using `std::filesystem::path::u8string()` and
+  reports conversion failures. On systems with arbitrary native path bytes, its
+  output is not necessarily valid UTF-8.
 - `createDirectories()` treats an empty path and an already-existing directory tree as successful no-ops.
 - `removeIfExists()` treats absence as success and reports removal errors instead of collapsing them into successful cleanup.
 

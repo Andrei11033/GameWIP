@@ -16,6 +16,7 @@ endfunction()
 gamewip_add_public_header_check(BaseCheckedArithmetic base_checked_arithmetic_header.cpp GameWIP::Base)
 gamewip_add_public_header_check(Status status_status_header.cpp GameWIP::Status)
 gamewip_add_public_header_check(StatusResult status_result_header.cpp GameWIP::Status)
+gamewip_add_public_header_check(StatusFormat status_format_header.cpp GameWIP::Status)
 
 # ------------------------------------------------------------
 # Unicode and IO
@@ -117,6 +118,7 @@ gamewip_add_public_header_check(DesktopShellRegistration desktop_shell_registrat
 gamewip_add_public_header_check(InputDecoder input_decoder_header.cpp GameWIP::Input)
 gamewip_add_public_header_check(Input input_header.cpp GameWIP::Input)
 gamewip_add_public_header_check(InputTypes input_types_header.cpp GameWIP::Input)
+gamewip_add_public_header_check(InputValue input_value_header.cpp GameWIP::Input)
 gamewip_add_public_header_check(InputStandard input_standard_header.cpp GameWIP::Input)
 gamewip_add_public_header_check(InputFrame input_frame_header.cpp GameWIP::Input)
 gamewip_add_public_header_check(InputQuery input_query_header.cpp GameWIP::Input)

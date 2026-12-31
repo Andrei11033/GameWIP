@@ -29,6 +29,46 @@ namespace
     namespace TestSupport = GameWIP::TestSupport;
 
     /// ------------------------------------------------------------
+    /// Typed value components
+    /// ------------------------------------------------------------
+
+    void testValueComponents(TestSupport::Context &context)
+    {
+        using namespace Input::Types;
+        const Value scalar{std::uint64_t{9007199254740993ULL}};
+        const auto unsignedComponent = Input::Values::component(scalar, 0);
+        static_cast<void>(context.expectTrue(
+            "component retains the full unsigned scalar",
+            unsignedComponent == std::optional<Scalar>{Scalar{std::uint64_t{9007199254740993ULL}}}));
+        static_cast<void>(context.expectFalse("scalar has no second component", Input::Values::component(scalar, 1).has_value()));
+        static_cast<void>(context.expectFalse("Boolean is not numeric", Input::Values::component(Value{true}, 0).has_value()));
+        static_cast<void>(context.expectFalse("empty value is not numeric", Input::Values::component(Value{}, 0).has_value()));
+
+        const Value vector{Vector3I64{-5, 6, 7}};
+        static_cast<void>(context.expectTrue(
+            "vector preserves component type and order",
+            Input::Values::component(vector, 1) == std::optional<Scalar>{Scalar{std::int64_t{6}}}));
+        static_cast<void>(context.expectFalse("vector rejects out-of-range index", Input::Values::component(vector, 3).has_value()));
+        const Value rotation{QuaternionF32{1.0F, 2.0F, 3.0F, 4.0F}};
+        static_cast<void>(context.expectTrue(
+            "quaternion exposes its fourth component",
+            Input::Values::component(rotation, 3) == std::optional<Scalar>{Scalar{4.0F}}));
+
+        Spatial spatial{.position = {1.0, 2.0, 3.0}, .orientation = {4.0, 5.0, 6.0, 7.0}, .positionValid = true};
+        static_cast<void>(context.expectTrue(
+            "valid spatial position is available",
+            Input::Values::component(Value{spatial}, 2) == std::optional<Scalar>{Scalar{3.0}}));
+        static_cast<void>(context.expectFalse("invalid orientation is unavailable", Input::Values::component(Value{spatial}, 3).has_value()));
+        spatial.positionValid = false;
+        spatial.orientationValid = true;
+        static_cast<void>(context.expectFalse("invalid position is unavailable", Input::Values::component(Value{spatial}, 0).has_value()));
+        static_cast<void>(context.expectTrue(
+            "valid spatial orientation follows position",
+            Input::Values::component(Value{spatial}, 6) == std::optional<Scalar>{Scalar{7.0}}));
+        static_cast<void>(context.expectFalse("spatial rejects out-of-range index", Input::Values::component(Value{spatial}, 7).has_value()));
+    }
+
+    /// ------------------------------------------------------------
     /// Portable session and synthetic input
     /// ------------------------------------------------------------
 
@@ -1327,6 +1367,7 @@ namespace GameWIP::Test
         const TestSupport::Types::Reporting::Options reportOptions = Internal::RunnerHelpers::makeReportingOptions(options);
 
         TestSupport::Runner runner(reportOptions);
+        runner.runSuite("Input value components", testValueComponents);
         runner.runSuite("Input system lifecycle", testSystemLifecycle);
         runner.runSuite("Synthetic input source", testSyntheticSource);
         runner.runSuite("Input decoder source grouping", InputGroupTests::testSourceGrouping);

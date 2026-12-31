@@ -4,6 +4,7 @@
 #include "action/internal/helpers/action_helpers.h"
 
 #include "input/query.h"
+#include "input/value.h"
 
 #include <algorithm>
 #include <type_traits>
@@ -120,92 +121,17 @@ namespace GameWIP::Action::Internal::Helpers
 
     std::optional<double> numericComponent(const Input::Types::Value &value, std::uint8_t index) noexcept
     {
+        const auto component = Input::Values::component(value, index);
+        if(!component.has_value())
+        {
+            return std::nullopt;
+        }
         return std::visit(
-            [index](const auto &sample) -> std::optional<double>
+            [](const auto sample)
             {
-                using Sample = std::decay_t<decltype(sample)>;
-                if constexpr(
-                    std::is_same_v<Sample, std::int64_t> || std::is_same_v<Sample, std::uint64_t> || std::is_same_v<Sample, float> ||
-                    std::is_same_v<Sample, double>)
-                {
-                    return index == 0 ? std::optional<double>{static_cast<double>(sample)} : std::nullopt;
-                }
-                else if constexpr(
-                    std::is_same_v<Sample, Input::Types::Vector2I64> || std::is_same_v<Sample, Input::Types::Vector2U64> ||
-                    std::is_same_v<Sample, Input::Types::Vector2F32> || std::is_same_v<Sample, Input::Types::Vector2F64>)
-                {
-                    if(index == 0)
-                    {
-                        return static_cast<double>(sample.x);
-                    }
-                    return index == 1 ? std::optional<double>{static_cast<double>(sample.y)} : std::nullopt;
-                }
-                else if constexpr(
-                    std::is_same_v<Sample, Input::Types::Vector3I64> || std::is_same_v<Sample, Input::Types::Vector3U64> ||
-                    std::is_same_v<Sample, Input::Types::Vector3F32> || std::is_same_v<Sample, Input::Types::Vector3F64>)
-                {
-                    if(index == 0)
-                    {
-                        return static_cast<double>(sample.x);
-                    }
-                    if(index == 1)
-                    {
-                        return static_cast<double>(sample.y);
-                    }
-                    return index == 2 ? std::optional<double>{static_cast<double>(sample.z)} : std::nullopt;
-                }
-                else if constexpr(std::is_same_v<Sample, Input::Types::QuaternionF32> || std::is_same_v<Sample, Input::Types::QuaternionF64>)
-                {
-                    switch(index)
-                    {
-                    case 0:
-                        return static_cast<double>(sample.x);
-                    case 1:
-                        return static_cast<double>(sample.y);
-                    case 2:
-                        return static_cast<double>(sample.z);
-                    case 3:
-                        return static_cast<double>(sample.w);
-                    default:
-                        return std::nullopt;
-                    }
-                }
-                else if constexpr(std::is_same_v<Sample, Input::Types::Spatial>)
-                {
-                    if(index < 3 && sample.positionValid)
-                    {
-                        switch(index)
-                        {
-                        case 0:
-                            return sample.position.x;
-                        case 1:
-                            return sample.position.y;
-                        default:
-                            return sample.position.z;
-                        }
-                    }
-                    if(index >= 3 && index < 7 && sample.orientationValid)
-                    {
-                        switch(index - 3)
-                        {
-                        case 0:
-                            return sample.orientation.x;
-                        case 1:
-                            return sample.orientation.y;
-                        case 2:
-                            return sample.orientation.z;
-                        default:
-                            return sample.orientation.w;
-                        }
-                    }
-                    return std::nullopt;
-                }
-                else
-                {
-                    return std::nullopt;
-                }
+                return static_cast<double>(sample);
             },
-            value);
+            *component);
     }
 
     // ------------------------------------------------------------

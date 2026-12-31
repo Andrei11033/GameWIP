@@ -4,6 +4,7 @@
 #include "validation/tests/status/status_test.h"
 
 #include "status/result.h"
+#include "status/format.h"
 #include "test_support/test_support.h"
 #include "validation/tests/internal/helpers/runner_helpers.h"
 

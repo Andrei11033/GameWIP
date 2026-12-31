@@ -16,6 +16,10 @@ unvalidated, and unstable for parsing. Code-only statuses allocate no
 diagnostic storage. Requested details are immutable and shared when copied. If
 detail allocation fails, the portable code remains and the detail is omitted.
 
+For optional human-readable diagnostics, include `status/format.h` and call
+`Status::formatStatus`. It returns a checked result, may allocate, and its output
+is not a machine-readable serialization.
+
 ```cpp
 using GameWIP::Status::Types::Code;
 using GameWIP::Status::Types::Status;

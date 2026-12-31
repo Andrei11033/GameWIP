@@ -3,8 +3,13 @@
 
 #include "test_support/types.h"
 
+#include "status/format.h"
+
 #include <format>
+#include <new>
+#include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace GameWIP::TestSupport
 {
@@ -14,27 +19,20 @@ namespace GameWIP::TestSupport
 
     std::string formatStatus(const Types::Status &status)
     {
-        using GameWIP::Status::Types::codeName;
-        using GameWIP::Status::Types::nativeCodeDomainName;
-
-        std::string formatted(codeName(status.code()));
-        const GameWIP::Status::Types::Diagnostic *diagnostic = status.diagnostic();
-
-        if(diagnostic == nullptr)
+        auto result = GameWIP::Status::formatStatus(status);
+        if(result.ok())
         {
-            return formatted;
+            return std::move(result).value();
         }
-
-        if(diagnostic->nativeCode)
+        // Preserve the existing throwing TestSupport formatting interface.
+        if(result.status().code() == GameWIP::Status::Types::Code::OutOfMemory)
         {
-            formatted += std::format(" (nativeCode={}:{})", nativeCodeDomainName(diagnostic->nativeCode->domain), diagnostic->nativeCode->value);
+            throw std::bad_alloc();
         }
-
-        if(!diagnostic->message.empty())
+        if(result.status().code() == GameWIP::Status::Types::Code::SizeLimitExceeded)
         {
-            formatted += std::format(" ({})", diagnostic->message);
+            throw std::length_error("Status formatting exceeded the string size limit");
         }
-
-        return formatted;
+        throw std::format_error("Status formatting failed");
     }
 } // namespace GameWIP::TestSupport

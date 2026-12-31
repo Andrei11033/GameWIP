@@ -18,7 +18,7 @@ target_sources(
         FILE_SET public_headers
             TYPE HEADERS
             BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/.."
-            FILES "${CMAKE_CURRENT_SOURCE_DIR}/status.h" "${CMAKE_CURRENT_SOURCE_DIR}/result.h"
+            FILES "${CMAKE_CURRENT_SOURCE_DIR}/status.h" "${CMAKE_CURRENT_SOURCE_DIR}/result.h" "${CMAKE_CURRENT_SOURCE_DIR}/format.h"
 )
 
 target_include_directories(Status INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
@@ -32,7 +32,7 @@ if(GAMEWIP_BUILD_DOCS AND COMMAND gamewip_register_doxygen_library)
     gamewip_register_doxygen_library(
         NAME Status
         PAGE_ID status
-        PUBLIC_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/status.h" "${CMAKE_CURRENT_SOURCE_DIR}/result.h"
+        PUBLIC_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/status.h" "${CMAKE_CURRENT_SOURCE_DIR}/result.h" "${CMAKE_CURRENT_SOURCE_DIR}/format.h"
         DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"
     )
 endif()

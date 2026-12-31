@@ -82,8 +82,13 @@ namespace GameWIP::TestSupport
     };
 
     /// ------------------------------------------------------------
-    /// UTF-8 text files
+    /// Path text and UTF-8 files
     /// ------------------------------------------------------------
+
+    /// @brief Converts a native filesystem path to the byte representation produced by path::u8string().
+    /// @return Path text or an OutOfMemory, SizeLimitExceeded, or EncodingFailed status.
+    /// @note Native paths that permit arbitrary bytes may produce text that is not valid UTF-8.
+    [[nodiscard]] Types::TextResult pathText(const std::filesystem::path &path) noexcept;
 
     /// @brief Reads one complete file as strict UTF-8 text.
     /// @return Status plus valid UTF-8 text. Encoding failure may preserve the complete valid prefix.

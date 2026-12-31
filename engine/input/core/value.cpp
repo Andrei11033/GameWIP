@@ -1,7 +1,8 @@
 /// @file value.cpp
-/// @brief Implements private value helpers for the portable Input system.
+/// @brief Implements typed value access and private Input value helpers.
 
 #include "input/internal/value.h"
+#include "input/value.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +12,8 @@
 
 namespace GameWIP::Input::Internal
 {
+    using Values::component;
+
     namespace
     {
         [[nodiscard]] std::optional<long double> numericScalar(const Types::Scalar &value) noexcept
@@ -401,7 +404,10 @@ namespace GameWIP::Input::Internal
         const std::optional<double> z = normalizedComponent(value, element, 2);
         return z.has_value() ? Types::Value{Types::Vector3F64{*x, *y, *z}} : value;
     }
+} // namespace GameWIP::Input::Internal
 
+namespace GameWIP::Input::Values
+{
     std::optional<Types::Scalar> component(const Types::Value &value, std::size_t index) noexcept
     {
         return std::visit(
@@ -536,7 +542,10 @@ namespace GameWIP::Input::Internal
             },
             value);
     }
+} // namespace GameWIP::Input::Values
 
+namespace GameWIP::Input::Internal
+{
     /// ------------------------------------------------------------
     /// Relative accumulation
     /// ------------------------------------------------------------

@@ -47,8 +47,14 @@ void testStatusDetails(TestSupport::Context &context)
     static_cast<void>(context.expectFalse("Code-only failure is not successful", codeOnly.ok()));
     static_cast<void>(context.expectEq("Code-only failure preserves its code", Code::NotFound, codeOnly.code()));
     static_cast<void>(context.expectTrue("Code-only status has no allocated detail", codeOnly.diagnostic() == nullptr));
+    const auto formattedCode = StatusLib::formatStatus(codeOnly);
+    static_cast<void>(context.expectTrue("Code-only status formats without details", formattedCode.ok() && formattedCode.value() == "NotFound"));
 
     const Status messageStatus = Status::withDiagnostic(Code::ReadFailed, "reading settings failed");
+    const auto formattedMessage = StatusLib::formatStatus(messageStatus);
+    static_cast<void>(context.expectTrue(
+        "Message-only status formats its detail",
+        formattedMessage.ok() && formattedMessage.value() == "ReadFailed (reading settings failed)"));
     static_cast<void>(context.expectEq("Message diagnostic preserves status code", Code::ReadFailed, messageStatus.code()));
     static_cast<void>(context.expectTrue("Message diagnostic is present", messageStatus.diagnostic() != nullptr));
     if(messageStatus.diagnostic() != nullptr)
@@ -60,6 +66,10 @@ void testStatusDetails(TestSupport::Context &context)
 
     const NativeCode nativeCode{.domain = NativeCodeDomain::Errno, .value = 5};
     const Status nativeStatus = Status::withDiagnostic(Code::OpenFailed, nativeCode, "open failed");
+    const auto formattedNative = StatusLib::formatStatus(nativeStatus);
+    static_cast<void>(context.expectTrue(
+        "Status formatting includes native code and message",
+        formattedNative.ok() && formattedNative.value() == "OpenFailed (nativeCode=Errno:5) (open failed)"));
     static_cast<void>(context.expectEq("Native detail preserves portable code", Code::OpenFailed, nativeStatus.code()));
     if(nativeStatus.diagnostic() != nullptr && nativeStatus.diagnostic()->nativeCode.has_value())
     {

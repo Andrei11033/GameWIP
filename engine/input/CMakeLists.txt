@@ -36,6 +36,7 @@ set(INPUT_PUBLIC_HEADERS
     "${CMAKE_CURRENT_SOURCE_DIR}/synthetic.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/system.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/types.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/value.h"
 )
 
 add_subdirectory(core)

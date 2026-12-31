@@ -31,12 +31,6 @@ namespace GameWIP::Input::Internal
     /// @return `true` when the alternative and kind match.
     [[nodiscard]] bool hasValueKind(const Types::Value &value, Types::ValueKind kind) noexcept;
 
-    /// @brief Extracts one numeric component from a scalar or vector value.
-    /// @param value Value to inspect.
-    /// @param index Component index.
-    /// @return Numeric component, or no value when the kind or index is unsupported.
-    [[nodiscard]] std::optional<Types::Scalar> component(const Types::Value &value, std::size_t index) noexcept;
-
     /// @brief Returns the logical-frame presentation, applying declared normalization when available.
     /// @details Relative values, physical measurements, and values without a supported transform remain unchanged.
     [[nodiscard]] Types::Value logicalValue(const Types::Value &value, const Types::ElementInfo &element) noexcept;
