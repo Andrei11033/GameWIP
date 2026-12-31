@@ -9,5 +9,9 @@ Unicode 18.0.0 Data Files copyright Unicode, Inc. The source data is licensed
 under Unicode License v3 (SPDX Unicode-3.0). See:
 https://www.unicode.org/license.txt
 
+The generated HID usage-name table under foundation/hid is derived from the
+USB Implementers Forum HID Usage Tables 1.7 and its embedded data:
+https://www.usb.org/document-library/hid-usage-tables-17
+
 Third-party dependencies under external/ retain their corresponding licenses
 and notices.
