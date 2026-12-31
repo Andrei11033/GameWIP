@@ -85,6 +85,19 @@ function Invoke-GameWipEditorIntegrationRemoval
     }
 }
 
+function Invoke-GameWipRecordedEditorExtensionsRemoval
+{
+    param([object[]]$Extensions = @())
+
+    if (Test-GameWipSetupCommand -Name code)
+    {
+        foreach ($extension in @($Extensions | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) }))
+        {
+            Invoke-GameWipSetupNative -FilePath code -ArgumentList @('--uninstall-extension', $extension) -AllowedExitCodes @(0, 1) | Out-Null
+        }
+    }
+}
+
 # ------------------------------------------------------------
 # Build uninstall request
 # ------------------------------------------------------------

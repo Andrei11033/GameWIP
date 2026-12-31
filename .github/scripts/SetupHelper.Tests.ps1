@@ -298,6 +298,47 @@ finally
     Remove-Variable -Name TestSetupHostPlatform -Scope Script -ErrorAction SilentlyContinue
 }
 
+# Recorded editor extension cleanup must not invoke VS Code when it is unavailable.
+$originalSetupCommandCheck = (Get-Command Test-GameWipSetupCommand).ScriptBlock
+$originalSetupNative = (Get-Command Invoke-GameWipSetupNative).ScriptBlock
+
+try
+{
+    $script:UninstallTestCodeAvailable = $true
+    $script:UninstallTestInvocations = @()
+    Set-Item -Path function:Test-GameWipSetupCommand -Value { param($Name) return $script:UninstallTestCodeAvailable }
+    Set-Item -Path function:Invoke-GameWipSetupNative -Value {
+        param($FilePath, $ArgumentList, $AllowedExitCodes)
+        $script:UninstallTestInvocations += [pscustomobject]@{
+            FilePath = $FilePath
+            Arguments = @($ArgumentList)
+            AllowedExitCodes = @($AllowedExitCodes)
+        }
+    }
+
+    Invoke-GameWipRecordedEditorExtensionsRemoval -Extensions @('publisher.first', '', '  ', $null, 'publisher.second')
+    if ($script:UninstallTestInvocations.Count -ne 2 -or
+        @($script:UninstallTestInvocations | Where-Object { $_.FilePath -cne 'code' -or ($_.AllowedExitCodes -join ',') -cne '0,1' }).Count -ne 0 -or
+        ($script:UninstallTestInvocations[0].Arguments -join ' ') -cne '--uninstall-extension publisher.first' -or
+        ($script:UninstallTestInvocations[1].Arguments -join ' ') -cne '--uninstall-extension publisher.second')
+    {
+        throw 'Recorded extension cleanup changed its filtering, order, or invocation.'
+    }
+
+    $script:UninstallTestCodeAvailable = $false
+    Invoke-GameWipRecordedEditorExtensionsRemoval -Extensions @('publisher.third')
+    if ($script:UninstallTestInvocations.Count -ne 2)
+    {
+        throw 'Recorded extension cleanup invoked an unavailable VS Code command.'
+    }
+}
+finally
+{
+    Set-Item -Path function:Test-GameWipSetupCommand -Value $originalSetupCommandCheck
+    Set-Item -Path function:Invoke-GameWipSetupNative -Value $originalSetupNative
+    Remove-Variable -Name UninstallTestCodeAvailable, UninstallTestInvocations -Scope Script -ErrorAction SilentlyContinue
+}
+
 if (-not (Test-GameWipWindowsHost))
 {
     foreach ($functionName in @('Invoke-GameWipMsys2PacmanWithRetry', 'Get-GameWipMsys2Ownership'))

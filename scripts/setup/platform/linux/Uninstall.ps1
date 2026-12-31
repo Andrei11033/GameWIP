@@ -121,14 +121,7 @@ function Invoke-GameWipUninstall
         }
 
         Invoke-GameWipEditorIntegrationRemoval
-
-        if (Test-GameWipSetupCommand -Name code)
-        {
-            foreach ($extension in @($state.vscodeExtensions | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) }))
-            {
-                Invoke-GameWipSetupNative -FilePath code -ArgumentList @('--uninstall-extension', $extension) -AllowedExitCodes @(0, 1) | Out-Null
-            }
-        }
+        Invoke-GameWipRecordedEditorExtensionsRemoval -Extensions $state.vscodeExtensions
 
         # Remove marked tool data and packages recorded as GameWIP-installed.
         foreach ($path in $inventory.RemovePaths)

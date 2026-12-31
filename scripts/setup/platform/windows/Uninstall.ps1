@@ -131,14 +131,7 @@ function Invoke-GameWipUninstall
 
         # Remove GameWIP-managed editor integration and recorded extensions.
         Invoke-GameWipEditorIntegrationRemoval
-
-        if (Test-GameWipSetupCommand -Name code)
-        {
-            foreach ($id in @($state.vscodeExtensions | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) }))
-            {
-                Invoke-GameWipSetupNative -FilePath code -ArgumentList @('--uninstall-extension', $id) -AllowedExitCodes @(0, 1) | Out-Null
-            }
-        }
+        Invoke-GameWipRecordedEditorExtensionsRemoval -Extensions $state.vscodeExtensions
 
         # Remove external managed tools and recorded WinGet packages.
         if ($null -ne $toolMarker -and -not (Test-GameWipPathWithinRoot -Path $toolRoot -Root $buildRoot))
