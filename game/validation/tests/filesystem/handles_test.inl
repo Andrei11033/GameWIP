@@ -89,4 +89,35 @@ void testWholeFileHelpersAndHandles(TestSupport::Context &context, const std::fi
     {
         static_cast<void>(context.expectEq("append writer adds content at EOF", std::string{"abcdefgh"}, appendUpdated.value()));
     }
+
+    // Resizing restores positions that still fit and clamps those past the new end.
+    FileSystem::File resizeHandle;
+    if(!expectStatus(
+           context,
+           "resize handle opens",
+           resizeHandle.open(file, FileSystem::Types::File::OpenOptions{.access = FileSystem::Types::File::Access::ReadWrite})))
+    {
+        return;
+    }
+    static_cast<void>(context.expectTrue("resize handle seeks", resizeHandle.seek(2, IO::Types::SeekOrigin::Begin).ok()));
+    static_cast<void>(context.expectTrue("grow succeeds", resizeHandle.resize(10).ok()));
+    auto position = resizeHandle.position();
+    static_cast<void>(context.expectTrue("grow restores prior position", position.ok() && position.value() == 2));
+    static_cast<void>(context.expectTrue("shrink above position succeeds", resizeHandle.resize(3).ok()));
+    position = resizeHandle.position();
+    static_cast<void>(context.expectTrue("shrink restores fitting position", position.ok() && position.value() == 2));
+    static_cast<void>(context.expectTrue("shrink below position succeeds", resizeHandle.resize(1).ok()));
+    position = resizeHandle.position();
+    static_cast<void>(context.expectTrue("shrink clamps position to new end", position.ok() && position.value() == 1));
+    static_cast<void>(context.expectTrue("resize handle closes", resizeHandle.close().ok()));
+
+    FileSystem::File readOnly;
+    if(expectStatus(
+           context,
+           "read-only handle opens",
+           readOnly.open(file, FileSystem::Types::File::OpenOptions{.access = FileSystem::Types::File::Access::Read})))
+    {
+        static_cast<void>(context.expectEq("read-only resize is denied", ErrorCode::PermissionDenied, readOnly.resize(0).status().code()));
+        static_cast<void>(context.expectTrue("read-only handle closes", readOnly.close().ok()));
+    }
 }

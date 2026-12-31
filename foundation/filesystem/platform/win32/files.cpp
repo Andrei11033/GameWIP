@@ -438,38 +438,8 @@ namespace GameWIP::FileSystem::Platform
                 return failure<void>(ErrorCode::PermissionDenied);
             }
 
-            if(sizeBytes > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
-            {
-                return failure<void>(ErrorCode::SizeLimitExceeded);
-            }
-
             // Report a failed position restore even though the new length has already been committed.
-            auto originalPosition = restorePosition && !state.appendMode ? filePosition(state) : Result<std::uint64_t>::success(0);
-
-            if(restorePosition && !state.appendMode && !originalPosition.ok())
-            {
-                return failure<void>(originalPosition.status());
-            }
-
-            LARGE_INTEGER target{};
-            target.QuadPart = static_cast<LONGLONG>(sizeBytes);
-
-            if(SetFilePointerEx(nativeHandle(state), target, nullptr, FILE_BEGIN) == FALSE)
-            {
-                return failure<void>(makeLastErrorStatus(ErrorCode::ResizeFailed));
-            }
-
-            if(SetEndOfFile(nativeHandle(state)) == FALSE)
-            {
-                return failure<void>(makeLastErrorStatus(ErrorCode::ResizeFailed));
-            }
-
-            if(restorePosition && !state.appendMode && originalPosition.value() <= sizeBytes)
-            {
-                return seekNativeHandle(nativeHandle(state), static_cast<std::int64_t>(originalPosition.value()), IO::Types::SeekOrigin::Begin);
-            }
-
-            return success();
+            return resizeNativeHandle(nativeHandle(state), sizeBytes, restorePosition && !state.appendMode);
         }
         catch(const std::bad_alloc &)
         {

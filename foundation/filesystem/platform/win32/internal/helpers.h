@@ -275,7 +275,7 @@ namespace GameWIP::FileSystem::Platform::Win32
     [[nodiscard]] Result<void> assignFileState(std::unique_ptr<Internal::FileState> &state, UniqueHandle handle, const NativeOpenRequest &request);
     [[nodiscard]] Result<void> seekNativeHandle(HANDLE handle, std::int64_t offset, IO::Types::SeekOrigin origin);
     [[nodiscard]] Result<std::uint64_t> nativePosition(HANDLE handle);
-    [[nodiscard]] Result<void> truncateNativeHandle(HANDLE handle, std::uint64_t sizeBytes);
+    [[nodiscard]] Result<void> resizeNativeHandle(HANDLE handle, std::uint64_t sizeBytes, bool restorePosition);
     [[nodiscard]] Result<void> openNativeFileStrict(
         std::unique_ptr<Internal::FileState> &state,
         const Types::Path &path,

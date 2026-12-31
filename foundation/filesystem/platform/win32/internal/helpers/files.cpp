@@ -56,17 +56,17 @@ namespace GameWIP::FileSystem::Platform::Win32
         return success();
     }
 
-    /// @brief Resizes a handle and reports a failed restoration of its original file pointer.
-    [[nodiscard]] Result<void> truncateNativeHandle(HANDLE handle, std::uint64_t sizeBytes)
+    /// @brief Resizes a handle and optionally restores its original file pointer.
+    [[nodiscard]] Result<void> resizeNativeHandle(HANDLE handle, std::uint64_t sizeBytes, bool restorePosition)
     {
         if(sizeBytes > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
         {
             return failure<void>(ErrorCode::SizeLimitExceeded);
         }
 
-        auto originalPosition = nativePosition(handle);
+        auto originalPosition = restorePosition ? nativePosition(handle) : Result<std::uint64_t>::success(0);
 
-        if(!originalPosition.ok())
+        if(restorePosition && !originalPosition.ok())
         {
             return failure<void>(originalPosition.status());
         }
@@ -84,7 +84,7 @@ namespace GameWIP::FileSystem::Platform::Win32
             return failure<void>(makeLastErrorStatus(ErrorCode::ResizeFailed));
         }
 
-        if(originalPosition.value() <= sizeBytes)
+        if(restorePosition && originalPosition.value() <= sizeBytes)
         {
             return seekNativeHandle(handle, static_cast<std::int64_t>(originalPosition.value()), IO::Types::SeekOrigin::Begin);
         }
@@ -202,7 +202,7 @@ namespace GameWIP::FileSystem::Platform::Win32
 
         if(truncateAfterOpen)
         {
-            auto truncateResult = truncateNativeHandle(finalHandle.value().handle.get(), 0);
+            auto truncateResult = resizeNativeHandle(finalHandle.value().handle.get(), 0, true);
 
             if(!truncateResult.ok())
             {
