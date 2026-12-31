@@ -62,10 +62,6 @@ foreach(gamewip_dependency IN ITEMS tracy benchmark)
             "${_fetchcontent_root}/${_cache_directory}-build"
         )
 
-        if(NOT EXISTS "${_final_source_directory}/CMakeLists.txt")
-            file(REMOVE_RECURSE "${_final_source_directory}")
-        endif()
-
         FetchContent_Populate(
             "${gamewip_dependency}"
             GIT_REPOSITORY "${_repository}"
@@ -95,8 +91,7 @@ foreach(gamewip_dependency IN ITEMS tracy benchmark)
             )
         endif()
 
-        file(REMOVE_RECURSE "${_final_source_directory}")
-        file(RENAME "${_staging_source_directory}" "${_final_source_directory}")
+        gamewip_publish_dependency_source("${_staging_source_directory}" "${_final_source_directory}")
 
         file(REMOVE_RECURSE "${_dependency_staging_directory}")
 

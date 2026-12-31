@@ -100,6 +100,15 @@ if(GAMEWIP_BUILD_TESTS)
     set_tests_properties(validation.version.composition validation.cmake.requirement_propagation PROPERTIES TIMEOUT 120)
 
     add_test(
+        NAME validation.cmake.dependency_publication
+        COMMAND
+            "${CMAKE_COMMAND}" "-DPROJECT_SOURCE_DIR=${PROJECT_SOURCE_DIR}" "-DWORK_DIR=${PROJECT_BINARY_DIR}"
+            "-DGAMEWIP_CMAKE_MINIMUM_VERSION=${CMAKE_MINIMUM_REQUIRED_VERSION}" -P
+            "${PROJECT_SOURCE_DIR}/cmake/TestGameWIPDependencyPublication.cmake"
+    )
+    set_tests_properties(validation.cmake.dependency_publication PROPERTIES LABELS "validation;cmake" TIMEOUT 120)
+
+    add_test(
         NAME validation.cmake.sanitizer_scope
         COMMAND
             "${CMAKE_COMMAND}" "-DPROJECT_SOURCE_DIR=${PROJECT_SOURCE_DIR}" "-DWORK_DIR=${PROJECT_BINARY_DIR}/sanitizer-scope-tests"

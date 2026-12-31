@@ -69,6 +69,10 @@ function(gamewip_get_dependency DEPENDENCY_NAME OUT_REPOSITORY OUT_COMMIT OUT_CA
     string(JSON _commit GET "${_dependency_json}" dependencies "${DEPENDENCY_NAME}" commit)
     string(JSON _cache_directory GET "${_dependency_json}" dependencies "${DEPENDENCY_NAME}" cacheDirectory)
 
+    if(NOT _cache_directory MATCHES "^[A-Za-z0-9._-]+$" OR _cache_directory STREQUAL "." OR _cache_directory STREQUAL "..")
+        message(FATAL_ERROR "Dependency '${DEPENDENCY_NAME}' has an invalid cache directory.")
+    endif()
+
     set("${OUT_REPOSITORY}" "${_repository}" PARENT_SCOPE)
     set("${OUT_COMMIT}" "${_commit}" PARENT_SCOPE)
     set("${OUT_CACHE_DIRECTORY}" "${_cache_directory}" PARENT_SCOPE)
@@ -98,6 +102,41 @@ function(
     set("${OUT_VALIDATION_FILE}" "${_validation_file}" PARENT_SCOPE)
 endfunction()
 
+function(gamewip_publish_dependency_source STAGING_DIRECTORY SOURCE_DIRECTORY)
+    get_filename_component(_source_parent "${SOURCE_DIRECTORY}" DIRECTORY)
+    file(MAKE_DIRECTORY "${_source_parent}")
+    set(_backup "")
+
+    # Keep the prior tree until the staged replacement is in place.
+    if(EXISTS "${SOURCE_DIRECTORY}" OR IS_SYMLINK "${SOURCE_DIRECTORY}")
+        string(RANDOM LENGTH 24 ALPHABET 0123456789abcdef _backup_suffix)
+        set(_backup "${SOURCE_DIRECTORY}.${_backup_suffix}.backup")
+        file(RENAME "${SOURCE_DIRECTORY}" "${_backup}" NO_REPLACE RESULT _backup_result)
+        if(NOT _backup_result STREQUAL "0")
+            message(FATAL_ERROR "Could not preserve dependency source '${SOURCE_DIRECTORY}': ${_backup_result}")
+        endif()
+    endif()
+
+    file(RENAME "${STAGING_DIRECTORY}" "${SOURCE_DIRECTORY}" NO_REPLACE RESULT _publish_result)
+    if(NOT _publish_result STREQUAL "0")
+        if(NOT _backup STREQUAL "")
+            file(RENAME "${_backup}" "${SOURCE_DIRECTORY}" NO_REPLACE RESULT _restore_result)
+            if(NOT _restore_result STREQUAL "0")
+                message(
+                    FATAL_ERROR
+                    "Could not publish dependency source '${SOURCE_DIRECTORY}': ${_publish_result}\n"
+                    "Could not restore the previous source from '${_backup}': ${_restore_result}"
+                )
+            endif()
+        endif()
+        message(FATAL_ERROR "Could not publish dependency source '${SOURCE_DIRECTORY}': ${_publish_result}")
+    endif()
+
+    if(NOT _backup STREQUAL "")
+        file(REMOVE_RECURSE "${_backup}")
+    endif()
+endfunction()
+
 function(gamewip_prepare_archive_dependency DEPENDENCY_NAME OUT_SOURCE_DIRECTORY)
     gamewip_get_archive_dependency("${DEPENDENCY_NAME}" _url _sha512 _cache_directory _archive_file _validation_file)
 
@@ -106,6 +145,10 @@ function(gamewip_prepare_archive_dependency DEPENDENCY_NAME OUT_SOURCE_DIRECTORY
     if(
         NOT _cache_directory MATCHES "^[A-Za-z0-9._-]+$"
         OR NOT _archive_file MATCHES "^[A-Za-z0-9._-]+$"
+        OR _cache_directory STREQUAL "."
+        OR _cache_directory STREQUAL ".."
+        OR _archive_file STREQUAL "."
+        OR _archive_file STREQUAL ".."
         OR NOT _validation_file MATCHES "^[A-Za-z0-9._/-]+$"
         OR NOT _parent_path_position EQUAL -1
     )
@@ -162,10 +205,7 @@ function(gamewip_prepare_archive_dependency DEPENDENCY_NAME OUT_SOURCE_DIRECTORY
             message(FATAL_ERROR "Dependency '${DEPENDENCY_NAME}' does not contain its expected validation file.")
         endif()
 
-        file(REMOVE_RECURSE "${_source_directory}")
-        get_filename_component(_source_parent "${_source_directory}" DIRECTORY)
-        file(MAKE_DIRECTORY "${_source_parent}")
-        file(RENAME "${_staging_directory}" "${_source_directory}")
+        gamewip_publish_dependency_source("${_staging_directory}" "${_source_directory}")
     endif()
 
     # Return the verified source location to the caller.

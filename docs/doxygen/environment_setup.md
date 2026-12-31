@@ -143,6 +143,8 @@ cache is controlled by
 `scripts/config/dependencies.json`, which records each repository and exact
 commit. Preparation reuses a matching source tree and only fetches a missing or
 out-of-date commit.
+Replacement sources are staged and verified before publication; if publication
+fails, preparation attempts to restore the previous cached source.
 Concurrent preparation requests serialize on an exclusive cache lock; a
 process interruption releases the lock through the operating system without
 requiring manual deletion of the lock file.
