@@ -4,6 +4,17 @@
 # Configure, build, and stage each executable
 # ------------------------------------------------------------
 
+function Get-GameWipTracyProjects
+{
+    return @(
+        @{ Name = 'profiler'; Source = 'profiler'; Outputs = @('tracy-profiler.exe') }
+        @{ Name = 'capture'; Source = 'capture'; Outputs = @('tracy-capture.exe') }
+        @{ Name = 'csvexport'; Source = 'csvexport'; Outputs = @('tracy-csvexport.exe') }
+        @{ Name = 'import'; Source = 'import'; Outputs = @('tracy-import-chrome.exe', 'tracy-import-fuchsia.exe') }
+        @{ Name = 'update'; Source = 'update'; Outputs = @('tracy-update.exe') }
+    )
+}
+
 function Invoke-GameWipTracyProjectBuild
 {
     param(
@@ -19,13 +30,7 @@ function Invoke-GameWipTracyProjectBuild
 
     $runtimeDependenciesVisited = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 
-    $projects = @(
-        @{ Name = 'profiler'; Source = 'profiler'; Outputs = @('tracy-profiler.exe') }
-        @{ Name = 'capture'; Source = 'capture'; Outputs = @('tracy-capture.exe') }
-        @{ Name = 'csvexport'; Source = 'csvexport'; Outputs = @('tracy-csvexport.exe') }
-        @{ Name = 'import'; Source = 'import'; Outputs = @('tracy-import-chrome.exe', 'tracy-import-fuchsia.exe') }
-        @{ Name = 'update'; Source = 'update'; Outputs = @('tracy-update.exe') }
-    )
+    $projects = @(Get-GameWipTracyProjects)
 
     $previousCache = $env:CPM_SOURCE_CACHE
     $previousPath = $env:Path

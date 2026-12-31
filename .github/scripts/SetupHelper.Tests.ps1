@@ -10,6 +10,45 @@ $setupScript = Join-Path $repositoryRoot 'scripts\setup\Setup.ps1'
 $powerShellPath = (Get-Process -Id $PID).Path
 
 # ------------------------------------------------------------
+# Tracy build and readiness inventories
+# ------------------------------------------------------------
+
+. (Join-Path $repositoryRoot 'scripts\platform\linux\Tracy.ps1')
+. (Join-Path $repositoryRoot 'scripts\setup\platform\windows\Tracy\Projects.ps1')
+. (Join-Path $repositoryRoot 'scripts\setup\platform\windows\Tracy\Discovery.ps1')
+
+$linuxExecutables = @(Get-GameWipLinuxTracyExecutableSet)
+$expectedLinuxExecutables = @(
+    'tracy-capture', 'tracy-csvexport', 'tracy-import-chrome', 'tracy-import-fuchsia', 'tracy-update',
+    'tracy-profiler-wayland', 'tracy-profiler-x11'
+)
+if (($linuxExecutables -join "`n") -cne ($expectedLinuxExecutables -join "`n"))
+{
+    throw 'Linux Tracy build and readiness inventory changed unexpectedly.'
+}
+
+$linuxProjects = @(Get-GameWipLinuxTracyProjects)
+$wayland = @($linuxProjects | Where-Object Name -eq 'profiler-wayland')
+$x11 = @($linuxProjects | Where-Object Name -eq 'profiler-x11')
+if ($wayland.Count -ne 1 -or $x11.Count -ne 1 -or
+    $wayland[0].Outputs[0].Target -cne 'tracy-profiler' -or
+    $x11[0].Outputs[0].Target -cne 'tracy-profiler' -or
+    ($wayland[0].CMakeArguments -join ';') -cne '-DLEGACY=OFF' -or
+    ($x11[0].CMakeArguments -join ';') -cne '-DLEGACY=ON;-DDOWNLOAD_GLFW=ON;-DGLFW_BUILD_WAYLAND=OFF;-DGLFW_BUILD_X11=ON')
+{
+    throw 'Linux Tracy profiler backend build settings changed unexpectedly.'
+}
+
+$expectedWindowsExecutables = @(
+    'tracy-profiler.exe', 'tracy-capture.exe', 'tracy-csvexport.exe',
+    'tracy-import-chrome.exe', 'tracy-import-fuchsia.exe', 'tracy-update.exe'
+)
+if ((@(Get-GameWipTracyExecutableSet) -join "`n") -cne ($expectedWindowsExecutables -join "`n"))
+{
+    throw 'Windows Tracy build and readiness inventory changed unexpectedly.'
+}
+
+# ------------------------------------------------------------
 # Setup catalog and CLI contract
 # ------------------------------------------------------------
 

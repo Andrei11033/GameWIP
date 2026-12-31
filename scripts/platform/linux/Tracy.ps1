@@ -4,20 +4,68 @@
 # Linux desktop session
 # ------------------------------------------------------------
 
-function Get-GameWipLinuxTracyExecutableSet
+function Get-GameWipLinuxTracyProjects
 {
     return @(
         # Shared command-line tools.
-        'tracy-capture'
-        'tracy-csvexport'
-        'tracy-import-chrome'
-        'tracy-import-fuchsia'
-        'tracy-update'
+        @{
+            Name = 'capture'
+            Source = 'capture'
+            Outputs = @(@{ Target = 'tracy-capture'; File = 'tracy-capture' })
+            CMakeArguments = @()
+        }
+        @{
+            Name = 'csvexport'
+            Source = 'csvexport'
+            Outputs = @(@{ Target = 'tracy-csvexport'; File = 'tracy-csvexport' })
+            CMakeArguments = @()
+        }
+        @{
+            Name = 'import'
+            Source = 'import'
+            Outputs = @(
+                @{ Target = 'tracy-import-chrome'; File = 'tracy-import-chrome' }
+                @{ Target = 'tracy-import-fuchsia'; File = 'tracy-import-fuchsia' }
+            )
+            CMakeArguments = @()
+        }
+        @{
+            Name = 'update'
+            Source = 'update'
+            Outputs = @(@{ Target = 'tracy-update'; File = 'tracy-update' })
+            CMakeArguments = @()
+        }
 
         # Native profiler variants.
-        'tracy-profiler-wayland'
-        'tracy-profiler-x11'
+        @{
+            Name = 'profiler-wayland'
+            Source = 'profiler'
+            Outputs = @(@{ Target = 'tracy-profiler'; File = 'tracy-profiler-wayland' })
+            CMakeArguments = @('-DLEGACY=OFF')
+        }
+        @{
+            Name = 'profiler-x11'
+            Source = 'profiler'
+            Outputs = @(@{ Target = 'tracy-profiler'; File = 'tracy-profiler-x11' })
+            CMakeArguments = @(
+                '-DLEGACY=ON',
+                '-DDOWNLOAD_GLFW=ON',
+                '-DGLFW_BUILD_WAYLAND=OFF',
+                '-DGLFW_BUILD_X11=ON'
+            )
+        }
     )
+}
+
+function Get-GameWipLinuxTracyExecutableSet
+{
+    foreach ($project in Get-GameWipLinuxTracyProjects)
+    {
+        foreach ($output in $project.Outputs)
+        {
+            $output.File
+        }
+    }
 }
 
 function Get-GameWipTracyProfilerBackend

@@ -4,14 +4,10 @@
 
 function Get-GameWipTracyExecutableSet
 {
-    return @(
-        'tracy-profiler.exe'
-        'tracy-capture.exe'
-        'tracy-csvexport.exe'
-        'tracy-import-chrome.exe'
-        'tracy-import-fuchsia.exe'
-        'tracy-update.exe'
-    )
+    foreach ($project in Get-GameWipTracyProjects)
+    {
+        $project.Outputs
+    }
 }
 
 function Get-GameWipTracyToolRoot
