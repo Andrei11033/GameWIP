@@ -258,6 +258,7 @@ function Invoke-GameWipDirectoryReplacement
     $backup = Join-Path $parent ('.{0}.{1}.backup' -f [IO.Path]::GetFileName($Destination), [guid]::NewGuid().ToString('N'))
     $backedUp = $false
     $published = $false
+    $caught = $false
 
     try
     {
@@ -274,6 +275,7 @@ function Invoke-GameWipDirectoryReplacement
     }
     catch
     {
+        $caught = $true
         $originalError = $_
         $failures = [System.Collections.Generic.List[string]]::new()
 
@@ -319,6 +321,14 @@ function Invoke-GameWipDirectoryReplacement
             )
         }
         throw
+    }
+    finally
+    {
+        # Ctrl+C skips catch, so an interrupted swap is restored here.
+        if (-not $caught -and -not $published -and (Test-Path -LiteralPath $backup) -and -not (Test-Path -LiteralPath $Destination))
+        {
+            [IO.Directory]::Move($backup, $Destination)
+        }
     }
 
     if ($backedUp)
