@@ -11,6 +11,7 @@ target_sources(
         dialog_helpers.h
         display_config.h
         drag_drop.h
+        native_class.h
         pixel_helpers.h
         shell_helpers.h
         shell_launch.h

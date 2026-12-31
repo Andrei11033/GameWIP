@@ -3,6 +3,7 @@
 
 #include "desktop/internal/results.h"
 #include "desktop/platform/win32/internal/window_backend.h"
+#include "desktop/platform/win32/internal/native_class.h"
 
 #include "desktop/window/child_surface.h"
 #include "desktop/platform/child_surface.h"
@@ -22,10 +23,7 @@ namespace GameWIP::Desktop::Platform
     namespace
     {
         inline constexpr wchar_t kChildSurfaceClassName[] = L"GameWIP.Window.ChildSurface";
-        std::mutex childClassMutex;
-        std::size_t childClassUsers = 0;
-        HINSTANCE childClassInstance = nullptr;
-        bool childClassOwned = false;
+        NativeClass childClassRegistration;
 
         [[nodiscard]] GameWIP::Status::Types::Status acquireChildSurfaceClass(HINSTANCE instance) noexcept;
         [[nodiscard]] GameWIP::Status::Types::Status releaseChildSurfaceClass() noexcept;
@@ -120,64 +118,26 @@ namespace GameWIP::Desktop::Platform
         /// @brief Acquires the process-local child class registration with reference counting.
         [[nodiscard]] GameWIP::Status::Types::Status acquireChildSurfaceClass(HINSTANCE instance) noexcept
         {
-            std::scoped_lock lock(childClassMutex);
-
-            if(childClassUsers != 0)
-            {
-                ++childClassUsers;
-                return GameWIP::Status::Types::Status{};
-            }
-
-            WNDCLASSEXW nativeClass{};
-            nativeClass.cbSize = sizeof(nativeClass);
-            nativeClass.style = CS_DBLCLKS;
-            nativeClass.lpfnWndProc = childSurfaceProc;
-            nativeClass.hInstance = instance;
-            nativeClass.lpszClassName = kChildSurfaceClassName;
-
-            if(RegisterClassExW(&nativeClass) == 0)
-            {
-                const DWORD code = GetLastError();
-
-                if(code != ERROR_CLASS_ALREADY_EXISTS)
+            return childClassRegistration.acquire(
+                instance,
+                "register ChildSurface class",
+                [instance]
                 {
-                    return statusFromWin32(GameWIP::Status::Types::Code::OpenFailed, code, "register ChildSurface class");
-                }
-                childClassOwned = false;
-            }
-            else
-            {
-                childClassOwned = true;
-            }
-            childClassInstance = instance;
-            childClassUsers = 1;
-            return GameWIP::Status::Types::Status{};
+                    WNDCLASSEXW nativeClass{};
+                    nativeClass.cbSize = sizeof(nativeClass);
+                    nativeClass.style = CS_DBLCLKS;
+                    nativeClass.lpfnWndProc = childSurfaceProc;
+                    nativeClass.hInstance = instance;
+                    nativeClass.lpszClassName = kChildSurfaceClassName;
+                    return nativeClass;
+                },
+                noNativeClassFailure);
         }
 
         /// @brief Releases the child class only after its last native user has closed.
         [[nodiscard]] GameWIP::Status::Types::Status releaseChildSurfaceClass() noexcept
         {
-            std::scoped_lock lock(childClassMutex);
-
-            if(childClassUsers == 0)
-            {
-                return GameWIP::Status::Types::Status{};
-            }
-            --childClassUsers;
-
-            if(childClassUsers != 0 || !childClassOwned)
-            {
-                return GameWIP::Status::Types::Status{};
-            }
-
-            if(UnregisterClassW(kChildSurfaceClassName, childClassInstance) == FALSE)
-            {
-                ++childClassUsers;
-                return statusFromWin32(GameWIP::Status::Types::Code::CloseFailed, GetLastError(), "unregister ChildSurface class");
-            }
-            childClassInstance = nullptr;
-            childClassOwned = false;
-            return GameWIP::Status::Types::Status{};
+            return childClassRegistration.release(kChildSurfaceClassName, "unregister ChildSurface class", noNativeClassFailure);
         }
 
         /// @brief Translates child HWND lifecycle and DPI messages into portable state/events.

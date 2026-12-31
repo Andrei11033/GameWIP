@@ -4,6 +4,7 @@
 #include "desktop/internal/results.h"
 #include "desktop/platform/win32/internal/window_backend.h"
 #include "desktop/platform/win32/internal/display_config.h"
+#include "desktop/platform/win32/internal/native_class.h"
 #include "desktop/platform/win32/internal/test_hooks.h"
 
 #include <algorithm>
@@ -22,10 +23,7 @@ namespace GameWIP::Desktop::Platform
 
     namespace
     {
-        std::mutex classMutex;
-        std::size_t classUsers = 0;
-        HINSTANCE classInstance = nullptr;
-        bool classOwned = false;
+        NativeClass windowClassRegistration;
     } // namespace
 
     /// ------------------------------------------------------------
@@ -35,65 +33,27 @@ namespace GameWIP::Desktop::Platform
     /// @brief Acquires the process-wide native Window class reference.
     GameWIP::Status::Types::Status acquireWindowClass(HINSTANCE instance) noexcept
     {
-        std::scoped_lock lock(classMutex);
-
-        if(classUsers != 0)
-        {
-            ++classUsers;
-            return GameWIP::Status::Types::Status{};
-        }
-
-        WNDCLASSEXW windowClass{};
-        windowClass.cbSize = sizeof(windowClass);
-        windowClass.style = CS_DBLCLKS;
-        windowClass.lpfnWndProc = windowProc;
-        windowClass.hInstance = instance;
-        windowClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-        windowClass.lpszClassName = kWindowClassName;
-
-        if(RegisterClassExW(&windowClass) == 0)
-        {
-            const DWORD nativeCode = GetLastError();
-
-            if(nativeCode != ERROR_CLASS_ALREADY_EXISTS)
+        return windowClassRegistration.acquire(
+            instance,
+            "RegisterClassExW",
+            [instance]
             {
-                return statusFromWin32(GameWIP::Status::Types::Code::OpenFailed, nativeCode, "RegisterClassExW");
-            }
-            classOwned = false;
-        }
-        else
-        {
-            classOwned = true;
-        }
-        classInstance = instance;
-        classUsers = 1;
-        return GameWIP::Status::Types::Status{};
+                WNDCLASSEXW windowClass{};
+                windowClass.cbSize = sizeof(windowClass);
+                windowClass.style = CS_DBLCLKS;
+                windowClass.lpfnWndProc = windowProc;
+                windowClass.hInstance = instance;
+                windowClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
+                windowClass.lpszClassName = kWindowClassName;
+                return windowClass;
+            },
+            noNativeClassFailure);
     }
 
     /// @brief Releases one process-wide native Window class reference.
     GameWIP::Status::Types::Status releaseWindowClass() noexcept
     {
-        std::scoped_lock lock(classMutex);
-
-        if(classUsers == 0)
-        {
-            return GameWIP::Status::Types::Status{};
-        }
-        --classUsers;
-
-        if(classUsers != 0 || !classOwned)
-        {
-            return GameWIP::Status::Types::Status{};
-        }
-
-        if(UnregisterClassW(kWindowClassName, classInstance) == FALSE)
-        {
-            ++classUsers;
-            return statusFromWin32(GameWIP::Status::Types::Code::CloseFailed, GetLastError(), "UnregisterClassW");
-        }
-        classInstance = nullptr;
-        classOwned = false;
-        return GameWIP::Status::Types::Status{};
+        return windowClassRegistration.release(kWindowClassName, "UnregisterClassW", noNativeClassFailure);
     }
 
     /// ------------------------------------------------------------

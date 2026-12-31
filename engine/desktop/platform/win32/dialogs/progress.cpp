@@ -7,6 +7,7 @@
 #include "desktop/internal/desktop_test_hooks.h"
 #include "desktop/internal/window_state.h"
 #include "desktop/platform/win32/internal/test_hooks.h"
+#include "desktop/platform/win32/internal/native_class.h"
 #include "desktop/platform/win32/internal/window_backend.h"
 #include "desktop/platform/win32/internal/unicode.h"
 
@@ -36,10 +37,7 @@ namespace GameWIP::Desktop::Platform
         constexpr int kProgressRange = 10000;
         constexpr int kCancelControlId = 1;
 
-        std::mutex progressClassMutex;
-        std::size_t progressClassUsers = 0;
-        HINSTANCE progressClassInstance = nullptr;
-        bool progressClassOwned = false;
+        NativeClass progressClassRegistration;
 
         [[nodiscard]] GameWIP::Status::Types::Status acquireProgressClass(HINSTANCE instance) noexcept;
         [[nodiscard]] GameWIP::Status::Types::Status releaseProgressClass() noexcept;
@@ -298,79 +296,47 @@ namespace GameWIP::Desktop::Platform
 
         [[nodiscard]] GameWIP::Status::Types::Status acquireProgressClass(HINSTANCE instance) noexcept
         {
-            std::scoped_lock lock(progressClassMutex);
-
-            if(progressClassUsers != 0)
-            {
-                ++progressClassUsers;
-                return GameWIP::Status::Types::Status{};
-            }
-
-            WNDCLASSEXW windowClass{};
-            windowClass.cbSize = sizeof(windowClass);
-            windowClass.lpfnWndProc = progressWindowProc;
-            windowClass.hInstance = instance;
-            windowClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-            windowClass.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
-            windowClass.lpszClassName = kProgressClassName;
-#if DESKTOP_INTERNAL_TEST_HOOKS
-            if(Internal::consumeFailure(GameWIP::Desktop::Internal::TestHooks::FailurePoint::ProgressClassRegistration))
-            {
-                return GameWIP::Desktop::Internal::statusFor(GameWIP::Status::Types::Code::OpenFailed);
-            }
-
-#endif
-            if(RegisterClassExW(&windowClass) == 0)
-            {
-                const DWORD nativeCode = GetLastError();
-
-                if(nativeCode != ERROR_CLASS_ALREADY_EXISTS)
+            return progressClassRegistration.acquire(
+                instance,
+                "RegisterClassExW ProgressDialog",
+                [instance]
                 {
-                    return statusFromWin32(GameWIP::Status::Types::Code::OpenFailed, nativeCode, "RegisterClassExW ProgressDialog");
-                }
-                progressClassOwned = false;
-            }
-            else
-            {
-                progressClassOwned = true;
-            }
-            progressClassInstance = instance;
-            progressClassUsers = 1;
-            return GameWIP::Status::Types::Status{};
+                    WNDCLASSEXW windowClass{};
+                    windowClass.cbSize = sizeof(windowClass);
+                    windowClass.lpfnWndProc = progressWindowProc;
+                    windowClass.hInstance = instance;
+                    windowClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
+                    windowClass.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+                    windowClass.lpszClassName = kProgressClassName;
+                    return windowClass;
+                },
+                []() -> GameWIP::Status::Types::Status
+                {
+#if DESKTOP_INTERNAL_TEST_HOOKS
+                    if(Internal::consumeFailure(GameWIP::Desktop::Internal::TestHooks::FailurePoint::ProgressClassRegistration))
+                    {
+                        return GameWIP::Desktop::Internal::statusFor(GameWIP::Status::Types::Code::OpenFailed);
+                    }
+#endif
+                    return {};
+                });
         }
 
         [[nodiscard]] GameWIP::Status::Types::Status releaseProgressClass() noexcept
         {
-            std::scoped_lock lock(progressClassMutex);
-
-            if(progressClassUsers == 0)
-            {
-                return GameWIP::Status::Types::Status{};
-            }
-            --progressClassUsers;
-
-            if(progressClassUsers != 0 || !progressClassOwned)
-            {
-                return GameWIP::Status::Types::Status{};
-            }
-
+            return progressClassRegistration.release(
+                kProgressClassName,
+                "UnregisterClassW ProgressDialog",
+                []() -> GameWIP::Status::Types::Status
+                {
 #if DESKTOP_INTERNAL_TEST_HOOKS
-            if(Internal::consumeFailure(GameWIP::Desktop::Internal::TestHooks::FailurePoint::ProgressClassRelease))
-            {
-                ++progressClassUsers;
-                return GameWIP::Desktop::Internal::statusFor(GameWIP::Status::Types::Code::CloseFailed);
-            }
-
+                    if(Internal::consumeFailure(GameWIP::Desktop::Internal::TestHooks::FailurePoint::ProgressClassRelease))
+                    {
+                        return GameWIP::Desktop::Internal::statusFor(GameWIP::Status::Types::Code::CloseFailed);
+                    }
 #endif
-            if(UnregisterClassW(kProgressClassName, progressClassInstance) == FALSE)
-            {
-                ++progressClassUsers;
-                return statusFromWin32(GameWIP::Status::Types::Code::CloseFailed, GetLastError(), "UnregisterClassW ProgressDialog");
-            }
-
-            progressClassOwned = false;
-            progressClassInstance = nullptr;
-            return GameWIP::Status::Types::Status{};
+                    return {};
+                });
         }
 
         [[nodiscard]] GameWIP::Status::Types::Status convertProgressText(std::string_view text, std::wstring &wide) noexcept
@@ -1505,8 +1471,7 @@ namespace GameWIP::Desktop::Internal::Win32
 
     std::size_t progressDialogClassReferenceCount() noexcept
     {
-        std::scoped_lock lock(progressClassMutex);
-        return progressClassUsers;
+        return progressClassRegistration.referenceCount();
     }
 
 #endif

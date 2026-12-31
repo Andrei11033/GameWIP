@@ -138,6 +138,17 @@ void testProgressDialogNativeLifecycle(TestSupport::Context &context)
     static_cast<void>(context.expectEq("open ProgressDialog is registered", std::size_t{1}, Win32TestHooks::activeProgressDialogCount()));
     static_cast<void>(
         context.expectEq("open ProgressDialog holds one class reference", std::size_t{1}, Win32TestHooks::progressDialogClassReferenceCount()));
+    Desktop::ProgressDialog sibling;
+    if(context.expectTrue("second ProgressDialog acquires class", sibling.open(description).ok()))
+    {
+        static_cast<void>(
+            context.expectEq("two ProgressDialogs share class registration", std::size_t{2}, Win32TestHooks::progressDialogClassReferenceCount()));
+        static_cast<void>(context.expectTrue("second ProgressDialog closes", sibling.close().ok()));
+        static_cast<void>(context.expectEq(
+            "closing one ProgressDialog retains class registration",
+            std::size_t{1},
+            Win32TestHooks::progressDialogClassReferenceCount()));
+    }
     static_cast<void>(
         context.expectEq("second ProgressDialog open is AlreadyOpen", ErrorCode::AlreadyOpen, progress.open(description).status().code()));
     const auto initial = Win32TestHooks::inspectProgressDialog(progress);
