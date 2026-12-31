@@ -122,7 +122,6 @@ function Install-GameWipVerifiedDirectoryArchive
     $familyRoot = Join-Path $managedRoot ([string]$Tool.provider.managedDirectory)
     $toolRoot = Join-Path $familyRoot $Version
     $incoming = Join-Path $familyRoot ('.{0}.{1}.incoming' -f $Version, [guid]::NewGuid().ToString('N'))
-    $backup = $null
 
     try
     {
@@ -144,17 +143,8 @@ function Install-GameWipVerifiedDirectoryArchive
             Move-Item -LiteralPath $payload -Destination $incoming | Out-Null
         }
 
-        if (Test-Path -LiteralPath $toolRoot)
-        {
-            $backup = Join-Path $familyRoot ('.{0}.{1}.backup' -f $Version, [guid]::NewGuid().ToString('N'))
-            Move-Item -LiteralPath $toolRoot -Destination $backup | Out-Null
-        }
-
         # Replace the version only after the staged payload passes validation.
-        try
-        {
-            Move-Item -LiteralPath $incoming -Destination $toolRoot | Out-Null
-            $incoming = $null
+        Invoke-GameWipDirectoryReplacement -Incoming $incoming -Destination $toolRoot -OwnedRoot $familyRoot -Validate {
             $installedFiles = @(Get-GameWipToolValidationFiles -Tool $Tool -AssetKey $AssetKey | Where-Object {
                     $relativePath = [string]$_.Replace('/', [IO.Path]::DirectorySeparatorChar)
                     -not (Test-Path -LiteralPath (Join-Path $toolRoot $relativePath) -PathType Leaf)
@@ -164,26 +154,6 @@ function Install-GameWipVerifiedDirectoryArchive
             {
                 throw "Installed '$($Tool.id)' is incomplete: $($installedFiles -join ', ')."
             }
-        }
-        catch
-        {
-            if (Test-Path -LiteralPath $toolRoot)
-            {
-                Remove-Item -LiteralPath $toolRoot -Recurse -Force -ProgressAction SilentlyContinue
-            }
-
-            if ($null -ne $backup -and (Test-Path -LiteralPath $backup))
-            {
-                Move-Item -LiteralPath $backup -Destination $toolRoot | Out-Null
-                $backup = $null
-            }
-            throw
-        }
-
-        if ($null -ne $backup -and (Test-Path -LiteralPath $backup))
-        {
-            Remove-Item -LiteralPath $backup -Recurse -Force -ProgressAction SilentlyContinue
-            $backup = $null
         }
     }
     finally

@@ -2668,6 +2668,87 @@ finally
 # Managed tool rollback
 # ------------------------------------------------------------
 
+$directoryRollbackRoot = Join-Path $repositoryRoot ('build\gamewip\temp\directory-rollback-test-' + [guid]::NewGuid().ToString('N'))
+$directoryDestination = Join-Path $directoryRollbackRoot 'tool'
+$directoryIncoming = Join-Path $directoryRollbackRoot 'incoming'
+
+try
+{
+    New-Item -ItemType Directory -Path $directoryDestination, $directoryIncoming -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $directoryDestination 'old.txt'), 'old')
+    [IO.File]::WriteAllText((Join-Path $directoryIncoming 'new.txt'), 'new')
+    $failure = ''
+    try
+    {
+        Invoke-GameWipDirectoryReplacement -Incoming $directoryIncoming -Destination $directoryDestination -OwnedRoot $directoryRollbackRoot `
+            -Validate { throw 'validation failed' } -BeforeRollback { throw 'dependent rollback failed' }
+    }
+    catch
+    {
+        $failure = $_.Exception.Message
+    }
+    if ($failure -notmatch 'validation failed' -or $failure -notmatch 'dependent rollback failed' -or
+        -not (Test-Path -LiteralPath (Join-Path $directoryDestination 'old.txt') -PathType Leaf) -or
+        (Test-Path -LiteralPath (Join-Path $directoryDestination 'new.txt')) -or
+        @(Get-ChildItem -LiteralPath $directoryRollbackRoot -Force | Where-Object Name -like '*.backup').Count -ne 0)
+    {
+        throw "Directory rollback did not preserve the old installation and both errors: $failure"
+    }
+
+    New-Item -ItemType Directory -Path $directoryIncoming | Out-Null
+    [IO.File]::WriteAllText((Join-Path $directoryIncoming 'new.txt'), 'new')
+    Invoke-GameWipDirectoryReplacement -Incoming $directoryIncoming -Destination $directoryDestination -OwnedRoot $directoryRollbackRoot `
+        -Validate {
+        if (-not (Test-Path -LiteralPath (Join-Path $directoryDestination 'new.txt') -PathType Leaf))
+        {
+            throw 'replacement is missing'
+        }
+    }
+    if ((Test-Path -LiteralPath (Join-Path $directoryDestination 'old.txt')) -or
+        -not (Test-Path -LiteralPath (Join-Path $directoryDestination 'new.txt') -PathType Leaf))
+    {
+        throw 'Successful directory replacement did not publish the new installation.'
+    }
+
+    New-Item -ItemType Directory -Path $directoryIncoming | Out-Null
+    try
+    {
+        Invoke-GameWipDirectoryReplacement -Incoming $directoryIncoming -Destination $directoryRollbackRoot -OwnedRoot $directoryRollbackRoot `
+            -Validate { }
+        throw 'Replacement unexpectedly accepted the owned root as its destination.'
+    }
+    catch
+    {
+        if ($_.Exception.Message -notmatch 'Refusing unsafe recursive deletion target' -or
+            -not (Test-Path -LiteralPath $directoryIncoming -PathType Container))
+        {
+            throw 'Directory replacement did not reject an unsafe destination before mutation.'
+        }
+    }
+
+    $newDestination = Join-Path $directoryRollbackRoot 'new-tool'
+    try
+    {
+        Invoke-GameWipDirectoryReplacement -Incoming $directoryIncoming -Destination $newDestination -OwnedRoot $directoryRollbackRoot `
+            -Validate { throw 'new installation failed' }
+        throw 'Failed new installation unexpectedly succeeded.'
+    }
+    catch
+    {
+        if ($_.Exception.Message -ne 'new installation failed' -or (Test-Path -LiteralPath $newDestination))
+        {
+            throw 'Failed new installation did not remove its staged replacement.'
+        }
+    }
+}
+finally
+{
+    if (Test-Path -LiteralPath $directoryRollbackRoot)
+    {
+        Remove-Item -LiteralPath $directoryRollbackRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
+    }
+}
+
 $managedRootImplementation = (Get-Command Get-GameWipManagedToolRoot).ScriptBlock
 $managedRootTest = Join-Path $repositoryRoot ('build\gamewip\temp\managed-root-test-' + [guid]::NewGuid().ToString('N'))
 function Get-GameWipManagedToolRoot
@@ -2713,6 +2794,7 @@ $shimImplementation = (Get-Command Write-GameWipManagedToolShim).ScriptBlock
 $releaseRollbackRoot = Join-Path $repositoryRoot ('build\gamewip\temp\release-rollback-test-' + [guid]::NewGuid().ToString('N'))
 $releaseManagedRoot = Join-Path $releaseRollbackRoot 'managed'
 $releaseOperationTemp = Join-Path $releaseRollbackRoot 'operation'
+$script:ReleaseTestFailShim = $true
 function Get-GameWipManagedToolRoot
 {
     return $releaseManagedRoot
@@ -2753,7 +2835,10 @@ function Write-GameWipManagedToolShim
         $ToolId
     }
     Write-GameWipTextAtomic -Path (Join-Path (Join-Path $releaseManagedRoot 'bin') $shimName) -Content 'new shim'
-    throw 'expected shim replacement failure'
+    if ($script:ReleaseTestFailShim)
+    {
+        throw 'expected shim replacement failure'
+    }
 }
 
 $Script:OperationContext = New-GameWipOperationContext -Label 'release-rollback'
@@ -2808,6 +2893,19 @@ try
     {
         throw 'A failed GitHub-release replacement did not restore the prior tool and shim exactly.'
     }
+
+    $script:ReleaseTestFailShim = $false
+    $Script:OperationContext.Temp = Join-Path $releaseRollbackRoot 'second-operation'
+    New-Item -ItemType Directory -Path $Script:OperationContext.Temp | Out-Null
+    Install-GameWipGitHubReleaseTool -Tool $releaseTool -Version '1.0.0'
+    $installedExecutable = if (Test-GameWipWindowsHost) { 'release-test.exe' } else { 'release-test' }
+    if ((Test-Path -LiteralPath (Join-Path $oldToolRoot 'old.txt')) -or
+        -not (Test-Path -LiteralPath (Join-Path $oldToolRoot $installedExecutable) -PathType Leaf) -or
+        (Get-Content -Raw -LiteralPath $oldShim) -ne 'new shim' -or
+        @(Get-ChildItem -LiteralPath (Join-Path $releaseManagedRoot 'tools') -Force -Recurse | Where-Object Name -match '\.(?:incoming|backup)$').Count -ne 0)
+    {
+        throw 'A successful GitHub-release replacement did not publish the tool and shim cleanly.'
+    }
 }
 
 finally
@@ -2818,7 +2916,139 @@ finally
     Set-Item -Path function:Get-GameWipFileSha256 -Value $hashImplementation
     Set-Item -Path function:Get-GameWipToolCandidateVersion -Value $candidateVersionImplementation
     Set-Item -Path function:Write-GameWipManagedToolShim -Value $shimImplementation
+    Remove-Variable -Name ReleaseTestFailShim -Scope Script -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $releaseRollbackRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
+}
+
+# Verify directory-archive and Gallery providers retain their own validation policies.
+$providerRollbackNames = @(
+    'Get-GameWipManagedToolRoot', 'Expand-GameWipArchive', 'Get-GameWipToolValidationFiles',
+    'Invoke-GameWipDownload', 'Invoke-GameWipDirectoryReplacement'
+)
+$providerRollbackOverrides = @{}
+foreach ($name in $providerRollbackNames)
+{
+    $providerRollbackOverrides[$name] = (Get-Command -Name $name).ScriptBlock
+}
+$providerTestRoot = Join-Path $repositoryRoot ('build\gamewip\temp\directory-provider-test-' + [guid]::NewGuid().ToString('N'))
+$script:ProviderManagedRoot = Join-Path $providerTestRoot 'managed'
+
+try
+{
+    Set-Item -Path function:Get-GameWipManagedToolRoot -Value { return $script:ProviderManagedRoot }
+    Set-Item -Path function:Expand-GameWipArchive -Value {
+        param($ArchivePath, $DestinationPath, $Name)
+        [IO.File]::WriteAllText((Join-Path $DestinationPath 'present.txt'), 'new archive')
+    }
+    Set-Item -Path function:Get-GameWipToolValidationFiles -Value {
+        param($Tool, $AssetKey)
+        $script:ArchiveValidationCalls++
+        if ($script:ArchiveValidationFail -and $script:ArchiveValidationCalls -gt 1)
+        {
+            return @('missing.txt')
+        }
+        return @('present.txt')
+    }
+
+    $Script:OperationContext = New-GameWipOperationContext -Label 'directory-provider-rollback'
+    $Script:OperationContext.MutationIntent = $true
+    $Script:OperationContext.Temp = Join-Path $providerTestRoot 'archive-first'
+    New-Item -ItemType Directory -Path $Script:OperationContext.Temp -Force | Out-Null
+    Initialize-GameWipManagedToolRoot
+    $archiveToolRoot = Join-Path $script:ProviderManagedRoot 'tools/archive-test/1.0'
+    New-Item -ItemType Directory -Path $archiveToolRoot -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $archiveToolRoot 'old.txt'), 'old archive')
+    $archiveTool = @{ id = 'archive-test'; provider = @{ managedDirectory = 'tools/archive-test' } }
+    $archiveAsset = @{ archive = 'test.zip'; sha256 = 'test-hash' }
+    $script:ArchiveValidationCalls = 0
+    $script:ArchiveValidationFail = $true
+    $archiveFailure = ''
+    try
+    {
+        Install-GameWipVerifiedDirectoryArchive -Tool $archiveTool -Version '1.0' -Asset $archiveAsset -AssetKey 'test' -Download 'unused'
+    }
+    catch
+    {
+        $archiveFailure = $_.Exception.Message
+    }
+    if ($archiveFailure -notmatch 'is incomplete' -or -not (Test-Path -LiteralPath (Join-Path $archiveToolRoot 'old.txt') -PathType Leaf))
+    {
+        throw "Directory archive validation failure did not restore the old tool: $archiveFailure"
+    }
+
+    $Script:OperationContext.Temp = Join-Path $providerTestRoot 'archive-second'
+    New-Item -ItemType Directory -Path $Script:OperationContext.Temp | Out-Null
+    $script:ArchiveValidationCalls = 0
+    $script:ArchiveValidationFail = $false
+    Install-GameWipVerifiedDirectoryArchive -Tool $archiveTool -Version '1.0' -Asset $archiveAsset -AssetKey 'test' -Download 'unused'
+    if ((Test-Path -LiteralPath (Join-Path $archiveToolRoot 'old.txt')) -or
+        -not (Test-Path -LiteralPath (Join-Path $archiveToolRoot 'present.txt') -PathType Leaf))
+    {
+        throw 'Directory archive did not publish its validated payload.'
+    }
+
+    $galleryFixture = Join-Path $providerTestRoot 'gallery-fixture'
+    New-Item -ItemType Directory -Path $galleryFixture | Out-Null
+    [IO.File]::WriteAllText((Join-Path $galleryFixture 'TestModule.psd1'), '@{}')
+    $script:GalleryArchive = Join-Path $providerTestRoot 'gallery.zip'
+    Compress-Archive -LiteralPath (Join-Path $galleryFixture 'TestModule.psd1') -DestinationPath $script:GalleryArchive
+    Set-Item -Path function:Invoke-GameWipDownload -Value {
+        param($Uri, $OutFile, $Label)
+        Copy-Item -LiteralPath $script:GalleryArchive -Destination $OutFile
+        return [pscustomobject]@{ State = 'resolved'; Reason = '' }
+    }
+    $galleryToolRoot = Join-Path $script:ProviderManagedRoot 'powershell/TestModule/1.0'
+    New-Item -ItemType Directory -Path $galleryToolRoot -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $galleryToolRoot 'old.txt'), 'old module')
+    $script:ProviderReplacementImplementation = $providerRollbackOverrides['Invoke-GameWipDirectoryReplacement']
+    Set-Item -Path function:Invoke-GameWipDirectoryReplacement -Value {
+        param($Incoming, $Destination, $OwnedRoot, $Validate, $BeforeRollback = {})
+        $providerValidation = $Validate
+        & $script:ProviderReplacementImplementation -Incoming $Incoming -Destination $Destination -OwnedRoot $OwnedRoot -Validate {
+            Remove-Item -LiteralPath (Join-Path $Destination 'TestModule.psd1') -Force
+            & $providerValidation
+        } -BeforeRollback $BeforeRollback
+    }
+    $Script:OperationContext.Temp = Join-Path $providerTestRoot 'gallery-first'
+    New-Item -ItemType Directory -Path $Script:OperationContext.Temp | Out-Null
+    $galleryFailure = ''
+    try
+    {
+        Install-GameWipPowerShellGalleryTool -Tool @{ id = 'test-module'; provider = @{ package = 'TestModule' } } -Version '1.0'
+    }
+    catch
+    {
+        $galleryFailure = $_.Exception.Message
+    }
+    if ($galleryFailure -notmatch 'failed post-swap verification' -or
+        -not (Test-Path -LiteralPath (Join-Path $galleryToolRoot 'old.txt') -PathType Leaf))
+    {
+        throw "PowerShell Gallery validation failure did not restore the old module: $galleryFailure"
+    }
+
+    Set-Item -Path function:Invoke-GameWipDirectoryReplacement -Value $providerRollbackOverrides['Invoke-GameWipDirectoryReplacement']
+    $Script:OperationContext.Temp = Join-Path $providerTestRoot 'gallery-second'
+    New-Item -ItemType Directory -Path $Script:OperationContext.Temp | Out-Null
+    Install-GameWipPowerShellGalleryTool -Tool @{ id = 'test-module'; provider = @{ package = 'TestModule' } } -Version '1.0'
+    if ((Test-Path -LiteralPath (Join-Path $galleryToolRoot 'old.txt')) -or
+        -not (Test-Path -LiteralPath (Join-Path $galleryToolRoot 'TestModule.psd1') -PathType Leaf))
+    {
+        throw 'PowerShell Gallery did not publish its validated module.'
+    }
+}
+finally
+{
+    $Script:OperationContext = $null
+    foreach ($name in $providerRollbackNames)
+    {
+        Set-Item -Path "function:$name" -Value $providerRollbackOverrides[$name]
+    }
+    Remove-Variable -Name ProviderManagedRoot, ArchiveValidationCalls, ArchiveValidationFail, GalleryArchive, ProviderReplacementImplementation `
+        -Scope Script -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $providerTestRoot)
+    {
+        Remove-Item -LiteralPath $providerTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
+    }
 }
 
 $processLogRoot = Join-Path $repositoryRoot ('build\gamewip\temp\process-log-mutation-test-' + [guid]::NewGuid().ToString('N'))

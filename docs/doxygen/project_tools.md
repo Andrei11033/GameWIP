@@ -168,12 +168,14 @@ dependency order, whitespace, escapes, and unrelated Unicode unchanged.
 Repository-owned configuration and reference text is read as strict UTF-8.
 Malformed input fails, and writes remain UTF-8 without a byte-order mark.
 
-Provider adapters own provider-specific queries, installation, and rollback.
-The shared engine owns discovery, planning, staging, validation, preview,
-consent, application, verification, formatting, and quality. Verified GitHub-release
+Provider adapters own provider-specific queries, installation, and validation.
+The shared engine owns directory replacement and rollback, discovery, planning,
+staging, preview, consent, application, verification, formatting, and quality. Verified GitHub-release
 providers checksum candidates before replacement. Single-executable releases
-use managed shims; directory archives install versioned tool trees. Both restore
-the previous managed state if replacement fails. If every selected declaration
+use managed shims; directory archives install versioned tool trees. Both attempt to
+restore the previous managed state if replacement fails; restoration errors are reported.
+PowerShell Gallery modules use the same directory replacement mechanism.
+If every selected declaration
 and installation is current, the update is a true no-op: it neither stages
 tracked files nor reinstalls an identical tool. The command never commits or
 pushes.

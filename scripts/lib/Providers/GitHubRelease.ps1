@@ -155,10 +155,8 @@ function Install-GameWipGitHubReleaseTool
         {
             [string]$Tool.id
         })
-    $shimBackup = $null
-    $backup = $null
+    $shimState = @{ Backup = $null; ReplacementAttempted = $false }
     $familyCreated = $false
-    $shimReplacementAttempted = $false
 
     try
     {
@@ -172,63 +170,39 @@ function Install-GameWipGitHubReleaseTool
             $familyCreated = $true
         }
 
-        if (Test-Path -LiteralPath $toolRoot)
-        {
-            $backup = Join-Path $familyRoot ('.{0}.{1}.backup' -f $Version, [guid]::NewGuid().ToString('N'))
-            Set-GameWipMutationStarted
-            Move-Item -LiteralPath $toolRoot -Destination $backup | Out-Null
-        }
-        else
-        {
-            Set-GameWipMutationStarted
-        }
-
         try
         {
             # Move the verified payload into place before changing the shim;
             # this keeps the previous shim usable until the new binary exists.
-            Move-Item -LiteralPath $incoming -Destination $toolRoot | Out-Null
-            $incoming = $null
+            Invoke-GameWipDirectoryReplacement -Incoming $incoming -Destination $toolRoot -OwnedRoot $familyRoot -Validate {
+                if (Test-Path -LiteralPath $shimPath -PathType Leaf)
+                {
+                    $shimState.Backup = Join-Path (Split-Path -Parent $shimPath) ('.{0}.{1}.backup' -f $Tool.id, [guid]::NewGuid().ToString('N'))
+                    Copy-Item -LiteralPath $shimPath -Destination $shimState.Backup | Out-Null
+                }
+                $shimState.ReplacementAttempted = $true
+                Write-GameWipManagedToolShim -ToolId $Tool.id -Version $Version -ExecutableName $executableName
+                $installedVersion = Get-GameWipToolCandidateVersion -Tool $Tool -Path $shimPath
 
-            if (Test-Path -LiteralPath $shimPath -PathType Leaf)
-            {
-                $shimBackup = Join-Path (Split-Path -Parent $shimPath) ('.{0}.{1}.backup' -f $Tool.id, [guid]::NewGuid().ToString('N'))
-                Copy-Item -LiteralPath $shimPath -Destination $shimBackup | Out-Null
-            }
-            $shimReplacementAttempted = $true
-            Write-GameWipManagedToolShim -ToolId $Tool.id -Version $Version -ExecutableName $executableName
-            $installedVersion = Get-GameWipToolCandidateVersion -Tool $Tool -Path $shimPath
-
-            if ([string]$installedVersion -ne $Version)
-            {
-                throw "Installed '$($Tool.id)' reported version '$installedVersion'; expected '$Version'."
+                if ([string]$installedVersion -ne $Version)
+                {
+                    throw "Installed '$($Tool.id)' reported version '$installedVersion'; expected '$Version'."
+                }
+            } -BeforeRollback {
+                if ($shimState.ReplacementAttempted -and $null -ne $shimState.Backup -and (Test-Path -LiteralPath $shimState.Backup))
+                {
+                    Copy-Item -LiteralPath $shimState.Backup -Destination $shimPath -Force | Out-Null
+                    Remove-Item -LiteralPath $shimState.Backup -Force -ProgressAction SilentlyContinue
+                    $shimState.Backup = $null
+                }
+                elseif ($shimState.ReplacementAttempted -and (Test-Path -LiteralPath $shimPath))
+                {
+                    Remove-Item -LiteralPath $shimPath -Force -ProgressAction SilentlyContinue
+                }
             }
         }
-
         catch
         {
-            if ($shimReplacementAttempted -and $null -ne $shimBackup -and (Test-Path -LiteralPath $shimBackup))
-            {
-                Copy-Item -LiteralPath $shimBackup -Destination $shimPath -Force | Out-Null
-                Remove-Item -LiteralPath $shimBackup -Force -ProgressAction SilentlyContinue
-                $shimBackup = $null
-            }
-            elseif ($shimReplacementAttempted -and (Test-Path -LiteralPath $shimPath))
-            {
-                Remove-Item -LiteralPath $shimPath -Force -ProgressAction SilentlyContinue
-            }
-
-            if (Test-Path -LiteralPath $toolRoot)
-            {
-                Invoke-GameWipOwnedTreeRemoval -Path $toolRoot -OwnedRoot $familyRoot -SuppressMutationTracking
-            }
-
-            if ($null -ne $backup -and (Test-Path -LiteralPath $backup))
-            {
-                Move-Item -LiteralPath $backup -Destination $toolRoot | Out-Null
-                $backup = $null
-            }
-
             if ($familyCreated -and (Test-Path -LiteralPath $familyRoot) -and @(Get-ChildItem -LiteralPath $familyRoot -Force).Count -eq 0)
             {
                 Remove-Item -LiteralPath $familyRoot -Force -ProgressAction SilentlyContinue
@@ -236,16 +210,10 @@ function Install-GameWipGitHubReleaseTool
             throw
         }
 
-        if ($null -ne $shimBackup -and (Test-Path -LiteralPath $shimBackup))
+        if ($null -ne $shimState.Backup -and (Test-Path -LiteralPath $shimState.Backup))
         {
-            Remove-Item -LiteralPath $shimBackup -Force -ProgressAction SilentlyContinue
-            $shimBackup = $null
-        }
-
-        if ($null -ne $backup -and (Test-Path -LiteralPath $backup))
-        {
-            Invoke-GameWipOwnedTreeRemoval -Path $backup -OwnedRoot $familyRoot -SuppressMutationTracking
-            $backup = $null
+            Remove-Item -LiteralPath $shimState.Backup -Force -ProgressAction SilentlyContinue
+            $shimState.Backup = $null
         }
     }
 
@@ -258,9 +226,9 @@ function Install-GameWipGitHubReleaseTool
             Invoke-GameWipOwnedTreeRemoval -Path $incoming -OwnedRoot $toolsRoot -SuppressMutationTracking
         }
 
-        if (-not $shimReplacementAttempted -and $null -ne $shimBackup -and (Test-Path -LiteralPath $shimBackup))
+        if (-not $shimState.ReplacementAttempted -and $null -ne $shimState.Backup -and (Test-Path -LiteralPath $shimState.Backup))
         {
-            Remove-Item -LiteralPath $shimBackup -Force -ProgressAction SilentlyContinue -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $shimState.Backup -Force -ProgressAction SilentlyContinue -ErrorAction SilentlyContinue
         }
     }
 }

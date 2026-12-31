@@ -223,6 +223,110 @@ function Invoke-GameWipOwnedTreeRemoval
     Remove-GameWipOwnedTreeEntries -Path $canonicalPath
 }
 
+# ------------------------------------------------------------
+# Managed directory replacement
+# ------------------------------------------------------------
+
+function Invoke-GameWipDirectoryReplacement
+{
+    param(
+        [Parameter(Mandatory = $true)][string]$Incoming,
+        [Parameter(Mandatory = $true)][string]$Destination,
+        [Parameter(Mandatory = $true)][string]$OwnedRoot,
+        [Parameter(Mandatory = $true)][scriptblock]$Validate,
+        [scriptblock]$BeforeRollback = {}
+    )
+
+    $Destination = Assert-GameWipSafeChildPath -Path $Destination -OwnedRoot $OwnedRoot
+    $parent = Split-Path -Parent $Destination
+    Assert-GameWipNoReparsePointInOwnedPath -Path $parent -OwnedRoot $OwnedRoot
+    $incomingAttributes = Get-GameWipFileSystemAttributes -Path $Incoming
+    $destinationAttributes = Get-GameWipFileSystemAttributes -Path $Destination
+    if ($null -eq $incomingAttributes -or
+        ($incomingAttributes -band [IO.FileAttributes]::Directory) -eq 0 -or
+        ($incomingAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+    {
+        throw "Refusing invalid or linked staged directory '$Incoming'."
+    }
+    if ($null -ne $destinationAttributes -and
+        (($destinationAttributes -band [IO.FileAttributes]::Directory) -eq 0 -or
+            ($destinationAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0))
+    {
+        throw "Refusing invalid or linked managed directory '$Destination'."
+    }
+
+    $backup = Join-Path $parent ('.{0}.{1}.backup' -f [IO.Path]::GetFileName($Destination), [guid]::NewGuid().ToString('N'))
+    $backedUp = $false
+    $published = $false
+
+    try
+    {
+        Set-GameWipMutationStarted
+        if ($null -ne $destinationAttributes)
+        {
+            [IO.Directory]::Move($Destination, $backup)
+            $backedUp = $true
+        }
+
+        [IO.Directory]::Move($Incoming, $Destination)
+        $published = $true
+        & $Validate
+    }
+    catch
+    {
+        $originalError = $_
+        $failures = [System.Collections.Generic.List[string]]::new()
+
+        try
+        {
+            & $BeforeRollback
+        }
+        catch
+        {
+            $failures.Add("Dependent resource rollback: $($_.Exception.Message)") | Out-Null
+        }
+
+        if ($published)
+        {
+            try
+            {
+                Invoke-GameWipOwnedTreeRemoval -Path $Destination -OwnedRoot $OwnedRoot -SuppressMutationTracking
+            }
+            catch
+            {
+                $failures.Add("Remove replacement '$Destination': $($_.Exception.Message)") | Out-Null
+            }
+        }
+
+        if ($backedUp)
+        {
+            try
+            {
+                [IO.Directory]::Move($backup, $Destination)
+            }
+            catch
+            {
+                $failures.Add("Restore previous directory from '$backup': $($_.Exception.Message)") | Out-Null
+            }
+        }
+
+        if ($failures.Count -ne 0)
+        {
+            $details = $failures -join "`n"
+            throw [InvalidOperationException]::new(
+                "Directory replacement failed: $($originalError.Exception.Message)`nRollback failed:`n$details",
+                $originalError.Exception
+            )
+        }
+        throw
+    }
+
+    if ($backedUp)
+    {
+        Invoke-GameWipOwnedTreeRemoval -Path $backup -OwnedRoot $OwnedRoot -SuppressMutationTracking
+    }
+}
+
 function Complete-GameWipOperationTemp
 {
     if ([string]::IsNullOrWhiteSpace([string]$Script:OperationContext.Temp))
