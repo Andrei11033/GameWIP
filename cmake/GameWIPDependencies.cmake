@@ -63,14 +63,28 @@ endif()
 # ------------------------------------------------------------
 
 function(gamewip_get_dependency DEPENDENCY_NAME OUT_REPOSITORY OUT_COMMIT OUT_CACHE_DIRECTORY)
+    if(NOT DEPENDENCY_NAME MATCHES "^[A-Za-z0-9_-]+$")
+        message(FATAL_ERROR "Invalid dependency name '${DEPENDENCY_NAME}'.")
+    endif()
     file(READ "${GAMEWIP_DEPENDENCY_LOCK_FILE}" _dependency_json)
 
+    foreach(_field IN ITEMS repository commit cacheDirectory)
+        string(JSON _field_type TYPE "${_dependency_json}" dependencies "${DEPENDENCY_NAME}" "${_field}")
+        if(NOT _field_type STREQUAL "STRING")
+            message(FATAL_ERROR "Dependency '${DEPENDENCY_NAME}' field '${_field}' must be a string.")
+        endif()
+    endforeach()
     string(JSON _repository GET "${_dependency_json}" dependencies "${DEPENDENCY_NAME}" repository)
     string(JSON _commit GET "${_dependency_json}" dependencies "${DEPENDENCY_NAME}" commit)
     string(JSON _cache_directory GET "${_dependency_json}" dependencies "${DEPENDENCY_NAME}" cacheDirectory)
 
     if(NOT _cache_directory MATCHES "^[A-Za-z0-9._-]+$" OR _cache_directory STREQUAL "." OR _cache_directory STREQUAL "..")
         message(FATAL_ERROR "Dependency '${DEPENDENCY_NAME}' has an invalid cache directory.")
+    endif()
+    string(STRIP "${_repository}" _repository_trimmed)
+    string(LENGTH "${_commit}" _commit_length)
+    if(_repository_trimmed STREQUAL "" OR NOT _commit MATCHES "^[A-Fa-f0-9]+$" OR NOT _commit_length EQUAL 40)
+        message(FATAL_ERROR "Dependency '${DEPENDENCY_NAME}' has invalid Git metadata.")
     endif()
 
     set("${OUT_REPOSITORY}" "${_repository}" PARENT_SCOPE)
@@ -87,13 +101,42 @@ function(
     OUT_ARCHIVE_FILE
     OUT_VALIDATION_FILE
 )
+    if(NOT DEPENDENCY_NAME MATCHES "^[A-Za-z0-9_-]+$")
+        message(FATAL_ERROR "Invalid dependency name '${DEPENDENCY_NAME}'.")
+    endif()
     file(READ "${GAMEWIP_DEPENDENCY_LOCK_FILE}" _dependency_json)
 
+    foreach(_field IN ITEMS url sha512 cacheDirectory archiveFile validationFile)
+        string(JSON _field_type TYPE "${_dependency_json}" dependencies "${DEPENDENCY_NAME}" "${_field}")
+        if(NOT _field_type STREQUAL "STRING")
+            message(FATAL_ERROR "Dependency '${DEPENDENCY_NAME}' field '${_field}' must be a string.")
+        endif()
+    endforeach()
     string(JSON _url GET "${_dependency_json}" dependencies "${DEPENDENCY_NAME}" url)
     string(JSON _sha512 GET "${_dependency_json}" dependencies "${DEPENDENCY_NAME}" sha512)
     string(JSON _cache_directory GET "${_dependency_json}" dependencies "${DEPENDENCY_NAME}" cacheDirectory)
     string(JSON _archive_file GET "${_dependency_json}" dependencies "${DEPENDENCY_NAME}" archiveFile)
     string(JSON _validation_file GET "${_dependency_json}" dependencies "${DEPENDENCY_NAME}" validationFile)
+
+    string(STRIP "${_url}" _url_trimmed)
+    string(LENGTH "${_sha512}" _sha512_length)
+    string(FIND "${_validation_file}" ".." _parent_path_position)
+    if(
+        _url_trimmed STREQUAL ""
+        OR NOT _sha512 MATCHES "^[A-Fa-f0-9]+$"
+        OR NOT _sha512_length EQUAL 128
+        OR NOT _cache_directory MATCHES "^[A-Za-z0-9._-]+$"
+        OR _cache_directory STREQUAL "."
+        OR _cache_directory STREQUAL ".."
+        OR NOT _archive_file MATCHES "^[A-Za-z0-9._-]+$"
+        OR _archive_file STREQUAL "."
+        OR _archive_file STREQUAL ".."
+        OR NOT _validation_file MATCHES "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+        OR _validation_file MATCHES "(^|/)\\.(/|$)"
+        OR NOT _parent_path_position EQUAL -1
+    )
+        message(FATAL_ERROR "Dependency '${DEPENDENCY_NAME}' has invalid archive metadata.")
+    endif()
 
     set("${OUT_URL}" "${_url}" PARENT_SCOPE)
     set("${OUT_SHA512}" "${_sha512}" PARENT_SCOPE)
@@ -140,21 +183,6 @@ endfunction()
 function(gamewip_prepare_archive_dependency DEPENDENCY_NAME OUT_SOURCE_DIRECTORY)
     gamewip_get_archive_dependency("${DEPENDENCY_NAME}" _url _sha512 _cache_directory _archive_file _validation_file)
 
-    # Validate locked paths before using them beneath the cache root.
-    string(FIND "${_validation_file}" ".." _parent_path_position)
-    if(
-        NOT _cache_directory MATCHES "^[A-Za-z0-9._-]+$"
-        OR NOT _archive_file MATCHES "^[A-Za-z0-9._-]+$"
-        OR _cache_directory STREQUAL "."
-        OR _cache_directory STREQUAL ".."
-        OR _archive_file STREQUAL "."
-        OR _archive_file STREQUAL ".."
-        OR NOT _validation_file MATCHES "^[A-Za-z0-9._/-]+$"
-        OR NOT _parent_path_position EQUAL -1
-    )
-        message(FATAL_ERROR "Dependency '${DEPENDENCY_NAME}' has invalid archive cache metadata.")
-    endif()
-
     # Resolve the package and extracted-source locations.
     if(GAMEWIP_DEPENDENCY_CACHE_DIR)
         if(IS_ABSOLUTE "${GAMEWIP_DEPENDENCY_CACHE_DIR}")
@@ -195,13 +223,13 @@ function(gamewip_prepare_archive_dependency DEPENDENCY_NAME OUT_SOURCE_DIRECTORY
     endif()
 
     # Extract into staging, validate the package, then publish the source tree.
-    if(NOT EXISTS "${_validation_path}")
+    if(NOT EXISTS "${_validation_path}" OR IS_DIRECTORY "${_validation_path}")
         set(_staging_directory "${_cache_root}/staging/${_cache_directory}-extract")
         file(REMOVE_RECURSE "${_staging_directory}")
         file(MAKE_DIRECTORY "${_staging_directory}")
         file(ARCHIVE_EXTRACT INPUT "${_archive_path}" DESTINATION "${_staging_directory}")
 
-        if(NOT EXISTS "${_staging_directory}/${_validation_file}")
+        if(NOT EXISTS "${_staging_directory}/${_validation_file}" OR IS_DIRECTORY "${_staging_directory}/${_validation_file}")
             message(FATAL_ERROR "Dependency '${DEPENDENCY_NAME}' does not contain its expected validation file.")
         endif()
 

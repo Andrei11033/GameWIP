@@ -2513,6 +2513,40 @@ finally
 }
 
 # ------------------------------------------------------------
+# Dependency lock runtime validation
+# ------------------------------------------------------------
+
+$dependencyLock = Get-GameWipDependencyLock
+Assert-GameWipDependencyLock -Lock $dependencyLock
+$invalidDependencyEntries = @(
+    @{ repository = 'repo'; commit = ('a' * 39); cacheDirectory = 'tracy' },
+    @{ repository = 'repo'; commit = ('a' * 40); cacheDirectory = '..' },
+    @{ url = 'package'; sha512 = ('a' * 128); cacheDirectory = 'package'; archiveFile = 'package.zip'; validationFile = '../outside' },
+    @{ url = 'package'; sha512 = 'bad'; cacheDirectory = 'package'; archiveFile = 'package.zip'; validationFile = 'native/header.h' }
+)
+foreach ($entry in $invalidDependencyEntries)
+{
+    $rejected = $false
+    try
+    {
+        Assert-GameWipDependencyLock -Lock @{ dependencies = @{ invalid = $entry } }
+    }
+    catch
+    {
+        $rejected = $true
+    }
+    if (-not $rejected)
+    {
+        throw 'Dependency runtime validation accepted invalid lock metadata.'
+    }
+}
+if ([string]::IsNullOrWhiteSpace((Get-GameWipDependencyCommit -SourcePath $repositoryRoot)) -or
+    -not [string]::IsNullOrWhiteSpace((Get-GameWipDependencyCommit -SourcePath (Join-Path $repositoryRoot 'engine'))))
+{
+    throw 'Dependency commit verification accepted a nested parent-repository directory or rejected a checkout root.'
+}
+
+# ------------------------------------------------------------
 # Tracked update rollback
 # ------------------------------------------------------------
 

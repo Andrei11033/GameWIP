@@ -139,9 +139,9 @@ platform backends.
 The setup utility and project helper share the dependency cache under
 `<storage-root>/cache/dependencies` (default `build/gamewip/cache/dependencies`).
 Direct CMake users can set `GAMEWIP_DEPENDENCY_CACHE_DIR` to another path. The
-cache is controlled by
-`scripts/config/dependencies.json`, which records each repository and exact
-commit. Preparation reuses a matching source tree and only fetches a missing or
+cache is controlled by `scripts/config/dependencies.json`, which records exact
+Git commits or archive hashes and uses the dependency lock schema. Preparation
+checks lock metadata and reuses a matching source tree or fetches a missing or
 out-of-date commit.
 Replacement sources are staged and verified before publication; if publication
 fails, preparation attempts to restore the previous cached source.

@@ -1007,6 +1007,7 @@ def check_registry_relationships(failures: list[str]) -> None:
         "scripts/config/project.json": "scripts/schemas/project.schema.json",
         "scripts/config/commands.json": "scripts/schemas/commands.schema.json",
         "scripts/config/project-tools.json": "scripts/schemas/project-tools.schema.json",
+        "scripts/config/dependencies.json": "scripts/schemas/dependencies.schema.json",
         "scripts/setup/config/setup.json": "scripts/schemas/setup.schema.json",
         "scripts/setup/config/editors.json": "scripts/schemas/editors.schema.json",
         "config/quality/hygiene.json": "scripts/schemas/hygiene.schema.json",

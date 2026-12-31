@@ -15,9 +15,67 @@ function Get-GameWipDependencyCacheRoot
 function Get-GameWipDependencyLock
 {
     $lockPath = Resolve-GameWipRepositoryPath -Path 'scripts/config/dependencies.json'
-    return Read-GameWipJsonConfig `
+    $lock = Read-GameWipJsonConfig `
         -Path $lockPath `
-        -Name 'dependency lock'
+        -Name 'dependency lock' `
+        -SchemaPath (Join-Path $ScriptsRoot 'schemas/dependencies.schema.json')
+    Assert-GameWipDependencyLock -Lock $lock
+    return $lock
+}
+
+function Assert-GameWipDependencyLock
+{
+    param([Parameter(Mandatory = $true)][hashtable]$Lock)
+
+    $dependencies = $Lock['dependencies']
+    if ($dependencies -isnot [System.Collections.IDictionary] -or $dependencies.Count -eq 0)
+    {
+        throw 'Dependency lock must contain at least one dependency.'
+    }
+
+    foreach ($item in $dependencies.GetEnumerator())
+    {
+        $id = [string]$item.Key
+        $dependency = $item.Value
+        if ($id -notmatch '^[A-Za-z0-9_-]+$' -or $dependency -isnot [System.Collections.IDictionary])
+        {
+            throw "Dependency '$id' has invalid metadata."
+        }
+
+        $cacheName = $dependency['cacheDirectory']
+        if ($cacheName -isnot [string] -or $cacheName -notmatch '^[A-Za-z0-9._-]+$' -or $cacheName -in @('.', '..'))
+        {
+            throw "Dependency '$id' has an invalid cache directory."
+        }
+
+        if ($dependency.Contains('url'))
+        {
+            $url = $dependency['url']
+            $hash = $dependency['sha512']
+            $archive = $dependency['archiveFile']
+            $validation = $dependency['validationFile']
+            if ($dependency.Contains('repository') -or $dependency.Contains('commit') -or
+                $url -isnot [string] -or [string]::IsNullOrWhiteSpace($url) -or
+                $hash -isnot [string] -or $hash -notmatch '^[A-Fa-f0-9]{128}$' -or
+                $archive -isnot [string] -or $archive -notmatch '^[A-Za-z0-9._-]+$' -or $archive -in @('.', '..') -or
+                $validation -isnot [string] -or $validation -notmatch '^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$' -or
+                $validation -match '\.\.|(^|/)\.(/|$)')
+            {
+                throw "Dependency '$id' has invalid archive metadata."
+            }
+        }
+        else
+        {
+            $repository = $dependency['repository']
+            $commit = $dependency['commit']
+            if ($repository -isnot [string] -or [string]::IsNullOrWhiteSpace($repository) -or
+                $commit -isnot [string] -or $commit -notmatch '^[A-Fa-f0-9]{40}$' -or
+                $dependency.Contains('sha512') -or $dependency.Contains('archiveFile') -or $dependency.Contains('validationFile'))
+            {
+                throw "Dependency '$id' has invalid Git metadata."
+            }
+        }
+    }
 }
 
 function Get-GameWipDependencyCommit
@@ -26,6 +84,14 @@ function Get-GameWipDependencyCommit
 
     $gitCommand = Get-Command git -CommandType Application -ErrorAction Stop |
         Select-Object -First 1
+
+    # A nested directory must not inherit the parent repository's HEAD.
+    $prefix = & $gitCommand.Source -C $SourcePath rev-parse --show-prefix 2>$null
+
+    if ($LASTEXITCODE -ne 0 -or -not [string]::IsNullOrWhiteSpace([string]($prefix | Select-Object -First 1)))
+    {
+        return ''
+    }
 
     $commit = & $gitCommand.Source `
         -C $SourcePath `

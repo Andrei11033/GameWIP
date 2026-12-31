@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GameWIP dependency lock",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "dependencies"],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "dependencies": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/$defs/git" },
+          { "$ref": "#/$defs/archive" }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "cacheName": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "not": { "enum": [".", ".."] }
+    },
+    "validationPath": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+      "not": { "pattern": "\\.\\." },
+      "allOf": [
+        { "not": { "pattern": "(^|/)\\.(/|$)" } }
+      ]
+    },
+    "git": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "commit", "cacheDirectory"],
+      "properties": {
+        "repository": { "type": "string", "pattern": "\\S" },
+        "commit": { "type": "string", "pattern": "^[A-Fa-f0-9]{40}$" },
+        "cacheDirectory": { "$ref": "#/$defs/cacheName" }
+      }
+    },
+    "archive": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "sha512", "cacheDirectory", "archiveFile", "validationFile"],
+      "properties": {
+        "url": { "type": "string", "pattern": "\\S" },
+        "sha512": { "type": "string", "pattern": "^[A-Fa-f0-9]{128}$" },
+        "cacheDirectory": { "$ref": "#/$defs/cacheName" },
+        "archiveFile": { "$ref": "#/$defs/cacheName" },
+        "validationFile": { "$ref": "#/$defs/validationPath" }
+      }
+    }
+  }
+}

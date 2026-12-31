@@ -15,6 +15,7 @@ REGISTRIES = {
     ROOT / "scripts/config/commands.json": ROOT / "scripts/schemas/commands.schema.json",
     ROOT / "scripts/config/project-tools.json": ROOT / "scripts/schemas/project-tools.schema.json",
     ROOT / "scripts/config/build-targets.json": ROOT / "scripts/schemas/build-targets.schema.json",
+    ROOT / "scripts/config/dependencies.json": ROOT / "scripts/schemas/dependencies.schema.json",
     ROOT / "scripts/setup/config/setup.json": ROOT / "scripts/schemas/setup.schema.json",
     ROOT / "scripts/setup/config/editors.json": ROOT / "scripts/schemas/editors.schema.json",
     ROOT / "scripts/setup/platform/linux/host.json": ROOT / "scripts/schemas/linux-host.schema.json",
