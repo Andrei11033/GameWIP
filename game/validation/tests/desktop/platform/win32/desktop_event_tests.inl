@@ -165,7 +165,12 @@ void testFixedEventQueue(TestSupport::Context &context)
             third.getIf<Desktop::Types::Events::FocusChanged>() != nullptr && first.sequence < second.sequence && second.sequence < third.sequence));
     static_cast<void>(context.expectTrue(
         "wrapped pops clear borrowed slots",
-        std::ranges::all_of(storage, [](const Desktop::Types::Event &stored) { return stored.sequence == 0; })));
+        std::ranges::all_of(
+            storage,
+            [](const Desktop::Types::Event &stored)
+            {
+                return stored.sequence == 0;
+            })));
 
     // Release borrowed payload storage on pop and close.
     window.clearDroppedEventCount();
