@@ -2,6 +2,8 @@
 
 'use strict';
 
+const { stripHtmlComments } = require('./html-comments.js');
+
 const AREA_LABELS_BY_VALUE = new Map([
     ['CMake / build system', 'area:cmake'],
     ['FileSystem', 'area:filesystem'],
@@ -28,21 +30,6 @@ const AREA_LABELS_BY_VALUE = new Map([
     ['Roadmap / planning', 'area:roadmap'],
     ['Gameplay', 'area:gameplay'],
 ]);
-
-function stripHtmlComments(text) {
-    let result = text;
-
-    while (true) {
-        const start = result.indexOf('<!--');
-
-        if (start < 0) {
-            return result;
-        }
-
-        const end = result.indexOf('-->', start + 4);
-        result = end < 0 ? result.slice(0, start) : result.slice(0, start) + result.slice(end + 3);
-    }
-}
 
 function readIssueFormField(body, heading) {
     const lines = body.split(/\r?\n/);

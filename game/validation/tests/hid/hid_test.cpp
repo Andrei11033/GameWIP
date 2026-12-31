@@ -335,7 +335,32 @@ namespace
         static_cast<void>(context.expectTrue("third button writes", writer.writeUnsigned(0, 1, 2).ok()));
         static_cast<void>(context.expectEq("writer preserves the exact bit layout", std::byte{0x05}, payload[0]));
         static_cast<void>(
-            context.expectEq("out-of-range field value is rejected", Status::Code::InvalidArgument, writer.writeUnsigned(0, 2, 0).code()));
+            context.expectEq("out-of-range field value is rejected", Status::Code::InvalidArgument, writer.writeUnsigned(0, 2, 0).status().code()));
+
+        // Reader and writer reject invalid layout relationships without changing the report.
+        HID::Types::Descriptor invalidDescriptor = descriptor;
+        HID::ReportReader invalidReader{invalidDescriptor, view.value()};
+        HID::ReportWriter invalidWriter{invalidDescriptor, HID::Types::ReportType::Input, 1, payload};
+        invalidDescriptor.fields[0].reportIndex = static_cast<std::uint32_t>(invalidDescriptor.reports.size());
+        static_cast<void>(context.expectEq(
+            "reader rejects a field assigned to a missing report",
+            Status::Code::InvalidArgument,
+            invalidReader.readUnsigned(0).status().code()));
+        static_cast<void>(context.expectEq(
+            "writer rejects a field assigned to a missing report",
+            Status::Code::InvalidArgument,
+            invalidWriter.writeUnsigned(0, 1).status().code()));
+        static_cast<void>(context.expectEq("invalid field does not change the report", std::byte{0x05}, payload[0]));
+
+        // Native layouts may identify a field without exposing its bit position.
+        invalidDescriptor.fields[0] = descriptor.fields[0];
+        invalidDescriptor.fields[0].bitOffsetKnown = false;
+        static_cast<void>(
+            context.expectEq("reader reports an unavailable bit offset", Status::Code::Unsupported, invalidReader.readUnsigned(0).status().code()));
+        static_cast<void>(context.expectEq(
+            "writer reports an unavailable bit offset",
+            Status::Code::Unsupported,
+            invalidWriter.writeUnsigned(0, 1).status().code()));
     }
 
     void testByteAlignedCodec(TestSupport::Context &context)
@@ -376,6 +401,8 @@ namespace
     {
         HID::DeviceConnection connection{};
         const std::array report{std::byte{0x01}, std::byte{0x02}};
+        static_cast<void>(
+            context.expectEq("closed HID connection rejects Output writes", Status::Code::NotOpen, connection.writeOutput(report).status().code()));
         static_cast<void>(context.expectEq(
             "closed HID connection rejects Feature writes",
             Status::Code::NotOpen,

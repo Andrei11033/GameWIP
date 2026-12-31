@@ -45,7 +45,7 @@ integration code and reusable libraries.
 | `game/runtime/diagnostics/input/device_format.cpp` | Backend summaries, standard-control counts, and device classification. |
 | `game/runtime/diagnostics/input/event_labels.cpp` | Stable event, source, and metadata labels. |
 | `game/runtime/diagnostics/input/events.cpp` | Device changes, event dispatch, and incomplete-interval warnings. |
-| `game/runtime/lifecycle/input_lifecycle.cpp` | Input health, source detachment, and session cleanup. |
+| `game/runtime/lifecycle/input_lifecycle.cpp` | Input health reporting before WindowManager closes the session. |
 | `game/runtime/lifecycle/logger_lifecycle.h` | Internal Logger lifecycle operations for the runtime. |
 | `game/runtime/lifecycle/logger_lifecycle.cpp` | Logger setup, initialization failure detail, session summary, and shutdown. |
 | `game/runtime/runtime_input.h` | Selects the runtime Input session for the active platform. |
@@ -260,8 +260,8 @@ startup wiring into runtime composition.
    activity when the window closes. Trace adds pump, skipped-tick, and
    wait-duration details. Info reports elapsed time from session-ready through
    cleanup, with a `stop_reason` of `close_request` or `event_pump_failure`.
-6. Detach and stop Input, then stop the window. Logger flushes and shuts down
-   after session cleanup.
+6. Report Input health, then let WindowManager close the managed Input session
+   and windows. Logger flushes and shuts down after session cleanup.
    Trace adds Input health and Logger queue statistics. Logger initialization
    and shutdown failures retain their status details on stderr.
 
@@ -275,9 +275,10 @@ The final Window close releases current-thread display-color resources before
 that standalone color discovery, `WM_CLOSE`, and owner-thread cleanup do not
 replace the intended successful process exit code.
 
-Failure to initialize Logger, enumerate displays, open Input, open or close the
-window, attach Input, pump events, or close Input returns `EXIT_FAILURE`. An
-exception escaping the runtime session is reported through Logger and converted
+Failure to initialize Logger, enumerate displays, initialize actions, open or
+close the managed window, start its Action processor, or pump events returns
+`EXIT_FAILURE`. Input startup or attachment failure is reported as a warning
+while the window remains available. An exception escaping the runtime session is reported through Logger and converted
 to `EXIT_FAILURE`; Logger is then flushed and shut down through the normal
 runtime path. This boundary handles C++ exceptions. It does not handle
 operating-system exceptions or process termination. A normal-path flush or

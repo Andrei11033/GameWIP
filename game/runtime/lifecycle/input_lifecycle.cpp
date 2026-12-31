@@ -1,5 +1,5 @@
 /// @file input_lifecycle.cpp
-/// @brief Captures Input health and closes the runtime Input session.
+/// @brief Reports health for the WindowManager-owned Input session.
 
 #include "runtime/diagnostics/runtime_diagnostics.h"
 
@@ -239,35 +239,4 @@ namespace GameWIP::Game::RuntimeDiagnostics
         }
     }
 
-    bool finishInputSystem(Input::System &input, InputDetachCallback detach, void *context)
-    {
-        bool ok = true;
-
-        // Detach native sources before closing Input.
-        if(detach != nullptr)
-        {
-            const auto detachStatus = detach(context);
-            if(!detachStatus.ok())
-            {
-                GameWIP::Game::RuntimeDiagnostics::reportFailure(LogArea::Input, "Failed to detach input source", detachStatus.status());
-                ok = false;
-            }
-        }
-
-        reportInputSystemHealth(input);
-
-        // Close the portable session after all input sources are detached.
-        const auto closeStatus = input.close();
-        if(!closeStatus.ok())
-        {
-            GameWIP::Game::RuntimeDiagnostics::reportFailure(LogArea::Input, "Failed to close input system", closeStatus.status());
-            ok = false;
-        }
-        else
-        {
-            Logger::info(LogArea::Input, "Input stopped");
-        }
-
-        return ok;
-    }
 } // namespace GameWIP::Game::RuntimeDiagnostics

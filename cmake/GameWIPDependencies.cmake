@@ -202,6 +202,31 @@ function(gamewip_make_dependency_available DEPENDENCY_NAME)
             )
         endif()
 
+        # Require a Git checkout rooted at the cached source and pinned to the lock.
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" -C "${_expected_source_directory}" rev-parse --show-prefix
+            RESULT_VARIABLE _git_root_result
+            OUTPUT_VARIABLE _git_prefix
+            ERROR_VARIABLE _git_root_error
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+        )
+        if(NOT _git_root_result EQUAL 0 OR NOT _git_prefix STREQUAL "")
+            message(FATAL_ERROR "Offline dependency '${DEPENDENCY_NAME}' is not a Git checkout root: ${_git_root_error}")
+        endif()
+
+        execute_process(
+            COMMAND "${GIT_EXECUTABLE}" -C "${_expected_source_directory}" rev-parse --verify "HEAD^{commit}"
+            RESULT_VARIABLE _git_head_result
+            OUTPUT_VARIABLE _git_head
+            ERROR_VARIABLE _git_head_error
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+        )
+        string(TOLOWER "${_git_head}" _git_head)
+        string(TOLOWER "${_commit}" _expected_commit)
+        if(NOT _git_head_result EQUAL 0 OR NOT _git_head STREQUAL _expected_commit)
+            message(FATAL_ERROR "Offline dependency '${DEPENDENCY_NAME}' HEAD does not match locked commit '${_commit}': ${_git_head_error}")
+        endif()
+
         set(FETCHCONTENT_SOURCE_DIR_${_dependency_upper} "${_expected_source_directory}")
     endif()
 

@@ -132,7 +132,7 @@ holds the write behind the `maintainer-write` environment approval.
 The workflow creates or reuses:
 
 - `release/vX.Y.Z`
-- `release: prepare vX.Y.Z`
+- `release(github): prepare vX.Y.Z`
 - `docs/releases/vX.Y.Z.md`
 
 The generated pull request references, but does not close, the release issue.

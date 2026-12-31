@@ -28,7 +28,6 @@ namespace GameWIP::FileSystem::Platform::Win32
     using GameWIP::Status::Types::Result;
     using GameWIP::Status::Types::Status;
     using Internal::ErrorCode;
-    using Internal::includeEntryKind;
     using Internal::isValidFileShare;
     using Internal::isValidSymlinkPolicy;
 
@@ -313,7 +312,4 @@ namespace GameWIP::FileSystem::Platform::Win32
         const Types::Path &path,
         Types::SymlinkPolicy symlinkPolicy);
     [[nodiscard]] Result<std::optional<Platform::DirectoryCursorEntry>> readDirectoryCursorImpl(Internal::DirectoryCursorState &state);
-    [[nodiscard]] Result<std::vector<Types::Directory::Entry>> listDirectoryImpl(
-        const Types::Path &path,
-        const Types::Directory::ListOptions &options);
 } // namespace GameWIP::FileSystem::Platform::Win32

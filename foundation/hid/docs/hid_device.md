@@ -58,7 +58,8 @@ permissions or another process may still prevent the requested open.
 bytes to `decodeInputReport()` or the portable HID codec. `writeOutput()` takes
 one complete Output report, including its report-ID byte when the descriptor
 uses IDs. Native backends add or remove any platform-specific transport
-prefixes. Interfaces with only Output or Feature reports can still be opened.
+prefixes. `writeOutput()` returns `Result<void>`, with failure details available
+through its status. Interfaces with only Output or Feature reports can still be opened.
 Passing a zero timeout to `readInput()` polls without waiting and returns
 `WouldBlock` when no report is ready. It returns `ResourceBusy` when another
 operation owns the connection's I/O path. Serialize connection operations from

@@ -191,6 +191,7 @@ namespace GameWIP::Validation
         return GameWIP::Input::Extensions::HidControls::addTo(input).ok() ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_Logger)
         static_cast<void>(GameWIP::Logger::defaultConfig());
+        static_cast<void>(GameWIP::Logger::record().field("device", 1));
         return 0;
 #elif defined(GAMEWIP_CONSUMER_Assert)
 #if !ASSERT_ENABLED && !ASSERT_CHECKS_ENABLED

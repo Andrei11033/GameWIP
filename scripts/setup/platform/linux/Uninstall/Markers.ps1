@@ -140,7 +140,7 @@ function Test-GameWipLinuxJsonToolMarker
 function Test-GameWipLinuxPowerShellMarker
 {
     param([Parameter(Mandatory = $true)][string]$Path)
-    $markerPath = Join-Path $Path '.gamewip-tool'
+    $markerPath = Join-Path $Path '.gamewip-tool.json'
 
     if (-not (Test-GameWipPlainFile -Path $markerPath))
     {
@@ -149,20 +149,13 @@ function Test-GameWipLinuxPowerShellMarker
 
     try
     {
-        $metadata = @{}
-
-        foreach ($line in Get-Content -LiteralPath $markerPath)
-        {
-            if ([string]$line -match '^([^=]+)=(.*)$')
-            {
-                $metadata[$Matches[1]] = $Matches[2]
-            }
-        }
+        # Match the JSON marker written by the Linux bootstrap installer.
+        $metadata = Get-Content -Raw -LiteralPath $markerPath | ConvertFrom-Json
         $version = Split-Path -Leaf $Path
-
         $archivePattern = '^powershell-' + [regex]::Escape($version) + '-linux-(x64|arm64)\.tar\.gz$'
 
-        if ($metadata.version -ne $version -or $metadata.archive -notmatch $archivePattern)
+        if ($metadata.schemaVersion -ne 1 -or $metadata.toolId -ne 'powershell' -or
+            $metadata.version -ne $version -or $metadata.archive -notmatch $archivePattern)
         {
             return $false
         }

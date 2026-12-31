@@ -4,6 +4,7 @@
 #include "terminal/input.h"
 #include "terminal/output.h"
 #include "terminal/internal/input.h"
+#include "terminal/internal/line_ending.h"
 #include "terminal/platform/backend.h"
 #include "terminal/internal/results.h"
 #include "terminal/internal/status.h"
@@ -29,6 +30,8 @@ namespace GameWIP::Terminal
     namespace
     {
         using ErrorCode = GameWIP::Status::Types::Code;
+        using Internal::lineEndingText;
+        using Internal::validLineEnding;
 
         /// ------------------------------------------------------------
         /// Output state and formatting storage
@@ -133,20 +136,6 @@ namespace GameWIP::Terminal
             return stream == Types::Output::Stream::Stdout || stream == Types::Output::Stream::Stderr;
         }
 
-        /// @brief Validates line-ending enum values crossing the public boundary.
-        [[nodiscard]] bool validLineEnding(Types::Output::LineEnding lineEnding) noexcept
-        {
-            switch(lineEnding)
-            {
-            case Types::Output::LineEnding::Native:
-            case Types::Output::LineEnding::Lf:
-            case Types::Output::LineEnding::CrLf:
-                return true;
-            }
-
-            return false;
-        }
-
         /// @brief Validates one public Terminal text payload before any output-side effect.
         [[nodiscard]] GameWIP::Status::Types::Status validateUtf8Text(std::string_view text) noexcept
         {
@@ -181,22 +170,6 @@ namespace GameWIP::Terminal
         /// ------------------------------------------------------------
         /// Output record assembly
         /// ------------------------------------------------------------
-
-        /// @brief Resolves a validated line-ending policy to emitted bytes.
-        [[nodiscard]] std::string_view lineEndingText(Types::Output::LineEnding lineEnding) noexcept
-        {
-            switch(lineEnding)
-            {
-            case Types::Output::LineEnding::Native:
-                return Platform::nativeLineEnding();
-            case Types::Output::LineEnding::Lf:
-                return "\n";
-            case Types::Output::LineEnding::CrLf:
-                return "\r\n";
-            }
-
-            return {};
-        }
 
         /// @brief Clears assembly text and releases unusually large retained capacity.
         void releaseLargeAssembly(OutputState &state) noexcept

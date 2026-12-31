@@ -56,5 +56,6 @@ health types are listed under that namespace in the generated class index.
 ## Dependency boundary
 
 Installed consumers link `GameWIP::Logger`. Status is public because Logger's
-result types use the shared contract. IO, Terminal, FileSystem, and Unicode are
-private implementation dependencies.
+result types use the shared contract, and Unicode is public because the record
+template uses its validation API. IO, Terminal, and FileSystem are private
+implementation dependencies.

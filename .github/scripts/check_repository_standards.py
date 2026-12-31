@@ -357,19 +357,21 @@ def check_github_metadata_policy(failures: list[str]) -> None:
             if required not in contributing:
                 failures.append(f"docs/contributing.md: required GitHub metadata guidance is missing: {required}")
 
-    pr_standards = read_text(".github/scripts/pr-standards.js", failures)
-
-    if pr_standards is not None:
+    label_policy = read_text(".github/scripts/label-policy.js", failures)
+    if label_policy is not None:
         for required in (
             "type:bug",
             "type:feature",
             "type:task",
             "type:decision",
             "type:release",
-            "compat:breaking",
         ):
-            if required not in pr_standards:
-                failures.append(f".github/scripts/pr-standards.js: canonical metadata value is missing: {required}")
+            if required not in label_policy:
+                failures.append(f".github/scripts/label-policy.js: canonical metadata value is missing: {required}")
+
+    pr_standards = read_text(".github/scripts/pr-standards.js", failures)
+    if pr_standards is not None and "compat:breaking" not in pr_standards:
+        failures.append(".github/scripts/pr-standards.js: canonical metadata value is missing: compat:breaking")
 
 
 # ------------------------------------------------------------

@@ -84,8 +84,8 @@ target_compile_definitions(
 
 target_link_libraries(
     Logger
-    PUBLIC Status
-    PRIVATE IO FileSystem Terminal Unicode $<BUILD_INTERFACE:GameWIPBase>
+    PUBLIC Status Unicode
+    PRIVATE IO FileSystem Terminal $<BUILD_INTERFACE:GameWIPBase>
 )
 
 # ------------------------------------------------------------

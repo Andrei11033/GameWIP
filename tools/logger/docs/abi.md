@@ -14,8 +14,8 @@ The package installs `logger/types.h`, `logger/config.h`, the `logger/logger.h` 
 `logger/logger_macros.h`, required detail headers, the generated `logger/logger_export.h`, and `GameWIP::Logger`.
 The detail headers contain template definitions required by the installed API; they are not independent API entry points.
 
-`logger.h` exposes `Status::Types::Result`, so Status is the public dependency and `LoggerConfig.cmake` resolves its exact-version package. IO,
-Terminal, FileSystem, and Unicode are private implementation dependencies.
+`logger.h` exposes `Status::Types::Result`, and the public record template uses Unicode validation. Status and Unicode are public dependencies
+resolved by `LoggerConfig.cmake` at the exact package version. IO, Terminal, and FileSystem are private implementation dependencies.
 
 ## Shared-library exports
 

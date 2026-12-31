@@ -2,6 +2,7 @@
 /// @brief Reads checked scalar and buffered values from HID report payloads.
 
 #include "hid/report.h"
+#include "hid/internal/report_field.h"
 
 #include <algorithm>
 #include <bit>
@@ -19,6 +20,7 @@ namespace GameWIP::HID
     {
         using GameWIP::Status::Types::Code;
         using GameWIP::Status::Types::Status;
+        using Internal::fieldMatches;
         using UnsignedResult = GameWIP::Status::Types::Result<std::uint64_t>;
         using SignedResult = GameWIP::Status::Types::Result<std::int64_t>;
         using SizeResult = GameWIP::Status::Types::Result<std::size_t>;
@@ -42,49 +44,6 @@ namespace GameWIP::HID
         [[nodiscard]] SizeResult sizeFailure(const Status &status) noexcept
         {
             return SizeResult::failure(status);
-        }
-
-        [[nodiscard]] bool fieldMatches(
-            const Types::Descriptor &descriptor,
-            const Types::ReportLayout &layout,
-            std::span<const std::byte> payload,
-            std::size_t fieldIndex) noexcept
-        {
-            if(fieldIndex >= descriptor.fields.size())
-            {
-                return false;
-            }
-
-            const Types::Field &field = descriptor.fields[fieldIndex];
-            if(field.reportIndex >= descriptor.reports.size() || &descriptor.reports[field.reportIndex] != &layout ||
-               field.reportType != layout.type || field.reportId != layout.reportId || field.logicalMinimum > field.logicalMaximum ||
-               field.physicalMinimum > field.physicalMaximum)
-            {
-                return false;
-            }
-
-            if(!field.bitOffsetKnown)
-            {
-                return true;
-            }
-
-            if(field.bitSize == 0 || field.reportCount == 0)
-            {
-                return false;
-            }
-
-            if(field.bitOffset > layout.bitLength)
-            {
-                return false;
-            }
-            const std::uint64_t fieldBits = static_cast<std::uint64_t>(field.bitSize) * field.reportCount;
-            if(fieldBits > layout.bitLength - field.bitOffset)
-            {
-                return false;
-            }
-
-            const std::uint64_t payloadBits = static_cast<std::uint64_t>(payload.size()) * 8U;
-            return field.bitOffset <= payloadBits && fieldBits <= payloadBits - field.bitOffset;
         }
 
         [[nodiscard]] std::uint64_t readBits(std::span<const std::byte> bytes, std::uint64_t bitOffset, std::uint32_t bitCount) noexcept

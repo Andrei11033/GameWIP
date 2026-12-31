@@ -2,6 +2,8 @@
 
 'use strict';
 
+const { ALLOWED_TYPE_LABELS, PRIORITY_ORDER, isCanonicalAreaLabel } = require('./label-policy.js');
+
 const STATUS = Object.freeze({
     BACKLOG: 'Backlog',
     READY: 'Ready',
@@ -12,12 +14,6 @@ const STATUS = Object.freeze({
 });
 
 const PRIMARY_LABEL_PREFIXES = Object.freeze(['area:', 'type:', 'priority:']);
-const CANONICAL_TYPE_LABELS = new Set(['type:bug', 'type:feature', 'type:task', 'type:decision', 'type:release']);
-const PRIORITY_ORDER = Object.freeze({
-    'priority:high': 3,
-    'priority:normal': 2,
-    'priority:low': 1,
-});
 
 // ------------------------------------------------------------
 // Status and metadata rules
@@ -27,8 +23,8 @@ function hasRequiredLabels(labels) {
     const labelsByPrefix = Object.fromEntries(PRIMARY_LABEL_PREFIXES.map((prefix) => [prefix, labels.filter((label) => label.startsWith(prefix))]));
     return (
         PRIMARY_LABEL_PREFIXES.every((prefix) => labelsByPrefix[prefix].length === 1) &&
-        /^area:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(labelsByPrefix['area:'][0]) &&
-        CANONICAL_TYPE_LABELS.has(labelsByPrefix['type:'][0]) &&
+        isCanonicalAreaLabel(labelsByPrefix['area:'][0]) &&
+        ALLOWED_TYPE_LABELS.has(labelsByPrefix['type:'][0]) &&
         Object.hasOwn(PRIORITY_ORDER, labelsByPrefix['priority:'][0])
     );
 }
@@ -89,7 +85,7 @@ function mergeLinkedIssueMetadata(linkedIssues, author) {
                 }
             } else if (label.startsWith('area:')) {
                 areas.add(label);
-            } else if (CANONICAL_TYPE_LABELS.has(label)) {
+            } else if (ALLOWED_TYPE_LABELS.has(label)) {
                 types.add(label);
             } else if (label === 'compat:breaking') {
                 compatibilityBreaking = true;

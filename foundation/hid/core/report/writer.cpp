@@ -2,6 +2,7 @@
 /// @brief Writes checked scalar and buffered values into HID report payloads.
 
 #include "hid/report.h"
+#include "hid/internal/report_field.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -19,53 +20,11 @@ namespace GameWIP::HID
     {
         using GameWIP::Status::Types::Code;
         using GameWIP::Status::Types::Status;
+        using Internal::fieldMatches;
 
         [[nodiscard]] Status failure(Code code, std::string_view message = {}) noexcept
         {
             return Status::withDiagnostic(code, message);
-        }
-
-        [[nodiscard]] bool fieldMatches(
-            const Types::Descriptor &descriptor,
-            const Types::ReportLayout &layout,
-            std::span<const std::byte> payload,
-            std::size_t fieldIndex) noexcept
-        {
-            if(fieldIndex >= descriptor.fields.size())
-            {
-                return false;
-            }
-
-            const Types::Field &field = descriptor.fields[fieldIndex];
-            if(field.reportIndex >= descriptor.reports.size() || &descriptor.reports[field.reportIndex] != &layout ||
-               field.reportType != layout.type || field.reportId != layout.reportId || field.logicalMinimum > field.logicalMaximum ||
-               field.physicalMinimum > field.physicalMaximum)
-            {
-                return false;
-            }
-
-            if(!field.bitOffsetKnown)
-            {
-                return true;
-            }
-
-            if(field.bitSize == 0 || field.reportCount == 0)
-            {
-                return false;
-            }
-
-            if(field.bitOffset > layout.bitLength)
-            {
-                return false;
-            }
-            const std::uint64_t fieldBits = static_cast<std::uint64_t>(field.bitSize) * field.reportCount;
-            if(fieldBits > layout.bitLength - field.bitOffset)
-            {
-                return false;
-            }
-
-            const std::uint64_t payloadBits = static_cast<std::uint64_t>(payload.size()) * 8U;
-            return field.bitOffset <= payloadBits && fieldBits <= payloadBits - field.bitOffset;
         }
 
         void writeBits(std::span<std::byte> bytes, std::uint64_t bitOffset, std::uint32_t bitCount, std::uint64_t value) noexcept
@@ -124,7 +83,7 @@ namespace GameWIP::HID
         return status_;
     }
 
-    GameWIP::Status::Types::Status ReportWriter::clear() noexcept
+    GameWIP::Status::Types::Result<void> ReportWriter::clear() noexcept
     {
         if(!status_.ok())
         {
@@ -138,7 +97,7 @@ namespace GameWIP::HID
     /// Typed value writing
     /// ------------------------------------------------------------
 
-    GameWIP::Status::Types::Status ReportWriter::writeUnsigned(std::size_t fieldIndex, std::uint64_t value, std::size_t valueIndex) noexcept
+    GameWIP::Status::Types::Result<void> ReportWriter::writeUnsigned(std::size_t fieldIndex, std::uint64_t value, std::size_t valueIndex) noexcept
     {
         if(!status_.ok())
         {
@@ -186,7 +145,7 @@ namespace GameWIP::HID
         return {};
     }
 
-    GameWIP::Status::Types::Status ReportWriter::writeSigned(std::size_t fieldIndex, std::int64_t value, std::size_t valueIndex) noexcept
+    GameWIP::Status::Types::Result<void> ReportWriter::writeSigned(std::size_t fieldIndex, std::int64_t value, std::size_t valueIndex) noexcept
     {
         if(!status_.ok())
         {
@@ -234,7 +193,7 @@ namespace GameWIP::HID
         return {};
     }
 
-    GameWIP::Status::Types::Status ReportWriter::writeBytes(std::size_t fieldIndex, std::span<const std::byte> source) noexcept
+    GameWIP::Status::Types::Result<void> ReportWriter::writeBytes(std::size_t fieldIndex, std::span<const std::byte> source) noexcept
     {
         if(!status_.ok())
         {

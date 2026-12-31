@@ -40,6 +40,12 @@ function Select-GameWipQualityFile
         })
 }
 
+function Test-GameWipQualityMaintainedPath
+{
+    param([Parameter(Mandatory = $true)][string]$Path)
+    return $Path -notmatch '^(?:external|build|install|docs/releases)/'
+}
+
 function Get-GameWipMaintainedWorktreeFile
 {
     param([string[]]$Extensions = @(), [string[]]$ExactNames = @())
@@ -52,7 +58,7 @@ function Get-GameWipMaintainedWorktreeFile
 
     $files = @($result.Stdout |
             ForEach-Object { ([string]$_).Replace('\', '/') } |
-            Where-Object { $_ -and $_ -notmatch '^(?:external|build|install|docs/releases)/' } |
+            Where-Object { $_ -and (Test-GameWipQualityMaintainedPath -Path $_) } |
             Where-Object { Test-Path -LiteralPath (Join-Path $RepositoryRoot $_) -PathType Leaf } |
             Sort-Object -Unique)
 
@@ -333,7 +339,7 @@ function Get-GameWipQualityScope
         $files = @(Get-GameWipChangedRepositoryFile)
     }
 
-    $files = @($files | Where-Object { $_ -notmatch '^(?:external|build|install|docs/releases)/' })
+    $files = @($files | Where-Object { Test-GameWipQualityMaintainedPath -Path $_ })
     $removedFiles = @($files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $RepositoryRoot $_) -PathType Leaf) })
     $expanded = (Test-GameWipQualityPolicyChange -Files $files) -or @($removedFiles).Count -ne 0
 

@@ -718,7 +718,7 @@ $cmakeRoot = Join-Path $markerRoot 'cmake'
 $powerShellVersionRoot = Join-Path $markerRoot 'powershell/7.7.0'
 $rootMarkerPath = Join-Path $markerRoot '.gamewip-managed.json'
 $cmakeMarkerPath = Join-Path $cmakeRoot '.gamewip-tool.json'
-$powerShellMarkerPath = Join-Path $powerShellVersionRoot '.gamewip-tool'
+$powerShellMarkerPath = Join-Path $powerShellVersionRoot '.gamewip-tool.json'
 $script:originalFileAttributes = (Get-Command Get-GameWipFileSystemAttributes).ScriptBlock
 $script:simulatedReparseMarkerPaths = [System.Collections.Generic.HashSet[string]]::new((Get-GameWipPathComparer))
 . (Join-Path $SetupRoot 'platform/linux/Uninstall/Markers.ps1')
@@ -740,11 +740,14 @@ try
             archive = 'cmake-4.4.4-linux-x86_64.tar.gz'
             sha256 = ('c' * 64)
         })
-    Set-Content -LiteralPath $powerShellMarkerPath -Value @(
-        'version=7.7.0',
-        'archive=powershell-7.7.0-linux-x64.tar.gz',
-        ('sha256=' + ('d' * 64))
-    )
+    $powerShellMarker = [ordered]@{
+        schemaVersion = 1
+        toolId = 'powershell'
+        version = '7.7.0'
+        archive = 'powershell-7.7.0-linux-x64.tar.gz'
+        sha256 = ('d' * 64)
+    }
+    Write-GameWipJsonAtomic -Path $powerShellMarkerPath -Value $powerShellMarker
     Set-Content -LiteralPath (Join-Path $powerShellVersionRoot 'pwsh') -Value 'runtime'
 
     $claimedMarkerRead = Read-GameWipOwnershipMarker -Path $claimedMarkerPath -Resource project-tools
@@ -756,6 +759,25 @@ try
     {
         throw 'Regular ownership markers were not accepted.'
     }
+
+    # Invalid or legacy markers do not authorize removal.
+    $powerShellMarker.toolId = 'other'
+    Write-GameWipJsonAtomic -Path $powerShellMarkerPath -Value $powerShellMarker
+    if (Test-GameWipLinuxPowerShellMarker -Path $powerShellVersionRoot)
+    {
+        throw 'A PowerShell marker for another tool was accepted.'
+    }
+
+    $powerShellMarker.toolId = 'powershell'
+    $powerShellMarker.archive = 'powershell-7.7.0-linux-other.tar.gz'
+    Write-GameWipJsonAtomic -Path $powerShellMarkerPath -Value $powerShellMarker
+    if (Test-GameWipLinuxPowerShellMarker -Path $powerShellVersionRoot)
+    {
+        throw 'A PowerShell marker with an invalid archive was accepted.'
+    }
+
+    $powerShellMarker.archive = 'powershell-7.7.0-linux-x64.tar.gz'
+    Write-GameWipJsonAtomic -Path $powerShellMarkerPath -Value $powerShellMarker
 
     $script:simulatedReparseMarkerPaths.Add([IO.Path]::GetFullPath($rootMarkerPath)) | Out-Null
     $script:simulatedReparseMarkerPaths.Add([IO.Path]::GetFullPath($cmakeMarkerPath)) | Out-Null
@@ -1019,6 +1041,8 @@ if (-not (Test-GameWipWindowsHost))
         New-Item -ItemType Directory -Force -Path (Join-Path $testRoot 'cache') | Out-Null
         New-Item -ItemType Directory -Force -Path (Join-Path $managedRoot "tools/llvm-mingw/$llvmMingwVersion") | Out-Null
         New-Item -ItemType Directory -Force -Path (Join-Path $managedRoot 'tools/powershell/7.7.0') | Out-Null
+        New-Item -ItemType Directory -Force -Path (Join-Path $managedRoot 'tools/powershell/7.7.1') | Out-Null
+        New-Item -ItemType Directory -Force -Path (Join-Path $managedRoot 'tools/powershell/7.6.0') | Out-Null
         New-Item -ItemType Directory -Force -Path (Join-Path $managedRoot 'tools/custom') | Out-Null
 
         foreach ($name in @('bin', 'npm', 'python', 'powershell', 'cmake'))
@@ -1053,10 +1077,23 @@ if (-not (Test-GameWipWindowsHost))
         [void][IO.File]::CreateSymbolicLink((Join-Path $managedRoot 'cmake/.gamewip-tool.json'), $linkedCMakeMarkerTarget)
 
         $powerShellRoot = Join-Path $managedRoot 'tools/powershell/7.7.0'
-        Set-Content -LiteralPath (Join-Path $powerShellRoot 'pwsh') -Value 'runtime'
-        Set-Content -LiteralPath (Join-Path $powerShellRoot '.gamewip-tool') -Value @(
-            'version=7.7.0',
-            'archive=powershell-7.7.0-linux-x64.tar.gz',
+        $legacyPowerShellRoot = Join-Path $managedRoot 'tools/powershell/7.6.0'
+        foreach ($version in @('7.7.0', '7.7.1'))
+        {
+            $versionRoot = Join-Path $managedRoot "tools/powershell/$version"
+            Set-Content -LiteralPath (Join-Path $versionRoot 'pwsh') -Value 'runtime'
+            Write-GameWipJsonAtomic -Path (Join-Path $versionRoot '.gamewip-tool.json') -Value ([ordered]@{
+                    schemaVersion = 1
+                    toolId = 'powershell'
+                    version = $version
+                    archive = "powershell-$version-linux-x64.tar.gz"
+                    sha256 = ('b' * 64)
+                })
+        }
+        Set-Content -LiteralPath (Join-Path $legacyPowerShellRoot 'pwsh') -Value 'runtime'
+        Set-Content -LiteralPath (Join-Path $legacyPowerShellRoot '.gamewip-tool') -Value @(
+            'version=7.6.0',
+            'archive=powershell-7.6.0-linux-x64.tar.gz',
             ('sha256=' + ('b' * 64))
         )
         Set-Content -LiteralPath (Join-Path $managedRoot 'tools/custom/user.txt') -Value 'preserve'
@@ -1126,7 +1163,7 @@ if (-not (Test-GameWipWindowsHost))
             throw 'Linux uninstall did not remove the recorded GameWIP-added package.'
         }
 
-        foreach ($name in @('bin', 'npm', 'python', 'powershell', "tools/llvm-mingw/$llvmMingwVersion"))
+        foreach ($name in @('bin', 'npm', 'python', 'powershell', "tools/llvm-mingw/$llvmMingwVersion", 'tools/powershell/7.7.1'))
         {
             if (Test-Path -LiteralPath (Join-Path $managedRoot $name))
             {
@@ -1142,7 +1179,8 @@ if (-not (Test-GameWipWindowsHost))
 
         foreach ($path in @(
                 (Join-Path $managedRoot 'tools/custom/user.txt'),
-                (Join-Path $powerShellRoot '.gamewip-tool'),
+                (Join-Path $powerShellRoot '.gamewip-tool.json'),
+                (Join-Path $legacyPowerShellRoot '.gamewip-tool'),
                 (Join-Path $testRoot 'cache/keep.txt'),
                 (Join-Path $testRoot 'build-target.json'),
                 (Join-Path $testRoot 'run-receipt.txt'),

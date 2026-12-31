@@ -15,6 +15,33 @@ CHECKER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECKER)
 
 
+class MetadataPolicyTests(unittest.TestCase):
+    """Keep canonical label checks aligned with the shared policy module."""
+
+    def test_missing_shared_type_label_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "docs").mkdir()
+            (root / "docs" / "contributing.md").write_text(
+                "exactly one `type:*`, one `area:*`, and one `priority:*`\n"
+                "`compat:breaking` <area>/<issue-number>-<short-summary> A GitHub milestone means\n",
+                encoding="utf-8",
+            )
+            scripts = root / ".github" / "scripts"
+            scripts.mkdir(parents=True)
+            (scripts / "pr-standards.js").write_text("compat:breaking", encoding="utf-8")
+            (scripts / "label-policy.js").write_text("type:bug type:feature type:task type:decision", encoding="utf-8")
+            previous_root = CHECKER.ROOT
+            CHECKER.ROOT = root
+
+            try:
+                failures: list[str] = []
+                CHECKER.check_github_metadata_policy(failures)
+                self.assertEqual(failures, [".github/scripts/label-policy.js: canonical metadata value is missing: type:release"])
+            finally:
+                CHECKER.ROOT = previous_root
+
+
 class UnicodeAuthorityTests(unittest.TestCase):
     """Keep the direct-converter policy covered without polluting maintained source."""
 

@@ -125,7 +125,7 @@ namespace GameWIP::HID
             std::span<Types::DecodedInputValue> destination) const noexcept;
 
         /// @brief Writes one Output report.
-        [[nodiscard]] GameWIP::Status::Types::Status writeOutput(std::span<const std::byte> report) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<void> writeOutput(std::span<const std::byte> report) noexcept;
 
         // Feature reports
         /// @brief Queues a bounded asynchronous Feature-report read.

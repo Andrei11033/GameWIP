@@ -21,12 +21,17 @@ and runtime semantics regardless of include style.
 | --- | --- | --- |
 | `Status` | `GameWIP::Status` | Interface |
 | `Unicode` | `GameWIP::Unicode` | Static |
+| `HID` | `GameWIP::HID` | Static |
+| `HIDDevice` | `GameWIP::HIDDevice` | Static |
 | `IO` | `GameWIP::IO` | Static |
 | `FileSystem` | `GameWIP::FileSystem` | Static |
 | `Terminal` | `GameWIP::Terminal` | Shared |
 | `Input` | `GameWIP::Input` | Shared |
+| `InputDesktop` | `GameWIP::InputDesktop` | Shared, when a platform attachment is available |
+| `InputDualSense`, `InputDigitizer`, `InputHidControls` | Matching `GameWIP::` targets | Static, when Input extensions are enabled |
 | `Action` | `GameWIP::Action` | Shared |
 | `Desktop` | `GameWIP::Desktop` | Shared |
+| `WindowManager` | `GameWIP::WindowManager` | Shared |
 | `Logger` | `GameWIP::Logger` | Shared |
 | `Assert` | `GameWIP::Assert` | Shared when its runtime is enabled; otherwise interface-only |
 | `TestSupport` | `GameWIP::TestSupport` | Static |
@@ -132,6 +137,9 @@ unrelated GameWIP dependencies.
 Input exposes Status result types in its public API and uses Unicode privately
 for text conversion. Its installed package config resolves Status; its shared
 library keeps implementation dependencies private.
+
+Logger exposes Status results and uses Unicode validation in its public record
+template. Its package resolves both dependencies for consumers.
 
 ## Shared-library export policy
 

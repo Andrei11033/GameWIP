@@ -30,6 +30,7 @@ competing Input attachment at the same time.
   validation.
 - @subpage window_manager_troubleshooting - Startup and lifecycle failures.
 - @subpage window_manager_package - Installed target and dependency boundary.
+- @subpage window_manager_test_hooks - Source-tree-only validation hooks.
 
 ## Window roles and presets
 

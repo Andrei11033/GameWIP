@@ -75,7 +75,7 @@ namespace GameWIP::HID
     /// Descriptor construction
     /// ------------------------------------------------------------
 
-    GameWIP::Status::Types::Status DescriptorBuilder::beginCollection(const CollectionDefinition &definition)
+    GameWIP::Status::Types::Result<void> DescriptorBuilder::beginCollection(const CollectionDefinition &definition)
     {
         if(failed_)
         {
@@ -115,14 +115,14 @@ namespace GameWIP::HID
         }
     }
 
-    GameWIP::Status::Types::Status DescriptorBuilder::beginCollection(Types::Usage usage, Types::CollectionType type)
+    GameWIP::Status::Types::Result<void> DescriptorBuilder::beginCollection(Types::Usage usage, Types::CollectionType type)
     {
         const Types::UsageRange usageRange{.first = usage, .last = usage};
         const CollectionDefinition definition{.usages = std::span(&usageRange, 1), .type = type};
         return beginCollection(definition);
     }
 
-    GameWIP::Status::Types::Status DescriptorBuilder::addField(const FieldDefinition &definition)
+    GameWIP::Status::Types::Result<void> DescriptorBuilder::addField(const FieldDefinition &definition)
     {
         // Validate the field before changing builder state.
         if(failed_)
@@ -277,7 +277,7 @@ namespace GameWIP::HID
         }
     }
 
-    GameWIP::Status::Types::Status DescriptorBuilder::endCollection() noexcept
+    GameWIP::Status::Types::Result<void> DescriptorBuilder::endCollection() noexcept
     {
         if(failed_)
         {

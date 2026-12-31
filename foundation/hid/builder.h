@@ -64,18 +64,18 @@ namespace GameWIP::HID
     public:
         // Collection construction
         /// @brief Begins a collection using its local metadata.
-        [[nodiscard]] GameWIP::Status::Types::Status beginCollection(const CollectionDefinition &definition);
+        [[nodiscard]] GameWIP::Status::Types::Result<void> beginCollection(const CollectionDefinition &definition);
 
         /// @brief Begins a collection with one usage and no other local metadata.
-        [[nodiscard]] GameWIP::Status::Types::Status beginCollection(Types::Usage usage, Types::CollectionType type);
+        [[nodiscard]] GameWIP::Status::Types::Result<void> beginCollection(Types::Usage usage, Types::CollectionType type);
 
         // Field construction
         /// @brief Adds an Input, Output, or Feature field to the current collection.
-        [[nodiscard]] GameWIP::Status::Types::Status addField(const FieldDefinition &definition);
+        [[nodiscard]] GameWIP::Status::Types::Result<void> addField(const FieldDefinition &definition);
 
         // Descriptor finalization
         /// @brief Ends the most recently opened collection.
-        [[nodiscard]] GameWIP::Status::Types::Status endCollection() noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<void> endCollection() noexcept;
 
         /// @brief Emits a valid descriptor and consumes the builder state.
         [[nodiscard]] GameWIP::Status::Types::Result<std::vector<std::byte>> finish() && noexcept;

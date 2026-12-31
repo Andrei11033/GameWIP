@@ -1,3 +1,3 @@
-target_sources(HID PRIVATE usage_data.h)
+target_sources(HID PRIVATE report_field.h usage_data.h)
 
 add_subdirectory(generated)

@@ -75,12 +75,4 @@ namespace GameWIP::Game::RuntimeDiagnostics
     /// @param input Input session to inspect.
     void reportInputSystemHealth(const Input::System &input);
 
-    /// @brief Native source detach callback run before Input closes.
-    using InputDetachCallback = Status::Types::Result<void> (*)(void *context) noexcept;
-
-    /// @brief Captures input health, optionally detaches native sources, and closes the input system.
-    /// @param input Input session to close.
-    /// @param detach Optional native source detach callback.
-    /// @param context Context passed to detach.
-    [[nodiscard]] bool finishInputSystem(Input::System &input, InputDetachCallback detach = nullptr, void *context = nullptr);
 } // namespace GameWIP::Game::RuntimeDiagnostics

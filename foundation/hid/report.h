@@ -129,18 +129,24 @@ namespace GameWIP::HID
 
         // Payload initialization
         /// @brief Clears the report payload, including constant and padding bits.
-        [[nodiscard]] GameWIP::Status::Types::Status clear() noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<void> clear() noexcept;
 
         // Scalar values
         /// @brief Writes one unsigned scalar value to a field.
-        [[nodiscard]] GameWIP::Status::Types::Status writeUnsigned(std::size_t fieldIndex, std::uint64_t value, std::size_t valueIndex = 0) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<void> writeUnsigned(
+            std::size_t fieldIndex,
+            std::uint64_t value,
+            std::size_t valueIndex = 0) noexcept;
 
         /// @brief Writes one signed scalar value to a field.
-        [[nodiscard]] GameWIP::Status::Types::Status writeSigned(std::size_t fieldIndex, std::int64_t value, std::size_t valueIndex = 0) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<void> writeSigned(
+            std::size_t fieldIndex,
+            std::int64_t value,
+            std::size_t valueIndex = 0) noexcept;
 
         // Buffered values
         /// @brief Writes a byte-aligned buffered field value.
-        [[nodiscard]] GameWIP::Status::Types::Status writeBytes(std::size_t fieldIndex, std::span<const std::byte> source) noexcept;
+        [[nodiscard]] GameWIP::Status::Types::Result<void> writeBytes(std::size_t fieldIndex, std::span<const std::byte> source) noexcept;
 
     private:
         // Descriptor and selected layout

@@ -292,7 +292,7 @@ namespace GameWIP::HID
         return state_->native->decodeInputReport(state_->descriptor, reportBytes, destination);
     }
 
-    GameWIP::Status::Types::Status DeviceConnection::writeOutput(std::span<const std::byte> report) noexcept
+    GameWIP::Status::Types::Result<void> DeviceConnection::writeOutput(std::span<const std::byte> report) noexcept
     {
         // Validate the connection and report buffer.
         if(!isOpen())

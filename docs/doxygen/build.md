@@ -148,7 +148,8 @@ not depend on prior generated files:
 For offline dependency use, prepare the shared cache once and pass `-Offline`
 to configure or build. The helper then requires the pinned sources already in
 the cache and CMake does not download them. Direct CMake invocations use
-`GAMEWIP_DEPENDENCIES_OFFLINE=ON`:
+`GAMEWIP_DEPENDENCIES_OFFLINE=ON` and verify that each Git dependency is a
+checkout at its locked commit. This does not verify that its worktree is clean:
 
 ```powershell
 .\gamewip.bat deps prepare

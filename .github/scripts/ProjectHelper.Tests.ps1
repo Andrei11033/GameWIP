@@ -2973,6 +2973,20 @@ finally
 # Quality policy and maintained-file discovery
 # ------------------------------------------------------------
 
+foreach ($excludedPath in @('external/vendor.cpp', 'build/cache.txt', 'install/file.h', 'docs/releases/v1.md'))
+{
+    if (Test-GameWipQualityMaintainedPath -Path $excludedPath)
+    {
+        throw "Quality scope included excluded path '$excludedPath'."
+    }
+}
+
+if (-not (Test-GameWipQualityMaintainedPath -Path 'docs/doxygen/testing.md') -or
+    -not (Test-GameWipQualityMaintainedPath -Path 'engine/input/input.h'))
+{
+    throw 'Quality scope excluded a maintained path.'
+}
+
 if (-not (Test-GameWipQualityPolicyChange -Files @('.clang-format')) -or
     -not (Test-GameWipQualityPolicyChange -Files @('config/quality/ruff.toml')) -or
     (Test-GameWipQualityPolicyChange -Files @('game/main.cpp')))

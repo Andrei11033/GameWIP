@@ -165,12 +165,17 @@ if(!writer.status().ok() || !writer.clear().ok() || !writer.writeUnsigned(fieldI
 Reuse the vector or another suitably sized buffer in a hot path. The example
 allocates to keep buffer ownership visible. `ReportReader` can read Output and
 Feature layouts too; `readBytes()` handles byte-aligned buffered fields.
+Writer operations return `Result<void>`; use `status()` on a failed result to
+inspect its error.
 
 ## Generate a canonical descriptor
 
 `DescriptorBuilder` creates a valid report descriptor from structured
 collections and fields. It is useful for generated devices, test fixtures, and
 virtual-device layouts:
+
+The fallible construction operations return `Result<void>` and preserve their
+failure status for inspection.
 
 ```cpp
 using namespace GameWIP::HID;

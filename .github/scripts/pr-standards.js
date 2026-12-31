@@ -2,10 +2,11 @@
 
 'use strict';
 
+const { stripHtmlComments } = require('./html-comments.js');
+const { ALLOWED_PRIORITY_LABELS, ALLOWED_TYPE_LABELS, isCanonicalAreaLabel } = require('./label-policy.js');
+
 const TITLE_PATTERN = /^[a-z][a-z0-9_-]*\([a-z][a-z0-9_-]*\): [a-z0-9][^\r\n]*$/;
 const REQUIRED_SECTIONS = ['Summary', 'Validation'];
-const ALLOWED_TYPE_LABELS = new Set(['type:bug', 'type:feature', 'type:task', 'type:decision', 'type:release']);
-const ALLOWED_PRIORITY_LABELS = new Set(['priority:high', 'priority:normal', 'priority:low']);
 const ALLOWED_COMPATIBILITY_LABELS = new Set(['compat:breaking']);
 
 function sectionText(body, name) {
@@ -18,21 +19,6 @@ function sectionText(body, name) {
     const rest = body.slice(match.index + match[0].length);
     const next = /^##\s+/m.exec(rest);
     return (next ? rest.slice(0, next.index) : rest).trim();
-}
-
-function stripHtmlComments(text) {
-    let result = text;
-
-    while (true) {
-        const start = result.indexOf('<!--');
-
-        if (start < 0) {
-            return result;
-        }
-
-        const end = result.indexOf('-->', start + 4);
-        result = end < 0 ? result.slice(0, start) : result.slice(0, start) + result.slice(end + 3);
-    }
 }
 
 function hasMeaningfulContent(text) {
@@ -92,7 +78,7 @@ function validatePullRequest(pr) {
 
     if (areaLabels.length !== 1) {
         errors.push(`PR must have exactly one \`area:*\` label; found ${areaLabels.length}.`);
-    } else if (!/^area:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(areaLabels[0])) {
+    } else if (!isCanonicalAreaLabel(areaLabels[0])) {
         errors.push(`PR area label is not canonical: \`${areaLabels[0]}\`.`);
     }
 

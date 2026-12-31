@@ -11,7 +11,6 @@
 #include <memory>
 #include <optional>
 #include <span>
-#include <vector>
 
 namespace GameWIP::FileSystem::Platform
 {
@@ -134,11 +133,6 @@ namespace GameWIP::FileSystem::Platform
 
     /// @brief Reports whether a path names a filesystem root.
     [[nodiscard]] GameWIP::Status::Types::Result<bool> isRootPath(const Types::Path &path) noexcept;
-
-    /// @brief Lists direct directory children using backend-native path traversal.
-    [[nodiscard]] GameWIP::Status::Types::Result<std::vector<Types::Directory::Entry>> listDirectory(
-        const Types::Path &path,
-        const Types::Directory::ListOptions &options) noexcept;
 
     /// @brief Opens a streaming cursor over direct children while stabilizing strict-policy path components.
     [[nodiscard]] GameWIP::Status::Types::Result<std::unique_ptr<Internal::DirectoryCursorState>> openDirectoryCursor(

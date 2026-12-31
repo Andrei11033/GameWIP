@@ -2,7 +2,7 @@
 /// @brief Checked caller-owned Terminal text-buffer implementation.
 
 #include "terminal/output.h"
-#include "terminal/platform/backend.h"
+#include "terminal/internal/line_ending.h"
 #include "terminal/internal/results.h"
 #include "terminal/internal/status.h"
 #include "unicode/unicode.h"
@@ -22,34 +22,8 @@ namespace GameWIP::Terminal
     namespace
     {
         using ErrorCode = GameWIP::Status::Types::Code;
-
-        [[nodiscard]] bool validLineEnding(Types::Output::LineEnding lineEnding) noexcept
-        {
-            switch(lineEnding)
-            {
-            case Types::Output::LineEnding::Native:
-            case Types::Output::LineEnding::Lf:
-            case Types::Output::LineEnding::CrLf:
-                return true;
-            }
-
-            return false;
-        }
-
-        [[nodiscard]] std::string_view lineEndingText(Types::Output::LineEnding lineEnding) noexcept
-        {
-            switch(lineEnding)
-            {
-            case Types::Output::LineEnding::Native:
-                return Platform::nativeLineEnding();
-            case Types::Output::LineEnding::Lf:
-                return "\n";
-            case Types::Output::LineEnding::CrLf:
-                return "\r\n";
-            }
-
-            return {};
-        }
+        using Internal::lineEndingText;
+        using Internal::validLineEnding;
 
         [[nodiscard]] GameWIP::Status::Types::Status invalidArgumentStatus(std::string_view message = {}) noexcept
         {

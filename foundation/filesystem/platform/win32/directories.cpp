@@ -182,27 +182,6 @@ namespace GameWIP::FileSystem::Platform
         }
     }
 
-    Result<std::vector<Types::Directory::Entry>> listDirectory(const Types::Path &path, const Types::Directory::ListOptions &options) noexcept
-    {
-        try
-        {
-            if(path.empty() || !isValidSymlinkPolicy(options.symlinkPolicy))
-            {
-                return failure<std::vector<Types::Directory::Entry>>(ErrorCode::InvalidArgument);
-            }
-
-            return listDirectoryImpl(path, options);
-        }
-        catch(const std::bad_alloc &)
-        {
-            return failure<std::vector<Types::Directory::Entry>>(ErrorCode::OutOfMemory);
-        }
-        catch(...)
-        {
-            return failure<std::vector<Types::Directory::Entry>>(ErrorCode::Unknown);
-        }
-    }
-
     Result<std::unique_ptr<Internal::DirectoryCursorState>> openDirectoryCursor(const Types::Path &path, Types::SymlinkPolicy symlinkPolicy) noexcept
     {
         try

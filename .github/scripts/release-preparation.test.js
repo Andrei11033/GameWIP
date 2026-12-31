@@ -9,6 +9,7 @@ const {
     buildReleasePreparationPlan,
     run,
     compareReleaseVersions,
+    ensureReleasePullRequest,
     findLatestReleaseVersion,
     parseProjectVersion,
     parseMilestoneReleaseMetadata,
@@ -28,6 +29,7 @@ const {
     validateRequiredChecks,
     validateTargetVersion,
 } = require('./release-preparation');
+const { validatePullRequest } = require('./pr-standards');
 
 const masterSha = '1111111111111111111111111111111111111111';
 const requiredChecks = ['Validation / Build and Test', 'Validation / AddressSanitizer'];
@@ -580,13 +582,60 @@ test('generates release pull request body for human merge', () => {
         pullRequests: [],
     };
 
-    const body = releasePullRequestBody(buildReleasePreparationPlan(snapshot));
+    const plan = buildReleasePreparationPlan(snapshot);
+    const body = releasePullRequestBody(plan);
+    assert.deepEqual(validatePullRequest({
+        title: plan.artifacts.pullRequestTitle,
+        body,
+        labels: ['area:github', 'type:release', 'priority:high'].map((name) => ({ name })),
+    }), []);
     assert.match(body, /release-preparation workflow/);
     assert.match(body, /Refs #11/);
     assert.doesNotMatch(body, /Closes #11/);
     assert.doesNotMatch(body, /when R00 is ready/);
     assert.match(body, /when this release is ready/);
     assert.match(body, /human review and merge/);
+});
+
+test('labels new release pull requests and repairs missing categories on retry', async () => {
+    const created = [];
+    const additions = [];
+    let existingLabels = [];
+    const github = {
+        paginate: async () => existingLabels.map((name) => ({ name })),
+        rest: {
+            pulls: { create: async (request) => { created.push(request); return { data: { number: 42 } }; } },
+            issues: {
+                listLabelsOnIssue: 'listLabelsOnIssue',
+                addLabels: async (request) => { additions.push(request); },
+            },
+        },
+    };
+    const core = { info: () => {} };
+    const config = { owner: 'owner', repository: 'repository' };
+    const plan = {
+        version: parseReleaseVersion('0.0.1'),
+        latestVersion: null,
+        nextMilestone: null,
+        releaseIssue: { number: 11 },
+        artifacts: { ...releaseNames(parseReleaseVersion('0.0.1')), createPullRequest: true, pullRequestMerged: false },
+    };
+
+    await ensureReleasePullRequest(github, core, config, plan);
+    assert.equal(created.length, 1);
+    assert.equal(additions[0].issue_number, 42);
+    assert.deepEqual(additions[0].labels, ['area:github', 'type:release', 'priority:high']);
+    assert.deepEqual(validatePullRequest({
+        ...created[0],
+        labels: additions[0].labels.map((name) => ({ name })),
+    }), []);
+
+    existingLabels = ['area:tools', 'type:release'];
+    plan.artifacts.createPullRequest = false;
+    plan.artifacts.pullRequestNumber = 42;
+    await ensureReleasePullRequest(github, core, config, plan);
+    assert.equal(created.length, 1);
+    assert.deepEqual(additions[1].labels, ['priority:high']);
 });
 
 test('finalization requires the merged release pull request commit', () => {
