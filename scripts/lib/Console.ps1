@@ -503,19 +503,6 @@ function Read-GameWipIndexedChoiceResult
     }
 }
 
-function Read-GameWipIndexedChoice
-{
-    param([string]$Prompt, [string[]]$Choices)
-    $result = Read-GameWipIndexedChoiceResult -Prompt $Prompt -Choices $Choices
-
-    if ($result.Status -eq 'Cancelled')
-    {
-        return $null
-    }
-
-    return $result.Value
-}
-
 function Read-GameWipMenuChoiceResult
 {
     param(

@@ -308,19 +308,6 @@ function Resolve-GameWipActionName
     return $null
 }
 
-function Get-GameWipOptionDefinition
-{
-    param([Parameter(Mandatory = $true)][string]$Id)
-    $optionMatches = @($CommandConfig.Options | Where-Object { [string]$_.Id -ieq $Id })
-
-    if ($optionMatches.Count -ne 1)
-    {
-        throw "Unknown project option '$Id'."
-    }
-
-    return $optionMatches[0]
-}
-
 function Get-GameWipActionOptionIds
 {
     param([Parameter(Mandatory = $true)][string]$Action)

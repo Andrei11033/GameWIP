@@ -28,7 +28,6 @@ namespace GameWIP::Input::Internal::Backends::XInput::Win32
         HMODULE xinputModule = nullptr;
         XInputGetStateFunction xinputGetState = nullptr;
         bool xinputLoadAttempted = false;
-        bool xinputFailureReported = false;
         std::array<DWORD, kMaximumXInputDevices> xinputPackets{};
         std::array<bool, kMaximumXInputDevices> xinputHasPackets{};
     };

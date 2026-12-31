@@ -58,13 +58,18 @@ namespace GameWIP::Desktop::Platform
             return effects != DD::Effect::None && (effects & all) == effects;
         }
 
+        [[nodiscard]] bool validSourceDescription(const DD::Description &description) noexcept
+        {
+            return !description.items.empty() && validEffects(description.effects.allowed) &&
+                   static_cast<unsigned>(description.triggerButton) <= static_cast<unsigned>(DD::TriggerButton::Middle);
+        }
+
         /// @brief Materializes and validates every source item before entering OLE.
         [[nodiscard]] GameWIP::Status::Types::Status prepareSource(
             const DD::Description &description,
             std::vector<DataTransfer::PreparedItem> &prepared) noexcept
         {
-            if(description.items.empty() || !validEffects(description.effects.allowed) ||
-               static_cast<unsigned>(description.triggerButton) > static_cast<unsigned>(DD::TriggerButton::Middle))
+            if(!validSourceDescription(description))
             {
                 return GameWIP::Desktop::Internal::statusFor(GameWIP::Status::Types::Code::InvalidArgument);
             }
@@ -143,15 +148,6 @@ namespace GameWIP::Desktop::Platform
                 if(held_)
                 {
                     OleUninitialize();
-                }
-            }
-
-            void release() noexcept
-            {
-                if(held_)
-                {
-                    OleUninitialize();
-                    held_ = false;
                 }
             }
 
@@ -597,8 +593,7 @@ namespace GameWIP::Desktop::Platform
             return DD::Result::failure(GameWIP::Desktop::Internal::statusFor(GameWIP::Status::Types::Code::ResourceBusy));
         }
 
-        if(description.items.empty() || !validEffects(description.effects.allowed) ||
-           static_cast<unsigned>(description.triggerButton) > static_cast<unsigned>(DD::TriggerButton::Middle))
+        if(!validSourceDescription(description))
         {
             return DD::Result::failure(GameWIP::Desktop::Internal::statusFor(GameWIP::Status::Types::Code::InvalidArgument));
         }

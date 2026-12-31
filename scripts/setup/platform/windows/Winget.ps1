@@ -44,23 +44,3 @@ function Uninstall-GameWipWingetPackage
 
     Invoke-GameWipSetupNative -FilePath winget -ArgumentList @('uninstall', '--id', $Id, '--exact', '--source', 'winget', '--accept-source-agreements', '--silent') | Out-Null
 }
-
-function Invoke-GameWipWingetPackageUpdate
-{
-    param([Parameter(Mandatory = $true)][string]$Id, [string]$Override)
-
-    if (-not (Test-GameWipWingetPackage -Id $Id))
-    {
-        Install-GameWipWingetPackage -Id $Id -Override $Override
-        return
-    }
-
-    $arguments = @('upgrade', '--id', $Id, '--exact', '--source', 'winget', '--accept-package-agreements', '--accept-source-agreements', '--silent')
-
-    if ($Override)
-    {
-        $arguments += @('--override', $Override)
-    }
-    Invoke-GameWipSetupNative -FilePath winget -ArgumentList $arguments -AllowedExitCodes @(0, -1978335189) | Out-Null
-    Update-GameWipProcessPath
-}

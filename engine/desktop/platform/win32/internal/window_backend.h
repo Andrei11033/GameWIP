@@ -60,7 +60,6 @@ namespace GameWIP::Desktop::Platform
     inline constexpr UINT kBaselineDpi = 96;                                  ///< Win32 logical-coordinate baseline.
     inline constexpr wchar_t kWindowClassName[] = L"GameWIP.Window.TopLevel"; ///< Process-wide registered class name.
     inline constexpr std::uint32_t kMaximumChromeRegions = 256;               ///< Copied custom-chrome region limit.
-    inline constexpr std::uint32_t kMaximumPointerRegions = 256;              ///< Copied pointer-region limit.
 
     /// @brief Native HWND construction/publication state.
     /// @details CreateWindowExW synchronously dispatches messages before it returns its HWND.

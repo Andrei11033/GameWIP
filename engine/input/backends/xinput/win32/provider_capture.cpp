@@ -166,7 +166,6 @@ namespace GameWIP::Input::Platform::Win32
         }
         provider.xinputGetState = nullptr;
         provider.xinputLoadAttempted = false;
-        provider.xinputFailureReported = false;
         provider.xinputPackets.fill(0);
         provider.xinputHasPackets.fill(false);
         provider.xinputEnabled = false;
