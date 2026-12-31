@@ -1,6 +1,7 @@
 /// @file provider.cpp
 /// @brief Captures Windows Precision Touchpad pointer reports.
 
+#include "base/platform/win32/dynamic_library.h"
 #include "base/thread_name.h"
 
 #include "input/internal/decoder_state.h"
@@ -34,25 +35,12 @@ namespace GameWIP::Input::Platform::Win32
 
         template <typename Function> [[nodiscard]] Function resolveFunction(HMODULE module, const char *name, WORD ordinal = 0) noexcept
         {
-            FARPROC address = GetProcAddress(module, name);
-            if(address == nullptr && ordinal != 0)
+            Function function = GameWIP::Base::Platform::Win32::loadProcedure<Function>(module, name);
+            if(function == nullptr && ordinal != 0)
             {
-                address = GetProcAddress(module, MAKEINTRESOURCEA(ordinal));
+                // Some touchpad entry points are only exported by ordinal.
+                function = GameWIP::Base::Platform::Win32::loadProcedure<Function>(module, MAKEINTRESOURCEA(ordinal));
             }
-            if(address == nullptr)
-            {
-                return nullptr;
-            }
-
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-function-type"
-#endif
-            // GetProcAddress returns FARPROC; callers provide the symbol's actual signature.
-            const Function function = reinterpret_cast<Function>(address); // NOLINT(bugprone-bitwise-pointer-cast)
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
             return function;
         }
 
