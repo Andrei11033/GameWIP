@@ -164,3 +164,56 @@ function Resolve-GameWipOwnedProcessLaunch
         OwnProcessGroup = $true
     }
 }
+
+function Start-GameWipProcessWithCapture
+{
+    param([Parameter(Mandatory = $true)][hashtable]$Start)
+
+    if (-not (Test-GameWipWindowsHost) -and
+        ($Start.ContainsKey('RedirectStandardOutput') -or $Start.ContainsKey('RedirectStandardError')))
+    {
+        # PowerShell can dispose its redirected writers while descendants still
+        # hold the pipes. Direct shell redirection avoids those async callbacks.
+        $shell = Get-Command -Name sh -CommandType Application -ErrorAction Stop | Select-Object -First 1
+        $paths = @()
+
+        if ($Start.ContainsKey('RedirectStandardOutput'))
+        {
+            $paths += $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Start.RedirectStandardOutput)
+        }
+
+        if ($Start.ContainsKey('RedirectStandardError'))
+        {
+            $paths += $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Start.RedirectStandardError)
+        }
+
+        # Save paths before shifting so the executable and its arguments remain
+        # positional parameters, without interpreting them as shell code.
+        $shellCommand = if ($paths.Count -eq 2)
+        {
+            'out=$1; err=$2; shift 2; exec "$@" >"$out" 2>"$err"'
+        }
+        elseif ($Start.ContainsKey('RedirectStandardOutput'))
+        {
+            'out=$1; shift; exec "$@" >"$out"'
+        }
+        else
+        {
+            'err=$1; shift; exec "$@" 2>"$err"'
+        }
+
+        $arguments = @('-c', $shellCommand, 'gamewip') + $paths + @([string]$Start.FilePath)
+        $argumentLine = @($arguments | ForEach-Object { ConvertTo-GameWipNativeArgument $_ }) -join ' '
+        if ($Start.ContainsKey('ArgumentList') -and -not [string]::IsNullOrWhiteSpace([string]$Start.ArgumentList))
+        {
+            $argumentLine += " $($Start.ArgumentList)"
+        }
+
+        $Start.FilePath = $shell.Source
+        $Start.ArgumentList = $argumentLine
+        $Start.Remove('RedirectStandardOutput')
+        $Start.Remove('RedirectStandardError')
+    }
+
+    return Start-Process @Start
+}

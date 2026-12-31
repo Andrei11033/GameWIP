@@ -2404,7 +2404,8 @@ if (-not (Test-GameWipWindowsHost))
         $childProcessIdPath = Join-Path $unixCancellationRoot 'child.pid'
         $parentScriptContent = @('#!/bin/sh', 'child_pid_file=$1', 'sleep 60 &', 'echo $! > "$child_pid_file"', 'wait', '') -join "`n"
         [IO.File]::WriteAllText($parentScript, $parentScriptContent, [Text.UTF8Encoding]::new($false))
-        $ownedProcess = Start-GameWipOwnedProcess -FilePath '/bin/sh' -Arguments @($parentScript, $childProcessIdPath)
+        $ownedProcess = Start-GameWipOwnedProcess -FilePath '/bin/sh' -Arguments @($parentScript, $childProcessIdPath) `
+            -RedirectStandardOutput (Join-Path $unixCancellationRoot 'stdout') -RedirectStandardError (Join-Path $unixCancellationRoot 'stderr')
 
         if (-not [bool]$ownedProcess.GameWipOwnProcessGroup)
         {
@@ -3048,6 +3049,89 @@ finally
     if (Test-Path -LiteralPath $providerTestRoot)
     {
         Remove-Item -LiteralPath $providerTestRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
+    }
+}
+
+if (-not (Test-GameWipWindowsHost))
+{
+    $captureRoot = Join-Path $repositoryRoot ('build\gamewip\temp\descendant-capture-test-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $captureRoot | Out-Null
+    try
+    {
+        $captureScript = Join-Path $captureRoot 'child process.sh'
+        [IO.File]::WriteAllText($captureScript, @'
+printf '%s\n' "$2"
+printf 'parent-error\n' >&2
+(sleep 2; printf 'late-output\n'; printf 'late-error\n' >&2; : > "$1") &
+exit 0
+'@)
+        $argument = 'spaces "quotes" $literal'
+        $syncMarker = Join-Path $captureRoot 'sync.done'
+        $syncResult = Invoke-GameWipProcess -FilePath '/bin/sh' -Arguments @($captureScript, $syncMarker, $argument) -OutputMode LogOnly
+        if ($syncResult.ExitCode -ne 0 -or $syncResult.Stdout -notcontains $argument -or $syncResult.Stderr -notcontains 'parent-error')
+        {
+            throw 'Synchronous process capture did not preserve arguments and separate output streams.'
+        }
+
+        $asyncMarker = Join-Path $captureRoot 'async.done'
+        $asyncOut = Join-Path $captureRoot 'async output.stdout'
+        $asyncErr = Join-Path $captureRoot 'async error.stderr'
+        $asyncProcess = Start-GameWipOwnedProcess -FilePath '/bin/sh' -Arguments @($captureScript, $asyncMarker, $argument) `
+            -RedirectStandardOutput $asyncOut -RedirectStandardError $asyncErr
+        $asyncProcess.WaitForExit()
+        Remove-GameWipOwnedProcessRegistration -Process $asyncProcess
+        if ($asyncProcess.ExitCode -ne 0 -or (Get-Content -LiteralPath $asyncOut) -notcontains $argument -or
+            (Get-Content -LiteralPath $asyncErr) -notcontains 'parent-error')
+        {
+            throw 'Asynchronous process capture did not preserve arguments and separate output streams.'
+        }
+
+        foreach ($stream in @('Output', 'Error'))
+        {
+            $singlePath = Join-Path $captureRoot "single $stream"
+            $singleArguments = @{
+                FilePath = '/bin/sh'
+                Arguments = @('-c', $(if ($stream -eq 'Error') { 'printf single >&2' } else { 'printf single' }))
+            }
+            $singleArguments["RedirectStandard$stream"] = $singlePath
+            $singleProcess = Start-GameWipOwnedProcess @singleArguments
+            $singleProcess.WaitForExit()
+            Remove-GameWipOwnedProcessRegistration -Process $singleProcess
+            if ($singleProcess.ExitCode -ne 0 -or (Get-Content -Raw -LiteralPath $singlePath) -ne 'single')
+            {
+                throw "Single-stream $stream capture failed."
+            }
+        }
+
+        $streamResult = Invoke-GameWipProcess -FilePath '/bin/sh' `
+            -Arguments @('-c', 'printf streamed; printf streamed-error >&2; exit 7') -OutputMode Stream
+        if ($streamResult.ExitCode -ne 7 -or $streamResult.Stdout -notcontains 'streamed' -or
+            $streamResult.Stderr -notcontains 'streamed-error')
+        {
+            throw 'Streaming process capture did not retain output and the exit code.'
+        }
+
+        $timeoutResult = Invoke-GameWipProcess -FilePath '/bin/sh' -Arguments @('-c', 'sleep 30') `
+            -OutputMode LogOnly -TimeoutSeconds 1
+        if (-not $timeoutResult.TimedOut -or $timeoutResult.ExitCode -ne -1 -or $timeoutResult.DurationSeconds -gt 10)
+        {
+            throw 'Captured process timeout did not terminate the owned process promptly.'
+        }
+
+        $wait = [Diagnostics.Stopwatch]::StartNew()
+        while ((-not (Test-Path -LiteralPath $syncMarker) -or -not (Test-Path -LiteralPath $asyncMarker)) -and
+            $wait.Elapsed.TotalSeconds -lt 10)
+        {
+            Start-Sleep -Milliseconds 50
+        }
+        if (-not (Test-Path -LiteralPath $syncMarker) -or -not (Test-Path -LiteralPath $asyncMarker))
+        {
+            throw 'A descendant did not finish its delayed writes.'
+        }
+    }
+    finally
+    {
+        Remove-Item -LiteralPath $captureRoot -Recurse -Force -ErrorAction SilentlyContinue -ProgressAction SilentlyContinue
     }
 }
 

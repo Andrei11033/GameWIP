@@ -139,7 +139,7 @@ function Invoke-GameWipProcess
             $start.ArgumentList = $launch.ArgumentLine
         }
 
-        $process = Start-Process @start
+        $process = Start-GameWipProcessWithCapture -Start $start
         # Acquire the native handle before a short-lived child can exit. Without
         # this, Windows PowerShell can report ExitCode = 0 for a failed process.
         $null = $process.Handle
