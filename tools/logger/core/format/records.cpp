@@ -217,7 +217,7 @@ namespace GameWIP::Logger::Internal::Core
         }
 
         const std::size_t prefixLimit = maxMessageLength - suffix.size();
-        const std::size_t prefixBytes = utf8PrefixBoundary(message, prefixLimit);
+        const std::size_t prefixBytes = GameWIP::Unicode::Utf8::boundedPrefixBytes(message, prefixLimit);
 
         outMessage.reserve(prefixBytes + suffix.size());
         outMessage.append(message.substr(0, prefixBytes));

@@ -13,6 +13,35 @@
 namespace GameWIP::HID
 {
     /// ------------------------------------------------------------
+    /// Main-item flag conversion
+    /// ------------------------------------------------------------
+
+    /// @brief Decodes the defined HID Main-item flag bits.
+    /// @param bits Raw Main-item flags; reserved higher bits are ignored.
+    [[nodiscard]] constexpr Types::FieldFlags decodeFieldFlags(std::uint32_t bits) noexcept
+    {
+        return {
+            (bits & 0x001U) != 0,
+            (bits & 0x002U) != 0,
+            (bits & 0x004U) != 0,
+            (bits & 0x008U) != 0,
+            (bits & 0x010U) != 0,
+            (bits & 0x020U) != 0,
+            (bits & 0x040U) != 0,
+            (bits & 0x080U) != 0,
+            (bits & 0x100U) != 0,
+        };
+    }
+
+    /// @brief Encodes the defined HID Main-item flag bits without reserved bits.
+    [[nodiscard]] constexpr std::uint32_t encodeFieldFlags(Types::FieldFlags flags) noexcept
+    {
+        return (flags.constant ? 0x001U : 0U) | (flags.variable ? 0x002U : 0U) | (flags.relative ? 0x004U : 0U) | (flags.wrap ? 0x008U : 0U) |
+               (flags.nonLinear ? 0x010U : 0U) | (flags.noPreferredState ? 0x020U : 0U) | (flags.nullState ? 0x040U : 0U) |
+               (flags.volatileValue ? 0x080U : 0U) | (flags.bufferedBytes ? 0x100U : 0U);
+    }
+
+    /// ------------------------------------------------------------
     /// Descriptor parsing
     /// ------------------------------------------------------------
 

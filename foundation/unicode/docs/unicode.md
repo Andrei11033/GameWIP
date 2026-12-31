@@ -45,6 +45,7 @@ and progress guarantees callers can rely on, and which policies intentionally re
 - UTF-8 and UTF-16 decoding are strict. Complete input, valid incomplete prefixes, and malformed encodings have distinct deterministic outcomes.
 - Empty ranges and embedded `U+0000` values are valid input.
 - Primitive operations in `unicode/unicode.h` are `noexcept` and perform no implementation-owned dynamic allocation.
+- `Utf8::boundedPrefixBytes()` backs a byte limit over continuation bytes without validating the input; use `validate()` when validity matters.
 - The optional string bridge allocates, distinguishes incomplete and malformed input, and leaves its destination unchanged on failure.
 - Conversion writes only complete encoded scalars, appends no terminator, preserves completed progress, and leaves destination elements after the
   reported written extent untouched.

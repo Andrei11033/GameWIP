@@ -10,6 +10,7 @@
 #include "hid/usage.h"
 #include "hid/version.h"
 #ifdef _WIN32
+#include "hid/device/platform/win32/internal/field_flags.h"
 #include "hid/win32/raw_input_decoder.h"
 #endif
 #include "test_support/test_support.h"
@@ -112,6 +113,63 @@ namespace
     /// ------------------------------------------------------------
     /// Standards and descriptor parsing
     /// ------------------------------------------------------------
+
+    void testFieldFlagConversion(TestSupport::Context &context)
+    {
+        using Flags = HID::Types::FieldFlags;
+        constexpr std::array members{
+            &Flags::constant,
+            &Flags::variable,
+            &Flags::relative,
+            &Flags::wrap,
+            &Flags::nonLinear,
+            &Flags::noPreferredState,
+            &Flags::nullState,
+            &Flags::volatileValue,
+            &Flags::bufferedBytes,
+        };
+
+        // Check each field independently, then every defined flag combination.
+        for(std::size_t index = 0; index < members.size(); ++index)
+        {
+            const std::uint32_t bit = std::uint32_t{1} << index;
+            const Flags flags = HID::decodeFieldFlags(bit);
+            for(std::size_t field = 0; field < members.size(); ++field)
+            {
+                if(!context.expectEq("flag bit selects its field", field == index, flags.*members[field]))
+                {
+                    return;
+                }
+            }
+        }
+        for(std::uint32_t bits = 0; bits <= 0x1FFU; ++bits)
+        {
+            if(!context.expectEq(
+                   "defined flags round trip without reserved bits",
+                   bits,
+                   HID::encodeFieldFlags(HID::decodeFieldFlags(bits | 0x80000000U))))
+            {
+                return;
+            }
+        }
+
+#ifdef _WIN32
+        // Native button and value capabilities override different decoded bits.
+        namespace NativeFlags = HID::Platform::Win32::Internal;
+        static_cast<void>(context.expectEq(
+            "native button capabilities never mark buffered bytes",
+            0x0FFU,
+            HID::encodeFieldFlags(NativeFlags::buttonFieldFlags(0x1FFU))));
+        static_cast<void>(context.expectEq(
+            "native value HasNull clears the raw null bit",
+            0x1BFU,
+            HID::encodeFieldFlags(NativeFlags::valueFieldFlags(0x1FFU, false))));
+        static_cast<void>(context.expectEq(
+            "native value HasNull sets a missing raw null bit",
+            0x040U,
+            HID::encodeFieldFlags(NativeFlags::valueFieldFlags(0, true))));
+#endif
+    }
 
     void testStandardsVersion(TestSupport::Context &context)
     {
@@ -586,6 +644,12 @@ namespace
             return;
         }
         const HID::Types::Descriptor &descriptor = parsed.value();
+        if(!context.expectTrue("generated descriptor retains both fields", descriptor.fields.size() == 2))
+        {
+            return;
+        }
+        static_cast<void>(context.expectEq("builder and parser retain constant flags", 0x001U, descriptor.fields[0].rawFlags));
+        static_cast<void>(context.expectEq("builder and parser retain buffered flags", 0x100U, descriptor.fields[1].rawFlags));
         const HID::Types::ReportLayout *layout = HID::findReport(descriptor, HID::Types::ReportType::Feature, 0);
         static_cast<void>(context.expectTrue("generated Feature report is discoverable", layout != nullptr));
         if(layout == nullptr)
@@ -642,6 +706,7 @@ namespace GameWIP::Test
         TestSupport::Runner runner(reportOptions);
 
         runner.runSuite("HID standards and usage names", testStandardsVersion);
+        runner.runSuite("HID Main-item flag conversion", testFieldFlagConversion);
         runner.runSuite("HID asynchronous device monitor", testDeviceMonitor);
         runner.runSuite("HID descriptor parsing", testDescriptorParsing);
         runner.runSuite("HID usage resolution", testUsageResolution);

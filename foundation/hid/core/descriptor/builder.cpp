@@ -62,13 +62,6 @@ namespace GameWIP::HID
         {
             return type == Types::ReportType::Input || type == Types::ReportType::Output || type == Types::ReportType::Feature;
         }
-
-        [[nodiscard]] std::uint32_t fieldFlags(Types::FieldFlags flags) noexcept
-        {
-            return (flags.constant ? 0x001U : 0U) | (flags.variable ? 0x002U : 0U) | (flags.relative ? 0x004U : 0U) | (flags.wrap ? 0x008U : 0U) |
-                   (flags.nonLinear ? 0x010U : 0U) | (flags.noPreferredState ? 0x020U : 0U) | (flags.nullState ? 0x040U : 0U) |
-                   (flags.volatileValue ? 0x080U : 0U) | (flags.bufferedBytes ? 0x100U : 0U);
-        }
     } // namespace
 
     /// ------------------------------------------------------------
@@ -262,7 +255,7 @@ namespace GameWIP::HID
             // Finish the field with its Main item.
             const std::uint8_t mainTag =
                 definition.reportType == Types::ReportType::Input ? 8 : (definition.reportType == Types::ReportType::Output ? 9 : 11);
-            status = appendItem(0, mainTag, fieldFlags(definition.flags));
+            status = appendItem(0, mainTag, encodeFieldFlags(definition.flags));
             if(!status.ok())
             {
                 failed_ = true;

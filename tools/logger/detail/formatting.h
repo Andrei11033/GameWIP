@@ -5,6 +5,7 @@
 
 #include "logger/config.h"
 #include "logger/logger_export.h"
+#include "unicode/unicode.h"
 
 #include <chrono>
 #include <cstddef>
@@ -125,29 +126,6 @@ namespace GameWIP::Logger
         /// Message truncation
         /// ------------------------------------------------------------
 
-        /// @brief Finds a truncation boundary that does not split a UTF-8 continuation sequence.
-        [[nodiscard]] inline std::size_t utf8PrefixBoundary(std::string_view text, std::size_t limit) noexcept
-        {
-            if(limit >= text.size())
-            {
-                return text.size();
-            }
-            std::size_t boundary = limit;
-
-            while(boundary > 0)
-            {
-                const auto value = static_cast<unsigned char>(text[boundary]);
-
-                if((value & 0xC0u) != 0x80u)
-                {
-                    break;
-                }
-                --boundary;
-            }
-
-            return boundary;
-        }
-
         /// @brief Appends the visible truncation marker while respecting very small message limits.
         inline void appendTruncationSuffix(std::string &scratch, std::size_t maxMessageLength)
         {
@@ -175,7 +153,7 @@ namespace GameWIP::Logger
             if(maxMessageLength > suffix.size())
             {
                 const std::size_t budget = maxMessageLength - suffix.size();
-                scratch.resize(utf8PrefixBoundary(scratch, budget));
+                scratch.resize(GameWIP::Unicode::Utf8::boundedPrefixBytes(scratch, budget));
             }
             else
             {

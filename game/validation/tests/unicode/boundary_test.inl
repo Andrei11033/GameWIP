@@ -11,6 +11,24 @@ void testCodePointBoundaries(TestSupport::Context &context)
     const std::string text = bytes({0x41, 0xC2, 0xA2, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x98, 0x80});
     const std::array<std::size_t, 5> offsets{0, 1, 3, 6, 10};
 
+    // Bounded prefixes preserve byte-level truncation behavior without validating input.
+    constexpr std::string_view ascii = "abc";
+    static_assert(Unicode::Utf8::boundedPrefixBytes(ascii, 2) == 2);
+    static_cast<void>(context.expectEq("zero byte limit returns an empty prefix", std::size_t{0}, Unicode::Utf8::boundedPrefixBytes(text, 0)));
+    static_cast<void>(context.expectEq("limit inside a multibyte scalar backs up", std::size_t{6}, Unicode::Utf8::boundedPrefixBytes(text, 8)));
+    static_cast<void>(context.expectEq("limit at a boundary is retained", std::size_t{6}, Unicode::Utf8::boundedPrefixBytes(text, 6)));
+    static_cast<void>(context.expectEq("limit beyond input returns its size", text.size(), Unicode::Utf8::boundedPrefixBytes(text, text.size() + 1)));
+    const std::string malformedPrefix = bytes({0x41, 0x80, 0x80, 0x80, 0x80, 0x42});
+    static_cast<void>(context.expectEq(
+        "malformed continuation run is scanned without validation",
+        std::size_t{0},
+        Unicode::Utf8::boundedPrefixBytes(malformedPrefix, 4)));
+    const std::string truncatedPrefix = bytes({0x41, 0xE2, 0x82});
+    static_cast<void>(context.expectEq(
+        "fitting incomplete text is returned unchanged",
+        truncatedPrefix.size(),
+        Unicode::Utf8::boundedPrefixBytes(truncatedPrefix, truncatedPrefix.size())));
+
     // Handle empty input and valid endpoints.
     const Unicode::Types::Utf8::BoundaryResult emptyNext = Unicode::Utf8::nextCodePointBoundary({}, 0);
     const Unicode::Types::Utf8::BoundaryResult emptyPrevious = Unicode::Utf8::previousCodePointBoundary({}, 0);

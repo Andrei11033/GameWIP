@@ -11,6 +11,8 @@
 #include <array>
 
 #if ASSERT_DIAGNOSTICS
+#include "unicode/unicode.h"
+
 #include <algorithm>
 #include <charconv>
 #include <iterator>
@@ -55,32 +57,6 @@ namespace
     /// ------------------------------------------------------------
 
 #if ASSERT_DIAGNOSTICS
-    /// @brief Returns whether one byte is a UTF-8 continuation byte.
-    constexpr bool isUtf8ContinuationByte(char value) noexcept
-    {
-        return (static_cast<unsigned char>(value) & 0xC0u) == 0x80u;
-    }
-
-    /// @brief Returns the largest prefix at or before maxBytes that does not split a UTF-8 scalar.
-    /// @details Assert diagnostic inputs follow the public UTF-8 precondition; this helper only
-    /// adjusts a bounded-copy cut point and intentionally does not rescan the whole fragment.
-    std::size_t utf8PrefixBoundary(std::string_view text, std::size_t maxBytes) noexcept
-    {
-        if(maxBytes >= text.size())
-        {
-            return text.size();
-        }
-
-        std::size_t boundary = maxBytes;
-
-        while(boundary > 0 && isUtf8ContinuationByte(text[boundary]))
-        {
-            --boundary;
-        }
-
-        return boundary;
-    }
-
     /// @brief Fixed-size stack message builder used to keep failure formatting allocation-free.
     class FixedFailureMessage
     {
@@ -107,7 +83,7 @@ namespace
             }
 
             // Once a fragment is cut, later fragments must not make the diagnostic look complete.
-            const std::size_t prefixBytes = utf8PrefixBoundary(text, remainingBytes);
+            const std::size_t prefixBytes = GameWIP::Unicode::Utf8::boundedPrefixBytes(text, remainingBytes);
 
             if(prefixBytes > 0)
             {
@@ -148,7 +124,7 @@ namespace
             static_assert(suffix.size() < kCapacityBytes);
             // The retained prefix leaves room for the suffix without cutting a UTF-8 scalar.
             const std::size_t prefixLimit = storage.size() - suffix.size();
-            usedBytes = utf8PrefixBoundary(std::string_view(storage.data(), usedBytes), prefixLimit);
+            usedBytes = GameWIP::Unicode::Utf8::boundedPrefixBytes(std::string_view(storage.data(), usedBytes), prefixLimit);
             std::ranges::copy(suffix, std::span{storage}.subspan(usedBytes, suffix.size()).begin());
             usedBytes += suffix.size();
         }

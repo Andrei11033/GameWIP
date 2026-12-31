@@ -373,16 +373,7 @@ namespace GameWIP::HID
                 field.button = field.button && usage.first.page == 0x09 && usage.last.page == 0x09;
             }
             field.rawFlags = flags;
-            field.flags = {
-                (flags & 0x01U) != 0,
-                (flags & 0x02U) != 0,
-                (flags & 0x04U) != 0,
-                (flags & 0x08U) != 0,
-                (flags & 0x10U) != 0,
-                (flags & 0x20U) != 0,
-                (flags & 0x40U) != 0,
-                (flags & 0x80U) != 0,
-                (flags & 0x100U) != 0};
+            field.flags = decodeFieldFlags(flags);
 
             descriptor.usageRanges.insert(descriptor.usageRanges.end(), local.usages.begin(), local.usages.end());
             descriptor.stringRanges.insert(descriptor.stringRanges.end(), local.strings.begin(), local.strings.end());

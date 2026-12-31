@@ -112,7 +112,8 @@ namespace GameWIP::Validation
         const GameWIP::Unicode::Types::Utf8::EncodeResult encoded = GameWIP::Unicode::Utf8::encodeScalar(static_cast<char32_t>(0x1F600));
         const bool expectedVersion = version.major == 18 && version.minor == 0 && version.patch == 0;
         const bool encodedNonBmpScalar = encoded.outcome == GameWIP::Unicode::Types::EncodeOutcome::Encoded && encoded.byteCount == 4;
-        return expectedVersion && encodedNonBmpScalar ? 0 : 1;
+        const bool boundedPrefix = GameWIP::Unicode::Utf8::boundedPrefixBytes("abc", 2) == 2;
+        return expectedVersion && encodedNonBmpScalar && boundedPrefix ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_UnicodeStrings)
         std::u16string utf16;
         std::string utf8;
@@ -134,7 +135,11 @@ namespace GameWIP::Validation
 #elif defined(GAMEWIP_CONSUMER_HID)
         const GameWIP::HID::Types::StandardsVersion version = GameWIP::HID::getStandardsVersion();
         const GameWIP::HID::UsageInfo usage = GameWIP::HID::usageInfo({0x01, 0x06});
-        return version.classDefinition.major == 1 && !usage.pageName.empty() ? 0 : 1;
+        const auto flags = GameWIP::HID::decodeFieldFlags(0x102U);
+        return version.classDefinition.major == 1 && !usage.pageName.empty() && flags.variable && flags.bufferedBytes &&
+                       GameWIP::HID::encodeFieldFlags(flags) == 0x102U
+                   ? 0
+                   : 1;
 #elif defined(GAMEWIP_CONSUMER_HIDDevice)
         GameWIP::HID::DeviceConnection connection;
 #ifdef _WIN32

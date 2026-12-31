@@ -71,47 +71,45 @@ namespace GameWIP::IO::Internal::Core
             return ResultTypes::Result<KnownReadableByteCount>::success({.byteCount = sizeResult.value() - positionResult.value(), .known = true});
         }
 
-        [[nodiscard]] ResultTypes::Result<std::vector<std::byte>> readAllBytesKnownSize(
-            Reader &reader,
-            std::uint64_t knownByteCount,
-            std::uint64_t maxBytes) noexcept
+        template <typename Output>
+        [[nodiscard]] ResultTypes::Result<Output> readAllKnownSize(Reader &reader, std::uint64_t knownByteCount, std::uint64_t maxBytes) noexcept
         {
-            std::vector<std::byte> bytes;
+            Output output;
 
-            if(knownByteCount > maxBytes || knownByteCount > static_cast<std::uint64_t>(bytes.max_size()))
+            if(knownByteCount > maxBytes || knownByteCount > static_cast<std::uint64_t>(output.max_size()))
             {
-                return failure<std::vector<std::byte>>(Code::SizeLimitExceeded);
+                return failure<Output>(Code::SizeLimitExceeded);
             }
 
             if(knownByteCount == 0)
             {
-                return ResultTypes::Result<std::vector<std::byte>>::success(std::move(bytes));
+                return ResultTypes::Result<Output>::success(std::move(output));
             }
 
             const auto expectedSize = static_cast<std::size_t>(knownByteCount);
 
             try
             {
-                bytes.resize(expectedSize);
+                output.resize(expectedSize);
             }
             catch(const std::bad_alloc &)
             {
-                return failure<std::vector<std::byte>>(Code::OutOfMemory);
+                return failure<Output>(Code::OutOfMemory);
             }
             catch(const std::length_error &)
             {
-                return failure<std::vector<std::byte>>(Code::SizeLimitExceeded);
+                return failure<Output>(Code::SizeLimitExceeded);
             }
             catch(...)
             {
-                return failure<std::vector<std::byte>>(Code::Unknown);
+                return failure<Output>(Code::Unknown);
             }
 
             std::size_t totalRead = 0;
 
             while(totalRead < expectedSize)
             {
-                const std::span<std::byte> destination = std::span{bytes}.subspan(totalRead);
+                const std::span<std::byte> destination = std::as_writable_bytes(std::span{output}.subspan(totalRead));
                 auto readResult = reader.read(destination);
 
                 if(!readResult.ok())
@@ -119,124 +117,41 @@ namespace GameWIP::IO::Internal::Core
                     const std::size_t reportedBytes = readResult.hasValue() ? readResult.value().bytesRead : 0;
                     if(reportedBytes > destination.size())
                     {
-                        bytes.resize(totalRead);
-                        return ResultTypes::Result<std::vector<std::byte>>::failure(Status(Code::ReadFailed), std::move(bytes));
+                        output.resize(totalRead);
+                        return ResultTypes::Result<Output>::failure(Status(Code::ReadFailed), std::move(output));
                     }
 
                     totalRead += reportedBytes;
-                    bytes.resize(totalRead);
-                    return ResultTypes::Result<std::vector<std::byte>>::failure(readResult.status(), std::move(bytes));
+                    output.resize(totalRead);
+                    return ResultTypes::Result<Output>::failure(readResult.status(), std::move(output));
                 }
 
                 const Types::ReadProgress progress = readResult.value();
                 if(progress.bytesRead > destination.size())
                 {
-                    bytes.resize(totalRead);
-                    return ResultTypes::Result<std::vector<std::byte>>::failure(Status(Code::ReadFailed), std::move(bytes));
+                    output.resize(totalRead);
+                    return ResultTypes::Result<Output>::failure(Status(Code::ReadFailed), std::move(output));
                 }
 
                 totalRead += progress.bytesRead;
 
                 if(progress.endOfStream && totalRead < expectedSize)
                 {
-                    bytes.resize(totalRead);
-                    return ResultTypes::Result<std::vector<std::byte>>::failure(Status(Code::PartialRead), std::move(bytes));
+                    output.resize(totalRead);
+                    return ResultTypes::Result<Output>::failure(Status(Code::PartialRead), std::move(output));
                 }
 
                 if(progress.bytesRead == 0)
                 {
-                    bytes.resize(totalRead);
-                    return ResultTypes::Result<std::vector<std::byte>>::failure(Status(Code::ReadFailed), std::move(bytes));
+                    output.resize(totalRead);
+                    return ResultTypes::Result<Output>::failure(Status(Code::ReadFailed), std::move(output));
                 }
             }
 
-            return ResultTypes::Result<std::vector<std::byte>>::success(std::move(bytes));
+            return ResultTypes::Result<Output>::success(std::move(output));
         }
 
-        [[nodiscard]] ResultTypes::Result<std::string> readAllTextKnownSize(
-            Reader &reader,
-            std::uint64_t knownByteCount,
-            std::uint64_t maxBytes) noexcept
-        {
-            std::string text;
-
-            if(knownByteCount > maxBytes || knownByteCount > static_cast<std::uint64_t>(text.max_size()))
-            {
-                return failure<std::string>(Code::SizeLimitExceeded);
-            }
-
-            if(knownByteCount == 0)
-            {
-                return ResultTypes::Result<std::string>::success(std::move(text));
-            }
-
-            const auto expectedSize = static_cast<std::size_t>(knownByteCount);
-
-            try
-            {
-                text.resize(expectedSize);
-            }
-            catch(const std::bad_alloc &)
-            {
-                return failure<std::string>(Code::OutOfMemory);
-            }
-            catch(const std::length_error &)
-            {
-                return failure<std::string>(Code::SizeLimitExceeded);
-            }
-            catch(...)
-            {
-                return failure<std::string>(Code::Unknown);
-            }
-
-            std::size_t totalRead = 0;
-
-            while(totalRead < expectedSize)
-            {
-                const std::span<char> textDestination = std::span{text}.subspan(totalRead);
-                const std::span<std::byte> destination = std::as_writable_bytes(textDestination);
-                auto readResult = reader.read(destination);
-
-                if(!readResult.ok())
-                {
-                    const std::size_t reportedBytes = readResult.hasValue() ? readResult.value().bytesRead : 0;
-                    if(reportedBytes > destination.size())
-                    {
-                        text.resize(totalRead);
-                        return ResultTypes::Result<std::string>::failure(Status(Code::ReadFailed), std::move(text));
-                    }
-
-                    totalRead += reportedBytes;
-                    text.resize(totalRead);
-                    return ResultTypes::Result<std::string>::failure(readResult.status(), std::move(text));
-                }
-
-                const Types::ReadProgress progress = readResult.value();
-                if(progress.bytesRead > destination.size())
-                {
-                    text.resize(totalRead);
-                    return ResultTypes::Result<std::string>::failure(Status(Code::ReadFailed), std::move(text));
-                }
-
-                totalRead += progress.bytesRead;
-
-                if(progress.endOfStream && totalRead < expectedSize)
-                {
-                    text.resize(totalRead);
-                    return ResultTypes::Result<std::string>::failure(Status(Code::PartialRead), std::move(text));
-                }
-
-                if(progress.bytesRead == 0)
-                {
-                    text.resize(totalRead);
-                    return ResultTypes::Result<std::string>::failure(Status(Code::ReadFailed), std::move(text));
-                }
-            }
-
-            return ResultTypes::Result<std::string>::success(std::move(text));
-        }
-
-        [[nodiscard]] ResultTypes::Result<void> appendBytes(std::vector<std::byte> &destination, std::span<const std::byte> source) noexcept
+        [[nodiscard]] ResultTypes::Result<void> appendReadChunk(std::vector<std::byte> &destination, std::span<const std::byte> source) noexcept
         {
             if(source.empty())
             {
@@ -268,7 +183,7 @@ namespace GameWIP::IO::Internal::Core
             return ResultTypes::Result<void>::success();
         }
 
-        [[nodiscard]] ResultTypes::Result<void> appendText(std::string &destination, std::span<const std::byte> source) noexcept
+        [[nodiscard]] ResultTypes::Result<void> appendReadChunk(std::string &destination, std::span<const std::byte> source) noexcept
         {
             if(source.empty())
             {
@@ -366,12 +281,13 @@ namespace GameWIP::IO::Internal::Core
             return ResultTypes::Result<ReadScratchBuffer>::success(std::move(buffer));
         }
 
-        [[nodiscard]] ResultTypes::Result<std::vector<std::byte>> readAllBytesWithScratch(
+        template <typename Output>
+        [[nodiscard]] ResultTypes::Result<Output> readAllWithScratch(
             Reader &reader,
             std::span<std::byte> scratchBuffer,
             std::uint64_t maxBytes) noexcept
         {
-            std::vector<std::byte> bytes;
+            Output output;
             std::uint64_t totalRead = 0;
 
             while(true)
@@ -381,9 +297,9 @@ namespace GameWIP::IO::Internal::Core
                     const auto probe = probeForMoreData(reader);
                     if(probe.ok())
                     {
-                        return ResultTypes::Result<std::vector<std::byte>>::success(std::move(bytes));
+                        return ResultTypes::Result<Output>::success(std::move(output));
                     }
-                    return ResultTypes::Result<std::vector<std::byte>>::failure(probe.status(), std::move(bytes));
+                    return ResultTypes::Result<Output>::failure(probe.status(), std::move(output));
                 }
 
                 const auto remainingLimit = maxBytes - totalRead;
@@ -395,91 +311,32 @@ namespace GameWIP::IO::Internal::Core
 
                 if(reportedBytes > requestSize)
                 {
-                    return ResultTypes::Result<std::vector<std::byte>>::failure(Status(Code::ReadFailed), std::move(bytes));
+                    return ResultTypes::Result<Output>::failure(Status(Code::ReadFailed), std::move(output));
                 }
 
                 if(reportedBytes > 0)
                 {
-                    auto appendResult = appendBytes(bytes, std::as_bytes(request.first(reportedBytes)));
+                    auto appendResult = appendReadChunk(output, std::as_bytes(request.first(reportedBytes)));
                     if(!appendResult.ok())
                     {
-                        return ResultTypes::Result<std::vector<std::byte>>::failure(appendResult.status(), std::move(bytes));
+                        return ResultTypes::Result<Output>::failure(appendResult.status(), std::move(output));
                     }
                     totalRead += reportedBytes;
                 }
 
                 if(!readResult.ok())
                 {
-                    return ResultTypes::Result<std::vector<std::byte>>::failure(readResult.status(), std::move(bytes));
+                    return ResultTypes::Result<Output>::failure(readResult.status(), std::move(output));
                 }
 
                 if(readResult.value().endOfStream)
                 {
-                    return ResultTypes::Result<std::vector<std::byte>>::success(std::move(bytes));
+                    return ResultTypes::Result<Output>::success(std::move(output));
                 }
 
                 if(reportedBytes == 0)
                 {
-                    return ResultTypes::Result<std::vector<std::byte>>::failure(Status(Code::ReadFailed), std::move(bytes));
-                }
-            }
-        }
-
-        [[nodiscard]] ResultTypes::Result<std::string> readAllTextWithScratch(
-            Reader &reader,
-            std::span<std::byte> scratchBuffer,
-            std::uint64_t maxBytes) noexcept
-        {
-            std::string text;
-            std::uint64_t totalRead = 0;
-
-            while(true)
-            {
-                if(totalRead >= maxBytes)
-                {
-                    const auto probe = probeForMoreData(reader);
-                    if(probe.ok())
-                    {
-                        return ResultTypes::Result<std::string>::success(std::move(text));
-                    }
-                    return ResultTypes::Result<std::string>::failure(probe.status(), std::move(text));
-                }
-
-                const auto remainingLimit = maxBytes - totalRead;
-                const auto requestSize =
-                    static_cast<std::size_t>(std::min<std::uint64_t>(static_cast<std::uint64_t>(scratchBuffer.size()), remainingLimit));
-                const std::span<std::byte> request = scratchBuffer.first(requestSize);
-                auto readResult = reader.read(request);
-                const std::size_t reportedBytes = readResult.hasValue() ? readResult.value().bytesRead : 0;
-
-                if(reportedBytes > requestSize)
-                {
-                    return ResultTypes::Result<std::string>::failure(Status(Code::ReadFailed), std::move(text));
-                }
-
-                if(reportedBytes > 0)
-                {
-                    auto appendResult = appendText(text, std::as_bytes(request.first(reportedBytes)));
-                    if(!appendResult.ok())
-                    {
-                        return ResultTypes::Result<std::string>::failure(appendResult.status(), std::move(text));
-                    }
-                    totalRead += reportedBytes;
-                }
-
-                if(!readResult.ok())
-                {
-                    return ResultTypes::Result<std::string>::failure(readResult.status(), std::move(text));
-                }
-
-                if(readResult.value().endOfStream)
-                {
-                    return ResultTypes::Result<std::string>::success(std::move(text));
-                }
-
-                if(reportedBytes == 0)
-                {
-                    return ResultTypes::Result<std::string>::failure(Status(Code::ReadFailed), std::move(text));
+                    return ResultTypes::Result<Output>::failure(Status(Code::ReadFailed), std::move(output));
                 }
             }
         }
@@ -541,7 +398,7 @@ namespace GameWIP::IO
 
         if(knownByteCount.value().known)
         {
-            return readAllBytesKnownSize(reader, knownByteCount.value().byteCount, maxBytes);
+            return readAllKnownSize<std::vector<std::byte>>(reader, knownByteCount.value().byteCount, maxBytes);
         }
 
         if(maxBytes == 0)
@@ -558,7 +415,7 @@ namespace GameWIP::IO
             return ResultTypes::Result<std::vector<std::byte>>::failure(scratch.status());
         }
 
-        return readAllBytesWithScratch(reader, scratch.value().bytes, maxBytes);
+        return readAllWithScratch<std::vector<std::byte>>(reader, scratch.value().bytes, maxBytes);
     }
 
     [[nodiscard]] ResultTypes::Result<std::vector<std::byte>> readAllBytes(
@@ -579,7 +436,7 @@ namespace GameWIP::IO
 
         if(knownByteCount.value().known)
         {
-            return readAllBytesKnownSize(reader, knownByteCount.value().byteCount, maxBytes);
+            return readAllKnownSize<std::vector<std::byte>>(reader, knownByteCount.value().byteCount, maxBytes);
         }
 
         if(maxBytes == 0)
@@ -589,7 +446,7 @@ namespace GameWIP::IO
                               : ResultTypes::Result<std::vector<std::byte>>::failure(probe.status());
         }
 
-        return readAllBytesWithScratch(reader, scratchBuffer, maxBytes);
+        return readAllWithScratch<std::vector<std::byte>>(reader, scratchBuffer, maxBytes);
     }
 
     [[nodiscard]] ResultTypes::Result<std::string> readAllText(Reader &reader, std::uint64_t maxBytes, std::size_t bufferSize) noexcept
@@ -607,7 +464,7 @@ namespace GameWIP::IO
 
         if(knownByteCount.value().known)
         {
-            return finalizeReadAllText(readAllTextKnownSize(reader, knownByteCount.value().byteCount, maxBytes));
+            return finalizeReadAllText(readAllKnownSize<std::string>(reader, knownByteCount.value().byteCount, maxBytes));
         }
 
         if(maxBytes == 0)
@@ -627,7 +484,7 @@ namespace GameWIP::IO
             return ResultTypes::Result<std::string>::failure(scratch.status());
         }
 
-        return finalizeReadAllText(readAllTextWithScratch(reader, scratch.value().bytes, maxBytes));
+        return finalizeReadAllText(readAllWithScratch<std::string>(reader, scratch.value().bytes, maxBytes));
     }
 
     [[nodiscard]] ResultTypes::Result<std::string> readAllText(Reader &reader, std::span<std::byte> scratchBuffer, std::uint64_t maxBytes) noexcept
@@ -645,7 +502,7 @@ namespace GameWIP::IO
 
         if(knownByteCount.value().known)
         {
-            return finalizeReadAllText(readAllTextKnownSize(reader, knownByteCount.value().byteCount, maxBytes));
+            return finalizeReadAllText(readAllKnownSize<std::string>(reader, knownByteCount.value().byteCount, maxBytes));
         }
 
         if(maxBytes == 0)
@@ -658,7 +515,7 @@ namespace GameWIP::IO
             return ResultTypes::Result<std::string>::failure(probe.status());
         }
 
-        return finalizeReadAllText(readAllTextWithScratch(reader, scratchBuffer, maxBytes));
+        return finalizeReadAllText(readAllWithScratch<std::string>(reader, scratchBuffer, maxBytes));
     }
 
     // ------------------------------------------------------------

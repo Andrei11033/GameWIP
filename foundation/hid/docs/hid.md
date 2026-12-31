@@ -52,6 +52,10 @@ range. `usageAt()` resolves per-usage Variable fields; Array fields are numeric
 selectors, so a value index in an Array does not identify a usage by itself.
 Surplus values in a Variable field use its final declared usage.
 
+`decodeFieldFlags()` and `encodeFieldFlags()` convert the defined HID Main-item
+bits to and from `FieldFlags`. Reserved bits are ignored by decoding and are
+not emitted by encoding; `Field::rawFlags` retains the source bits.
+
 Unknown usages remain numeric and are not parse failures. Unknown or reserved
 descriptor items are preserved in `opaqueItems` and `opaqueData`, and set
 `Descriptor::complete` to `false`. The parser does not claim semantic knowledge

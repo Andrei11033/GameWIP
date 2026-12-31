@@ -120,7 +120,7 @@ namespace GameWIP::Logger
 
                 const std::size_t maxMessageLength = getMaxMessageLengthForFormatting();
                 const bool inputTruncated = message.size() > maxMessageLength;
-                const std::size_t boundedLength = utf8PrefixBoundary(message, maxMessageLength);
+                const std::size_t boundedLength = GameWIP::Unicode::Utf8::boundedPrefixBytes(message, maxMessageLength);
                 std::string decorated =
                     RecordAccess::decorate(record, message.substr(0, boundedLength), getFieldLayoutForFormatting(), getLayoutTemplateForFormatting());
                 const bool truncated = applyRecordMessageLimit(decorated, inputTruncated, maxMessageLength);

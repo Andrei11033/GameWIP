@@ -335,6 +335,26 @@ namespace GameWIP::Unicode
     /// @brief Strict UTF-8 encoding, validation, conversion, and boundary operations.
     namespace Utf8
     {
+        /// @brief Finds a bounded prefix without cutting before a UTF-8 continuation byte.
+        /// @param text Byte sequence to bound.
+        /// @param maxBytes Maximum prefix length.
+        /// @return The input length if it fits, otherwise the cut position after backing over continuation bytes.
+        /// @note This allocation-free operation does not validate UTF-8, including incomplete or malformed input.
+        [[nodiscard]] constexpr std::size_t boundedPrefixBytes(std::string_view text, std::size_t maxBytes) noexcept
+        {
+            if(maxBytes >= text.size())
+            {
+                return text.size();
+            }
+
+            std::size_t boundary = maxBytes;
+            while(boundary > 0 && (static_cast<unsigned char>(text[boundary]) & 0xC0U) == 0x80U)
+            {
+                --boundary;
+            }
+            return boundary;
+        }
+
         /// @brief Decodes one strict UTF-8 sequence from the beginning of a byte range.
         /// @param bytes Range beginning with the sequence to decode.
         /// @return Decoded, incomplete, or invalid result.

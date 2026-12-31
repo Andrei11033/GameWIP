@@ -50,7 +50,7 @@ namespace GameWIP::Logger
             }
 
             // Bound the key and format the value within its configured limit.
-            key = key.substr(0, Internal::Core::utf8PrefixBoundary(key, limits.maxKeyLength));
+            key = key.substr(0, GameWIP::Unicode::Utf8::boundedPrefixBytes(key, limits.maxKeyLength));
             if(key.empty())
             {
                 return *this;
@@ -64,7 +64,7 @@ namespace GameWIP::Logger
             const std::size_t maxIteratorDistance = static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max());
             const std::ptrdiff_t boundedOutputLimit = static_cast<std::ptrdiff_t>(std::min(outputLimit, maxIteratorDistance));
             static_cast<void>(std::format_to_n(std::back_inserter(text), boundedOutputLimit, "{}", std::forward<Value>(value)));
-            text.resize(Internal::Core::utf8PrefixBoundary(text, limits.maxValueLength));
+            text.resize(GameWIP::Unicode::Utf8::boundedPrefixBytes(text, limits.maxValueLength));
 
             // Retain only valid UTF-8 field values.
             if(GameWIP::Unicode::Utf8::validate(text).outcome != GameWIP::Unicode::Types::ValidationOutcome::Valid)
@@ -368,7 +368,7 @@ namespace GameWIP::Logger
             {
                 const std::size_t maxMessageLength = getMaxMessageLengthForFormatting();
                 const bool inputTruncated = message.size() > maxMessageLength;
-                const std::size_t boundedLength = utf8PrefixBoundary(message, maxMessageLength);
+                const std::size_t boundedLength = GameWIP::Unicode::Utf8::boundedPrefixBytes(message, maxMessageLength);
                 const std::string_view boundedMessage = message.substr(0, boundedLength);
 
                 std::string decorated =

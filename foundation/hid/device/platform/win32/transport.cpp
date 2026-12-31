@@ -3,6 +3,7 @@
 
 #include "hid/device/platform/backend.h"
 #include "hid/device/platform/win32/internal/error_mapping.h"
+#include "hid/device/platform/win32/internal/field_flags.h"
 #include "hid/win32/raw_input_decoder.h"
 #include "hid/descriptor.h"
 #include "hid/report.h"
@@ -208,11 +209,6 @@ namespace GameWIP::HID::Platform
             return CreateFileW(terminated.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
         }
 
-        [[nodiscard]] std::uint32_t fieldFlags(USHORT raw) noexcept
-        {
-            return static_cast<std::uint32_t>(raw);
-        }
-
         /// ------------------------------------------------------------
         /// Native descriptor conversion
         /// ------------------------------------------------------------
@@ -292,18 +288,8 @@ namespace GameWIP::HID::Platform
             field.reportId = caps.ReportID;
             field.reportType = type;
             field.button = type == Types::ReportType::Input;
-            field.rawFlags = fieldFlags(caps.BitField);
-            field.flags = {
-                (caps.BitField & 0x001U) != 0,
-                (caps.BitField & 0x002U) != 0,
-                (caps.BitField & 0x004U) != 0,
-                (caps.BitField & 0x008U) != 0,
-                (caps.BitField & 0x010U) != 0,
-                (caps.BitField & 0x020U) != 0,
-                (caps.BitField & 0x040U) != 0,
-                (caps.BitField & 0x080U) != 0,
-                false,
-            };
+            field.rawFlags = static_cast<std::uint32_t>(caps.BitField);
+            field.flags = Win32::Internal::buttonFieldFlags(field.rawFlags);
 
             const std::uint32_t fieldIndex = static_cast<std::uint32_t>(descriptor.fields.size());
             descriptor.fields.push_back(field);
@@ -353,18 +339,8 @@ namespace GameWIP::HID::Platform
             field.unit = caps.Units;
             field.reportId = caps.ReportID;
             field.reportType = type;
-            field.rawFlags = fieldFlags(caps.BitField);
-            field.flags = {
-                (caps.BitField & 0x001U) != 0,
-                (caps.BitField & 0x002U) != 0,
-                (caps.BitField & 0x004U) != 0,
-                (caps.BitField & 0x008U) != 0,
-                (caps.BitField & 0x010U) != 0,
-                (caps.BitField & 0x020U) != 0,
-                caps.HasNull != FALSE,
-                (caps.BitField & 0x080U) != 0,
-                (caps.BitField & 0x100U) != 0,
-            };
+            field.rawFlags = static_cast<std::uint32_t>(caps.BitField);
+            field.flags = Win32::Internal::valueFieldFlags(field.rawFlags, caps.HasNull != FALSE);
 
             const std::uint32_t fieldIndex = static_cast<std::uint32_t>(descriptor.fields.size());
             descriptor.fields.push_back(field);
