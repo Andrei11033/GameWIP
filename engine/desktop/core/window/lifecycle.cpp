@@ -5,6 +5,7 @@
 #include "desktop/internal/accessibility_state.h"
 #include "desktop/internal/desktop_test_hooks.h"
 #include "desktop/internal/results.h"
+#include "desktop/internal/helpers/event_storage.h"
 #include "desktop/internal/helpers/window_validation.h"
 #include "desktop/internal/presentation_publication_state.h"
 #include "desktop/platform/window.h"
@@ -437,16 +438,7 @@ namespace GameWIP::Desktop
         {
             return false;
         }
-        Types::Event &slot = state_->eventStorage[state_->eventHead];
-        outEvent = std::move(slot);
-        slot = {};
-        state_->eventHead = (state_->eventHead + 1) % state_->eventStorage.size();
-        --state_->eventCount;
-
-        if(state_->eventCount == 0)
-        {
-            state_->eventHead = 0;
-        }
+        Internal::popQueuedEvent<Internal::EventTransfer::Move>(state_->eventStorage, state_->eventHead, state_->eventCount, outEvent);
 
         return true;
     }
@@ -470,12 +462,7 @@ namespace GameWIP::Desktop
             return;
         }
 
-        for(std::size_t index = 0; index < state_->eventCount; ++index)
-        {
-            state_->eventStorage[(state_->eventHead + index) % state_->eventStorage.size()] = {};
-        }
-        state_->eventHead = 0;
-        state_->eventCount = 0;
+        Internal::clearQueuedEventStorage(state_->eventStorage, state_->eventHead, state_->eventCount);
     }
 
     Types::Events::QueueInfo Window::eventQueueInfo() const noexcept

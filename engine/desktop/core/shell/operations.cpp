@@ -4,6 +4,7 @@
 #include "desktop/internal/results.h"
 #include "desktop/shell.h"
 
+#include "desktop/internal/helpers/event_storage.h"
 #include "desktop/internal/shell_helpers.h"
 #include "desktop/internal/shell_state.h"
 #include "desktop/platform/shell.h"
@@ -41,21 +42,10 @@ namespace GameWIP::Desktop::Internal
             return state.open && state.ownerThread == std::this_thread::get_id();
         }
 
-        /// @brief Maps a logical queue position to its fixed-storage ring slot.
-        [[nodiscard]] std::size_t physicalIndex(const ShellEventQueueState &state, std::size_t logicalIndex) noexcept
-        {
-            return (state.eventHead + logicalIndex) % state.eventStorage.size();
-        }
-
         /// @brief Clears queue payloads while the caller holds the queue mutex.
         void clearEventsUnlocked(ShellEventQueueState &state) noexcept
         {
-            for(std::size_t index = 0; index < state.eventCount; ++index)
-            {
-                state.eventStorage[physicalIndex(state, index)] = {};
-            }
-            state.eventHead = 0;
-            state.eventCount = 0;
+            clearQueuedEventStorage(state.eventStorage, state.eventHead, state.eventCount);
         }
 
         /// @brief Returns whether a launch action contains a target-substitution placeholder.
@@ -184,7 +174,7 @@ namespace GameWIP::Desktop::Internal
 
         try
         {
-            const std::size_t slot = physicalIndex(queue, queue.eventCount);
+            const std::size_t slot = eventStorageIndex(queue, queue.eventCount);
             queue.eventStorage[slot] = Types::Shell::Event{queue.nextSequence++, std::move(payload)};
             ++queue.eventCount;
         }

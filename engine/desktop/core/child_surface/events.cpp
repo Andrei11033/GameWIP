@@ -2,6 +2,7 @@
 /// @brief Fixed-capacity ChildSurface event routing.
 
 #include "desktop/internal/child_surface_state.h"
+#include "desktop/internal/helpers/event_storage.h"
 
 #include <utility>
 
@@ -9,22 +10,10 @@ namespace GameWIP::Desktop::Internal
 {
     namespace
     {
-        /// @brief Maps a logical queue position to its fixed-storage ring slot.
-        [[nodiscard]] std::size_t physicalIndex(const ChildSurfaceState &state, std::size_t logicalIndex) noexcept
-        {
-            return (state.eventHead + logicalIndex) % state.eventStorage.size();
-        }
-
         /// @brief Removes one queued event while preserving FIFO order.
         void removeAt(ChildSurfaceState &state, std::size_t index) noexcept
         {
-            for(std::size_t current = index; current + 1 < state.eventCount; ++current)
-            {
-                state.eventStorage[physicalIndex(state, current)] = state.eventStorage[physicalIndex(state, current + 1)];
-            }
-
-            state.eventStorage[physicalIndex(state, state.eventCount - 1)] = {};
-            --state.eventCount;
+            removeQueuedEvent<EventTransfer::Copy>(state.eventStorage, state.eventHead, state.eventCount, index);
         }
 
         /// @brief Removes one queued event while preserving FIFO order and accounting for loss.
@@ -76,7 +65,7 @@ namespace GameWIP::Desktop::Internal
         {
             for(std::size_t offset = state.eventCount; offset > 0; --offset)
             {
-                auto &queued = state.eventStorage[physicalIndex(state, offset - 1)];
+                auto &queued = state.eventStorage[eventStorageIndex(state, offset - 1)];
 
                 if(!isChildSurfaceEventCoalescible(queued.data))
                 {
@@ -109,7 +98,7 @@ namespace GameWIP::Desktop::Internal
 
             for(std::size_t index = 0; index < state.eventCount; ++index)
             {
-                if(isChildSurfaceEventCoalescible(state.eventStorage[physicalIndex(state, index)].data))
+                if(isChildSurfaceEventCoalescible(state.eventStorage[eventStorageIndex(state, index)].data))
                 {
                     replaceIndex = index;
                     break;
@@ -130,7 +119,7 @@ namespace GameWIP::Desktop::Internal
         }
 
         // Append the event at the logical tail of the ring.
-        const std::size_t slot = physicalIndex(state, state.eventCount);
+        const std::size_t slot = eventStorageIndex(state, state.eventCount);
         state.eventStorage[slot] = {state.nextSequence++, data};
         ++state.eventCount;
         return ChildSurfaceEnqueueResult::Queued;

@@ -5,6 +5,7 @@
 
 #include "desktop/internal/child_surface_state.h"
 #include "desktop/internal/desktop_test_hooks.h"
+#include "desktop/internal/helpers/event_storage.h"
 #include "desktop/internal/results.h"
 #include "desktop/internal/window_state.h"
 #include "desktop/platform/child_surface.h"
@@ -277,16 +278,7 @@ namespace GameWIP::Desktop
         {
             return false;
         }
-        Types::ChildSurface::Event &slot = state_->eventStorage[state_->eventHead];
-        outEvent = slot;
-        slot = {};
-        state_->eventHead = (state_->eventHead + 1) % state_->eventStorage.size();
-        --state_->eventCount;
-
-        if(state_->eventCount == 0)
-        {
-            state_->eventHead = 0;
-        }
+        Internal::popQueuedEvent<Internal::EventTransfer::Copy>(state_->eventStorage, state_->eventHead, state_->eventCount, outEvent);
 
         return true;
     }
@@ -310,13 +302,7 @@ namespace GameWIP::Desktop
             return;
         }
 
-        for(std::size_t index = 0; index < state_->eventCount; ++index)
-        {
-            state_->eventStorage[(state_->eventHead + index) % state_->eventStorage.size()] = {};
-        }
-
-        state_->eventHead = 0;
-        state_->eventCount = 0;
+        Internal::clearQueuedEventStorage(state_->eventStorage, state_->eventHead, state_->eventCount);
     }
 
     Types::Events::QueueInfo ChildSurface::eventQueueInfo() const noexcept

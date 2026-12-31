@@ -149,6 +149,24 @@ void testFixedEventQueue(TestSupport::Context &context)
     static_cast<void>(context.expectTrue("redraw event remains queued", third.getIf<Desktop::Types::Events::RedrawRequested>() != nullptr));
     static_cast<void>(context.expectTrue("retained sequences are increasing", first.sequence < second.sequence && second.sequence < third.sequence));
 
+    // Eviction shifts queued events across the end of borrowed ring storage.
+    static_cast<void>(Desktop::Internal::TestHooks::enqueue(window, Desktop::Types::Events::FocusChanged{true}));
+    static_cast<void>(Desktop::Internal::TestHooks::enqueue(window, Desktop::Types::Events::ClientPositionChanged{{7, 8}}));
+    static_cast<void>(Desktop::Internal::TestHooks::enqueue(window, Desktop::Types::Events::FocusChanged{false}));
+    static_cast<void>(window.popEvent(first));
+    static_cast<void>(Desktop::Internal::TestHooks::enqueue(window, Desktop::Types::Events::RedrawRequested{}));
+    static_cast<void>(Desktop::Internal::TestHooks::enqueue(window, Desktop::Types::Events::FocusChanged{true}));
+    static_cast<void>(context.expectTrue("wrapped queue retains its first durable event", window.popEvent(first)));
+    static_cast<void>(context.expectTrue("wrapped queue retains its redraw", window.popEvent(second)));
+    static_cast<void>(context.expectTrue("wrapped queue appends its new durable event", window.popEvent(third)));
+    static_cast<void>(context.expectTrue(
+        "wrapped eviction preserves FIFO and sequences",
+        first.getIf<Desktop::Types::Events::FocusChanged>() != nullptr && second.getIf<Desktop::Types::Events::RedrawRequested>() != nullptr &&
+            third.getIf<Desktop::Types::Events::FocusChanged>() != nullptr && first.sequence < second.sequence && second.sequence < third.sequence));
+    static_cast<void>(context.expectTrue(
+        "wrapped pops clear borrowed slots",
+        std::ranges::all_of(storage, [](const Desktop::Types::Event &stored) { return stored.sequence == 0; })));
+
     // Release borrowed payload storage on pop and close.
     window.clearDroppedEventCount();
     static_cast<void>(context.expectEq("drop count clears", std::uint64_t{0}, window.eventQueueInfo().droppedEvents));

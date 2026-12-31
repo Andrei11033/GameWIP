@@ -344,6 +344,22 @@ void testChildSurfaces(TestSupport::Context &context)
     static_cast<void>(
         context.expectEq("net-zero ChildSurface scale transition is not dropped", std::uint64_t{0}, surface.eventQueueInfo().droppedEvents));
 
+    // Evict a wrapped geometry slot without disturbing the following durable event.
+    static_cast<void>(Desktop::Internal::TestHooks::enqueue(surface, ChildEvents::VisibilityChanged{true}));
+    static_cast<void>(Desktop::Internal::TestHooks::enqueue(surface, ChildEvents::PositionChanged{{1, 2}}));
+    static_cast<void>(surface.popEvent(event));
+    static_cast<void>(Desktop::Internal::TestHooks::enqueue(surface, ChildEvents::VisibilityChanged{false}));
+    static_cast<void>(Desktop::Internal::TestHooks::enqueue(surface, ChildEvents::VisibilityChanged{true}));
+    ChildEvent wrappedFirst;
+    ChildEvent wrappedSecond;
+    static_cast<void>(context.expectTrue("wrapped ChildSurface event pops first", surface.popEvent(wrappedFirst)));
+    static_cast<void>(context.expectTrue("new ChildSurface event pops second", surface.popEvent(wrappedSecond)));
+    static_cast<void>(context.expectTrue(
+        "wrapped ChildSurface eviction preserves FIFO",
+        wrappedFirst.getIf<ChildEvents::VisibilityChanged>() != nullptr && wrappedSecond.getIf<ChildEvents::VisibilityChanged>() != nullptr &&
+            wrappedFirst.sequence < wrappedSecond.sequence));
+    surface.clearDroppedEventCount();
+
     // Keep geometry coalescing on its side of a visibility event.
     Desktop::ChildSurface barrierSurface;
     if(context.expectTrue(
