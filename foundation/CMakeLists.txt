@@ -3,6 +3,9 @@
 add_subdirectory(status)
 add_subdirectory(base)
 add_subdirectory(unicode)
+if(WIN32)
+    add_subdirectory(win32_support)
+endif()
 add_subdirectory(hid)
 
 add_subdirectory(io)

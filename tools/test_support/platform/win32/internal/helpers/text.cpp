@@ -3,13 +3,12 @@
 
 #include "test_support/platform/win32/internal/text.h"
 
-#include "unicode/unicode.h"
+#include "win32_support/unicode.h"
 
-#include <cstddef>
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace GameWIP::TestSupport::Internal::Win32
 {
@@ -29,33 +28,25 @@ namespace GameWIP::TestSupport::Internal::Win32
             return {};
         }
 
-        const auto measurement = GameWIP::Unicode::Utf8::measureToUtf16(text);
-
-        if(measurement.outcome == GameWIP::Unicode::Types::MeasureOutcome::SizeLimitExceeded)
+        std::wstring output;
+        const auto outcome = GameWIP::Win32Support::utf8ToWide(text, output);
+        if(outcome == GameWIP::Unicode::Types::StringConversionOutcome::OutOfMemory)
+        {
+            throw std::bad_alloc{};
+        }
+        if(outcome == GameWIP::Unicode::Types::StringConversionOutcome::SizeLimitExceeded)
         {
             throw std::length_error("Win32 text exceeds the Unicode conversion limit");
         }
-
-        if(measurement.outcome != GameWIP::Unicode::Types::MeasureOutcome::Measured)
+        if(outcome == GameWIP::Unicode::Types::StringConversionOutcome::Incomplete ||
+           outcome == GameWIP::Unicode::Types::StringConversionOutcome::InvalidEncoding)
         {
             throw std::invalid_argument("Win32 text is not valid UTF-8");
         }
-
-        std::vector<char16_t> converted(measurement.requiredCodeUnits);
-        const auto conversion = GameWIP::Unicode::Utf8::convertToUtf16(text, converted);
-
-        if(conversion.outcome != GameWIP::Unicode::Types::ConversionOutcome::Converted)
+        if(outcome != GameWIP::Unicode::Types::StringConversionOutcome::Converted)
         {
             throw std::runtime_error("Win32 UTF-8 conversion failed");
         }
-
-        std::wstring output(conversion.codeUnitsWritten, L'\0');
-
-        for(std::size_t index = 0; index < conversion.codeUnitsWritten; ++index)
-        {
-            output[index] = static_cast<wchar_t>(converted[index]);
-        }
-
         return output;
     }
 
@@ -70,33 +61,25 @@ namespace GameWIP::TestSupport::Internal::Win32
             return {};
         }
 
-        std::vector<char16_t> source(text.size());
-
-        for(std::size_t index = 0; index < text.size(); ++index)
+        std::string output;
+        const auto outcome = GameWIP::Win32Support::wideToUtf8(text, output);
+        if(outcome == GameWIP::Unicode::Types::StringConversionOutcome::OutOfMemory)
         {
-            source[index] = static_cast<char16_t>(text[index]);
+            throw std::bad_alloc{};
         }
-
-        const auto measurement = GameWIP::Unicode::Utf16::measureToUtf8(source);
-
-        if(measurement.outcome == GameWIP::Unicode::Types::MeasureOutcome::SizeLimitExceeded)
+        if(outcome == GameWIP::Unicode::Types::StringConversionOutcome::SizeLimitExceeded)
         {
             throw std::length_error("Win32 text exceeds the Unicode conversion limit");
         }
-
-        if(measurement.outcome != GameWIP::Unicode::Types::MeasureOutcome::Measured)
+        if(outcome == GameWIP::Unicode::Types::StringConversionOutcome::Incomplete ||
+           outcome == GameWIP::Unicode::Types::StringConversionOutcome::InvalidEncoding)
         {
             throw std::runtime_error("Win32 text is not valid UTF-16");
         }
-
-        std::string output(measurement.requiredBytes, '\0');
-        const auto conversion = GameWIP::Unicode::Utf16::convertToUtf8(source, output);
-
-        if(conversion.outcome != GameWIP::Unicode::Types::ConversionOutcome::Converted)
+        if(outcome != GameWIP::Unicode::Types::StringConversionOutcome::Converted)
         {
             throw std::runtime_error("Win32 UTF-16 conversion failed");
         }
-
         return output;
     }
 } // namespace GameWIP::TestSupport::Internal::Win32

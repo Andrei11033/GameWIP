@@ -2,6 +2,8 @@
 
 `GameWIP::Unicode` is the platform-neutral Unicode text-processing library and GameWIP's sole maintained encoding-conversion authority. Use its
 caller-backed measure/convert APIs; platform backends bridge the resulting code units to native representations at their boundary.
+For allocating string conversion, include `unicode/strings.h` and link the
+separate `GameWIP::UnicodeStrings` package.
 
 It provides strict UTF-8 and UTF-16 scalar operations, validation and conversion, UTF-8 code-point traversal, and Unicode 18.0.0 default extended
 grapheme-cluster traversal, including caller-backed indexed grapheme traversal for repeated movement. UTF-8 is the canonical public text representation;
@@ -42,7 +44,8 @@ and progress guarantees callers can rely on, and which policies intentionally re
 - Unicode scalar values are `U+0000` through `U+10FFFF`, excluding the surrogate range `U+D800` through `U+DFFF`.
 - UTF-8 and UTF-16 decoding are strict. Complete input, valid incomplete prefixes, and malformed encodings have distinct deterministic outcomes.
 - Empty ranges and embedded `U+0000` values are valid input.
-- Public operations are `noexcept` and perform no implementation-owned dynamic allocation.
+- Primitive operations in `unicode/unicode.h` are `noexcept` and perform no implementation-owned dynamic allocation.
+- The optional string bridge allocates, distinguishes incomplete and malformed input, and leaves its destination unchanged on failure.
 - Conversion writes only complete encoded scalars, appends no terminator, preserves completed progress, and leaves destination elements after the
   reported written extent untouched.
 - Overlapping conversion source and destination ranges are rejected before output is written.
@@ -59,6 +62,12 @@ and progress guarantees callers can rely on, and which policies intentionally re
 Unicode is installed as the static `GameWIP::Unicode` library with no reusable/public GameWIP library dependency. Its implementation may consume
 narrow source-tree-only `GameWIP::Base` mechanisms such as checked arithmetic; Base is not exposed by the installed package. The installed consumer
 entry point is `unicode/unicode.h`; generated property tables, internal codec helpers, and the generator are source-tree implementation details.
+`GameWIP::UnicodeStrings` is a separate static package that depends on Unicode;
+its UTF-8/UTF-16 string helpers retain embedded NULs and return explicit
+conversion, size, and allocation outcomes. The caller owns the output string.
+On Windows, `win32_support/unicode.h` and `GameWIP::Win32Support` bridge those
+conversions to `std::wstring`. The bridge preserves embedded NULs and leaves
+NUL-termination and native error policies to the calling component.
 
 Unicode owns only reusable text algorithms. Platform API calls, filesystem path semantics, terminal sessions and editing, cursor/redraw behavior,
 status translation, and terminal-cell-width policy remain with their owning components.

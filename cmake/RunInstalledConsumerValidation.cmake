@@ -30,6 +30,7 @@ foreach(
         RUN_RUNTIME_PROBE
         INPUT_EXTENSIONS_ENABLED
         INPUT_DESKTOP_ENABLED
+        WIN32_SUPPORT_ENABLED
 )
     if(NOT DEFINED ${required_variable})
         message(FATAL_ERROR "${required_variable} is required for installed-consumer validation.")
@@ -120,6 +121,7 @@ set(expected_gamewip_headers
     test_support/test_support.h
     test_support/types.h
     unicode/unicode.h
+    unicode/strings.h
     desktop/window/child_surface.h
     desktop/accessibility.h
     desktop/accessibility/actions.h
@@ -172,6 +174,10 @@ set(expected_gamewip_headers
 list(SORT expected_gamewip_headers)
 if(INPUT_DESKTOP_ENABLED)
     list(APPEND expected_gamewip_headers input/desktop/attachment.h input/desktop/input_desktop_export.h)
+    list(SORT expected_gamewip_headers)
+endif()
+if(WIN32_SUPPORT_ENABLED)
+    list(APPEND expected_gamewip_headers win32_support/unicode.h)
     list(SORT expected_gamewip_headers)
 endif()
 if(INPUT_EXTENSIONS_ENABLED)
@@ -294,27 +300,8 @@ endfunction()
 
 run_installed_consumer("${CONSUMER_SOURCE_DIR}" "${CONSUMER_BUILD_DIR}/combined" GameWIPInstalledConsumer "combined" "${INSTALL_PREFIX}")
 
-set(installed_consumer_packages
-    Status
-    Unicode
-    HID
-    HIDDevice
-    IO
-    FileSystem
-    Terminal
-    Desktop
-    Input
-    Action
-    WindowManager
-    Logger
-    Assert
-    TestSupport
-)
-if(INPUT_EXTENSIONS_ENABLED)
-    list(APPEND installed_consumer_packages InputDualSense)
-    list(APPEND installed_consumer_packages InputDigitizer)
-    list(APPEND installed_consumer_packages InputHidControls)
-endif()
+include("${CONSUMER_SOURCE_DIR}/packages.cmake")
+gamewip_consumer_packages(installed_consumer_packages "${INPUT_DESKTOP_ENABLED}" "${INPUT_EXTENSIONS_ENABLED}" "${WIN32_SUPPORT_ENABLED}")
 
 foreach(package_name IN LISTS installed_consumer_packages)
     string(TOLOWER "${package_name}" package_directory)

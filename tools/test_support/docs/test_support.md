@@ -70,6 +70,7 @@ TestSupport is the static target `GameWIP::TestSupport`. Its public results use
 UTF-8 to UTF-16 conversion. It exposes no Unicode types. It must not depend on
 Logger, Assert, IO, FileSystem, Desktop, Terminal, or engine libraries, and
 production code never depends on it.
+On Windows, its private wide-string bridge uses Win32Support.
 
 It is for test and validation executables, not a replacement for production
 error handling, FileSystem, Logger, Assert, or a benchmark or process library.

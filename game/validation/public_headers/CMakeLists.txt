@@ -22,6 +22,10 @@ gamewip_add_public_header_check(StatusResult status_result_header.cpp GameWIP::S
 # ------------------------------------------------------------
 
 gamewip_add_public_header_check(Unicode unicode_header.cpp GameWIP::Unicode)
+gamewip_add_public_header_check(UnicodeStrings unicode_strings_header.cpp GameWIP::UnicodeStrings)
+if(WIN32)
+    gamewip_add_public_header_check(Win32Support win32_support_unicode_header.cpp GameWIP::Win32Support)
+endif()
 gamewip_add_public_header_check(IO io_header.cpp GameWIP::IO)
 gamewip_add_public_header_check(IOStream io_stream_header.cpp GameWIP::IO)
 gamewip_add_public_header_check(IOMemory io_memory_header.cpp GameWIP::IO)

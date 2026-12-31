@@ -4,6 +4,9 @@
 include(CMakeFindDependencyMacro)
 find_dependency(Status @PROJECT_VERSION@ EXACT CONFIG)
 find_dependency(Unicode @PROJECT_VERSION@ EXACT CONFIG)
+if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+    find_dependency(Win32Support @PROJECT_VERSION@ EXACT CONFIG)
+endif()
 
 # The exported target contains the complete public package interface.
 include("${CMAKE_CURRENT_LIST_DIR}/TestSupportTargets.cmake")

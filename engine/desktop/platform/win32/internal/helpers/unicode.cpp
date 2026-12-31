@@ -2,9 +2,9 @@
 /// @brief Strict Unicode conversion bridge for Win32 Desktop APIs.
 
 #include "desktop/platform/win32/internal/unicode.h"
-#include "unicode/unicode.h"
+#include "win32_support/unicode.h"
 
-#include <vector>
+#include <new>
 
 namespace GameWIP::Desktop::Platform
 {
@@ -29,11 +29,20 @@ namespace GameWIP::Desktop::Platform
 
     namespace
     {
-        /// @brief Maps shared Unicode conversion outcomes to Win32-style error codes.
-        [[nodiscard]] DWORD nativeCodeForConversion(GameWIP::Unicode::Types::ConversionOutcome outcome) noexcept
+        /// @brief Maps shared conversion outcomes to the existing Desktop failure policy.
+        [[nodiscard]] bool applyConversionOutcome(GameWIP::Unicode::Types::StringConversionOutcome outcome, DWORD &nativeCode)
         {
-            using Outcome = GameWIP::Unicode::Types::ConversionOutcome;
-            return outcome == Outcome::DestinationTooSmall ? ERROR_INSUFFICIENT_BUFFER : ERROR_NO_UNICODE_TRANSLATION;
+            using Outcome = GameWIP::Unicode::Types::StringConversionOutcome;
+            if(outcome == Outcome::Converted)
+            {
+                return true;
+            }
+            if(outcome == Outcome::OutOfMemory)
+            {
+                throw std::bad_alloc{};
+            }
+            nativeCode = outcome == Outcome::SizeLimitExceeded ? ERROR_INSUFFICIENT_BUFFER : ERROR_NO_UNICODE_TRANSLATION;
+            return false;
         }
     } // namespace
 
@@ -55,36 +64,7 @@ namespace GameWIP::Desktop::Platform
             nativeCode = ERROR_INVALID_PARAMETER;
             return false;
         }
-        const auto measurement = GameWIP::Unicode::Utf8::measureToUtf16(text);
-
-        if(measurement.outcome == GameWIP::Unicode::Types::MeasureOutcome::SizeLimitExceeded)
-        {
-            nativeCode = ERROR_INSUFFICIENT_BUFFER;
-            return false;
-        }
-
-        if(measurement.outcome != GameWIP::Unicode::Types::MeasureOutcome::Measured)
-        {
-            nativeCode = ERROR_NO_UNICODE_TRANSLATION;
-            return false;
-        }
-
-        std::vector<char16_t> converted(measurement.requiredCodeUnits);
-        const GameWIP::Unicode::Types::Utf8::ToUtf16Result conversion = GameWIP::Unicode::Utf8::convertToUtf16(text, converted);
-
-        if(conversion.outcome != GameWIP::Unicode::Types::ConversionOutcome::Converted)
-        {
-            nativeCode = nativeCodeForConversion(conversion.outcome);
-            return false;
-        }
-        output.resize(conversion.codeUnitsWritten);
-
-        for(std::size_t index = 0; index < conversion.codeUnitsWritten; ++index)
-        {
-            output[index] = static_cast<wchar_t>(converted[index]);
-        }
-
-        return true;
+        return applyConversionOutcome(GameWIP::Win32Support::utf8ToWide(text, output), nativeCode);
     }
 
     /// @brief Converts UTF-16 to strict UTF-8 while returning the native conversion code.
@@ -97,37 +77,6 @@ namespace GameWIP::Desktop::Platform
         {
             return true;
         }
-        std::vector<char16_t> source(text.size());
-
-        for(std::size_t index = 0; index < text.size(); ++index)
-        {
-            source[index] = static_cast<char16_t>(text[index]);
-        }
-
-        const auto measurement = GameWIP::Unicode::Utf16::measureToUtf8(source);
-
-        if(measurement.outcome == GameWIP::Unicode::Types::MeasureOutcome::SizeLimitExceeded)
-        {
-            nativeCode = ERROR_INSUFFICIENT_BUFFER;
-            return false;
-        }
-
-        if(measurement.outcome != GameWIP::Unicode::Types::MeasureOutcome::Measured)
-        {
-            nativeCode = ERROR_NO_UNICODE_TRANSLATION;
-            return false;
-        }
-
-        output.resize(measurement.requiredBytes);
-        const GameWIP::Unicode::Types::Utf16::ToUtf8Result conversion = GameWIP::Unicode::Utf16::convertToUtf8(source, output);
-
-        if(conversion.outcome != GameWIP::Unicode::Types::ConversionOutcome::Converted)
-        {
-            nativeCode = nativeCodeForConversion(conversion.outcome);
-            output.clear();
-            return false;
-        }
-        output.resize(conversion.bytesWritten);
-        return true;
+        return applyConversionOutcome(GameWIP::Win32Support::wideToUtf8(text, output), nativeCode);
     }
 } // namespace GameWIP::Desktop::Platform

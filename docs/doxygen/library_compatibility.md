@@ -21,6 +21,8 @@ and runtime semantics regardless of include style.
 | --- | --- | --- |
 | `Status` | `GameWIP::Status` | Interface |
 | `Unicode` | `GameWIP::Unicode` | Static |
+| `UnicodeStrings` | `GameWIP::UnicodeStrings` | Static |
+| `Win32Support` | `GameWIP::Win32Support` | Static, on Windows |
 | `HID` | `GameWIP::HID` | Static |
 | `HIDDevice` | `GameWIP::HIDDevice` | Static |
 | `IO` | `GameWIP::IO` | Static |
@@ -118,6 +120,10 @@ not mean the library has no repository-level owner or shared version policy.
 Unicode is standalone: `GameWIP::Unicode` has no link dependency on another
 GameWIP library, and its package config needs no first-party
 `find_dependency()` call.
+The optional `UnicodeStrings` package provides allocating string conversion and
+resolves its `Unicode` dependency automatically.
+`Win32Support` provides Windows-specific shared mechanisms and resolves
+`UnicodeStrings` for its UTF-16 wide-string bridge.
 
 Status is the dependency-neutral source of shared operation results. Libraries
 that expose these types declare Status as a public dependency.
@@ -130,7 +136,8 @@ interface. `io/io.h` itself does not expose Unicode types.
 TestSupport uses the shared Status types and Unicode privately to enforce strict
 UTF-8 semantics for text fixtures. Because TestSupport is static, its installed
 package resolves both dependencies, so a consumer that requests only
-TestSupport receives a complete link interface. TestSupport public headers do
+TestSupport receives a complete link interface. On Windows this includes its
+private Win32Support bridge. TestSupport public headers do
 not expose Unicode types, and source-tree CMake checks prohibit higher-level or
 unrelated GameWIP dependencies.
 
@@ -177,6 +184,9 @@ so a missing transitive `find_dependency()` call cannot be masked by an earlier
 dependency lookup. TestSupport consumers exercise its public status and result
 surface and verify that its internal hook definition is absent from installed
 usage requirements.
+The shared consumer matrix tracks enabled packages and is checked against the
+registered install targets. The installed-header allowlist remains separately
+reviewed. InputDesktop receives an isolated consumer when its attachment is built.
 
 ## Failure behavior
 

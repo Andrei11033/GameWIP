@@ -1,0 +1,7 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+find_dependency(UnicodeStrings @PROJECT_VERSION@ EXACT CONFIG)
+
+include("${CMAKE_CURRENT_LIST_DIR}/Win32SupportTargets.cmake")

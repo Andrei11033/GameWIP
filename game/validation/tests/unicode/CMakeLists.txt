@@ -17,5 +17,9 @@ gamewip_add_test_module(
         grapheme_fixture_helpers.inl
         grapheme_conformance_helpers.inl
         grapheme_test.inl
-    LINK_LIBRARIES Unicode TestSupport
+    LINK_LIBRARIES Unicode UnicodeStrings TestSupport
 )
+
+if(WIN32)
+    target_link_libraries(GameWIPTestModule_unicode PRIVATE Win32Support)
+endif()

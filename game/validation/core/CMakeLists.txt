@@ -1,1 +1,2 @@
-target_sources(GameWIPValidationProcess PRIVATE executable_path.cpp)
+target_sources(GameWIPValidationProcess PRIVATE executable_path.cpp temporary_environment.cpp)
+target_link_libraries(GameWIPValidationProcess PUBLIC GameWIP::TestSupport)

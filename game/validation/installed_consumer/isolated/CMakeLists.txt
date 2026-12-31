@@ -13,28 +13,8 @@ if(NOT DEFINED GAMEWIP_PACKAGE_VERSION)
     message(FATAL_ERROR "GAMEWIP_PACKAGE_VERSION is required.")
 endif()
 
-set(supported_packages
-    Status
-    Unicode
-    HID
-    HIDDevice
-    IO
-    FileSystem
-    Terminal
-    Desktop
-    Input
-    Action
-    WindowManager
-    Logger
-    Assert
-    TestSupport
-)
-
-if(GAMEWIP_INPUT_EXTENSIONS_ENABLED)
-    list(APPEND supported_packages InputDualSense)
-    list(APPEND supported_packages InputDigitizer)
-    list(APPEND supported_packages InputHidControls)
-endif()
+include("${CMAKE_CURRENT_LIST_DIR}/../packages.cmake")
+gamewip_consumer_packages(supported_packages "${GAMEWIP_INPUT_DESKTOP_ENABLED}" "${GAMEWIP_INPUT_EXTENSIONS_ENABLED}" "${WIN32}")
 
 # Reject misspelled package selectors before configuring any target sources.
 if(NOT GAMEWIP_CONSUMER_PACKAGE IN_LIST supported_packages)
@@ -104,7 +84,7 @@ target_link_libraries(GameWIPIsolatedConsumer PRIVATE "GameWIP::${GAMEWIP_CONSUM
 
 if(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Assert" AND NOT GAMEWIP_ASSERT_INTERFACE_ONLY)
     gamewip_attach_application_manifest(TARGET GameWIPIsolatedConsumer COMMON_CONTROLS_V6)
-elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Desktop")
+elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "Desktop" OR GAMEWIP_CONSUMER_PACKAGE STREQUAL "InputDesktop")
     gamewip_attach_application_manifest(TARGET GameWIPIsolatedConsumer COMMON_CONTROLS_V6 PER_MONITOR_V2)
 elseif(GAMEWIP_CONSUMER_PACKAGE STREQUAL "WindowManager")
     gamewip_attach_application_manifest(TARGET GameWIPIsolatedConsumer COMMON_CONTROLS_V6 PER_MONITOR_V2)

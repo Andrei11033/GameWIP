@@ -99,6 +99,17 @@ if(GAMEWIP_BUILD_TESTS)
     )
     set_tests_properties(validation.version.composition validation.cmake.requirement_propagation PROPERTIES TIMEOUT 120)
 
+    add_test(
+        NAME validation.cmake.sanitizer_scope
+        COMMAND
+            "${CMAKE_COMMAND}" "-DPROJECT_SOURCE_DIR=${PROJECT_SOURCE_DIR}" "-DWORK_DIR=${PROJECT_BINARY_DIR}/sanitizer-scope-tests"
+            "-DGENERATOR=${CMAKE_GENERATOR}" "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}" "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+            "-DCXX_FLAGS=${CMAKE_CXX_FLAGS}" "-DGAMEWIP_CMAKE_MINIMUM_VERSION=${CMAKE_MINIMUM_REQUIRED_VERSION}"
+            "-DTEST_ADDRESS=ON" "-DTEST_UNDEFINED=ON" -P
+            "${PROJECT_SOURCE_DIR}/cmake/TestGameWIPSanitizerScope.cmake"
+    )
+    set_tests_properties(validation.cmake.sanitizer_scope PROPERTIES LABELS "validation;cmake" TIMEOUT 120)
+
     if(WIN32 AND (NOT CMAKE_CROSSCOMPILING OR GAMEWIP_TARGET_NATIVE_ARCHITECTURE))
         set(_gamewip_application_validation_name validation.cmake.application_manifest)
         set(_gamewip_application_runtime_probe ON)
@@ -129,6 +140,7 @@ endif()
 
 add_subdirectory(external)
 
+gamewip_enable_sanitizers()
 gamewip_enable_coverage()
 gamewip_enable_project_warnings()
 

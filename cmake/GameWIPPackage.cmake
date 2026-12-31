@@ -25,6 +25,8 @@ function(gamewip_install_package)
         message(FATAL_ERROR "gamewip_install_package target does not exist: ${gamewip_package_TARGET}")
     endif()
 
+    set_property(GLOBAL APPEND PROPERTY GAMEWIP_INSTALLED_PACKAGE_TARGETS "${gamewip_package_TARGET}")
+
     if(NOT EXISTS "${gamewip_package_CONFIG_TEMPLATE}")
         message(FATAL_ERROR "gamewip_install_package config template does not exist: ${gamewip_package_CONFIG_TEMPLATE}")
     endif()

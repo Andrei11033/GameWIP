@@ -26,6 +26,20 @@ void testEnvironmentHelpers(TestSupport::Context &context)
         GameWIP::Status::Types::Code::InvalidArgument,
         invalidUtf8.status().code()));
 
+    const std::string embeddedNull{"value\0suffix", 12};
+    const TestSupport::ScopedEnvironmentVariable invalidNull(processState, kScopedVariable, embeddedNull);
+    static_cast<void>(context.expectEq(
+        "ScopedEnvironmentVariable rejects embedded NUL",
+        GameWIP::Status::Types::Code::InvalidArgument,
+        invalidNull.status().code()));
+
+    // Both conversion directions must preserve non-BMP environment values.
+    {
+        TestSupport::ScopedEnvironmentVariable unicodeValue(processState, kScopedVariable, "value-\xF0\x9F\x98\x80");
+        static_cast<void>(context.expectTrue("Unicode environment value is set", unicodeValue.status().ok()));
+        static_cast<void>(context.expectTrue("Unicode environment value restores cleanly", unicodeValue.restore().ok()));
+    }
+
     // Restore an initially absent variable across nested scopes.
     {
         const TestSupport::ScopedUnsetEnvironmentVariable clean(processState, kScopedVariable);

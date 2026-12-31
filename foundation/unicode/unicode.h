@@ -12,9 +12,9 @@
 /// @brief Platform-neutral Unicode encoding, validation, conversion, and text-boundary primitives.
 /// @details GameWIP text uses UTF-8 as its canonical public representation. The library provides strict,
 /// non-allocating Unicode primitives and a portable UTF-16 bridge without defining recovery, editing,
-/// rendering, locale, normalization, or terminal-cell-width policy. Public operations are noexcept, use
-/// immutable generated data, perform no implementation-owned dynamic allocation, and keep no mutable
-/// process-wide or thread-local last-error state.
+/// rendering, locale, normalization, or terminal-cell-width policy. Primitives declared in this header
+/// are noexcept, use immutable generated data, perform no implementation-owned dynamic allocation, and
+/// keep no mutable process-wide or thread-local last-error state. The separate string addon may allocate.
 namespace GameWIP::Unicode
 {
     /// @brief Highest valid Unicode scalar value.

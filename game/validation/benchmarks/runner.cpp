@@ -4,8 +4,7 @@
 #include "validation/benchmarks/runner.h"
 #include "validation/process_arguments.h"
 #include "validation/executable_path.h"
-
-#include "test_support/process.h"
+#include "validation/temporary_environment.h"
 
 #include <benchmark/benchmark.h>
 
@@ -46,32 +45,9 @@ namespace GameWIP::Validation::Benchmarks
             return {.argumentsValid = false};
         }
 
-        std::error_code temporaryError;
-        std::filesystem::create_directories(temporaryRoot, temporaryError);
-
-        if(temporaryError)
+        ScopedTemporaryEnvironment temporaryEnvironment(temporaryRoot, "Benchmark");
+        if(!temporaryEnvironment.ready())
         {
-            std::cerr << "Benchmark temporary directory setup failed: " << temporaryError.message() << '\n';
-            return {.argumentsValid = false};
-        }
-
-        const std::u8string temporaryRootUtf8 = temporaryRoot.u8string();
-        const std::string temporaryRootText(temporaryRootUtf8.begin(), temporaryRootUtf8.end());
-        TestSupport::ScopedProcessState processState;
-
-        if(!processState.status().ok())
-        {
-            std::cerr << "Benchmark process-state setup failed.\n";
-            return {.argumentsValid = false};
-        }
-
-        TestSupport::ScopedEnvironmentVariable temporaryDirectory(processState, "TEMP", temporaryRootText);
-        TestSupport::ScopedEnvironmentVariable temporaryDirectoryAlias(processState, "TMP", temporaryRootText);
-        TestSupport::ScopedEnvironmentVariable posixTemporaryDirectory(processState, "TMPDIR", temporaryRootText);
-
-        if(!temporaryDirectory.status().ok() || !temporaryDirectoryAlias.status().ok() || !posixTemporaryDirectory.status().ok())
-        {
-            std::cerr << "Benchmark temporary environment setup failed.\n";
             return {.argumentsValid = false};
         }
 

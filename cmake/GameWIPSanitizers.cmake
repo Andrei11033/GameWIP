@@ -23,8 +23,6 @@ if(GAMEWIP_ENABLE_ADDRESS_SANITIZER)
         message(FATAL_ERROR "AddressSanitizer is unavailable with the selected compiler. " "${_gamewip_sanitizer_guidance}")
     endif()
 
-    add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
-    add_link_options(-fsanitize=address)
 endif()
 
 if(GAMEWIP_ENABLE_UNDEFINED_BEHAVIOR_SANITIZER)
@@ -41,6 +39,17 @@ if(GAMEWIP_ENABLE_UNDEFINED_BEHAVIOR_SANITIZER)
         message(FATAL_ERROR "UndefinedBehaviorSanitizer is unavailable with the selected compiler. " "${_gamewip_sanitizer_guidance}")
     endif()
 
-    add_compile_options(-fsanitize=undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fno-sanitize-merge)
-    add_link_options(-fsanitize=undefined)
 endif()
+
+# Call after third-party targets have been created and before first-party targets.
+function(gamewip_enable_sanitizers)
+    if(GAMEWIP_ENABLE_ADDRESS_SANITIZER)
+        add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
+        add_link_options(-fsanitize=address)
+    endif()
+
+    if(GAMEWIP_ENABLE_UNDEFINED_BEHAVIOR_SANITIZER)
+        add_compile_options(-fsanitize=undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -fno-sanitize-merge)
+        add_link_options(-fsanitize=undefined)
+    endif()
+endfunction()

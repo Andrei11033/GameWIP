@@ -46,8 +46,11 @@ target_include_directories(TestSupport PUBLIC $<BUILD_INTERFACE:${PROJECT_SOURCE
 
 target_compile_features(TestSupport PUBLIC cxx_std_23)
 target_link_libraries(TestSupport PUBLIC GameWIP::Status PRIVATE Unicode $<BUILD_INTERFACE:GameWIP::Base>)
+if(WIN32)
+    target_link_libraries(TestSupport PRIVATE GameWIP::Win32Support)
+endif()
 
-# TestSupport may use Status, Unicode, and Base for thread diagnostics.
+# TestSupport may use Status, Unicode, Win32Support, and Base for low-level operations.
 # It must not depend on IO, FileSystem, Logger, Assert, engine, or other higher-level libraries.
 set(test_support_forbidden_gamewip_targets
     IO
@@ -74,9 +77,10 @@ foreach(property_name LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
                 link_item MATCHES "^GameWIP::"
                 AND NOT link_item STREQUAL "GameWIP::Status"
                 AND NOT link_item STREQUAL "GameWIP::Unicode"
+                AND NOT link_item STREQUAL "GameWIP::Win32Support"
                 AND NOT link_item STREQUAL "GameWIP::Base"
             )
-                message(FATAL_ERROR "TestSupport may depend only on Status, Unicode, and Base, but ${property_name} contains '${link_item}'.")
+                message(FATAL_ERROR "TestSupport may depend only on Status, Unicode, Win32Support, and Base, but ${property_name} contains '${link_item}'.")
             endif()
         endforeach()
     endif()

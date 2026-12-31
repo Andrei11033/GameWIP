@@ -90,6 +90,9 @@ target_compile_definitions(
 )
 
 target_link_libraries(Desktop PUBLIC Status FileSystem PRIVATE Unicode $<BUILD_INTERFACE:GameWIPBase>)
+if(WIN32)
+    target_link_libraries(Desktop PRIVATE GameWIP::Win32Support)
+endif()
 
 set_target_properties(
     Desktop

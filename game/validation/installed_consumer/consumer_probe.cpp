@@ -15,6 +15,10 @@
 #include "status/status.h"
 #elif defined(GAMEWIP_CONSUMER_Unicode)
 #include "unicode/unicode.h"
+#elif defined(GAMEWIP_CONSUMER_UnicodeStrings)
+#include "unicode/strings.h"
+#elif defined(GAMEWIP_CONSUMER_Win32Support)
+#include "win32_support/unicode.h"
 #elif defined(GAMEWIP_CONSUMER_HID)
 #include "hid/descriptor.h"
 #include "hid/usage.h"
@@ -45,6 +49,8 @@
 #elif defined(GAMEWIP_CONSUMER_Input)
 #include "input/decoder.h"
 #include "input/input.h"
+#elif defined(GAMEWIP_CONSUMER_InputDesktop)
+#include "input/desktop/attachment.h"
 #elif defined(GAMEWIP_CONSUMER_Action)
 #include "action/action.h"
 #elif defined(GAMEWIP_CONSUMER_WindowManager)
@@ -104,6 +110,24 @@ namespace GameWIP::Validation
         const bool expectedVersion = version.major == 18 && version.minor == 0 && version.patch == 0;
         const bool encodedNonBmpScalar = encoded.outcome == GameWIP::Unicode::Types::EncodeOutcome::Encoded && encoded.byteCount == 4;
         return expectedVersion && encodedNonBmpScalar ? 0 : 1;
+#elif defined(GAMEWIP_CONSUMER_UnicodeStrings)
+        std::u16string utf16;
+        std::string utf8;
+        const auto toUtf16 = GameWIP::Unicode::Utf8::toUtf16String("installed", utf16);
+        const auto toUtf8 = GameWIP::Unicode::Utf16::toUtf8String(utf16, utf8);
+        return toUtf16 == GameWIP::Unicode::Types::StringConversionOutcome::Converted &&
+                       toUtf8 == GameWIP::Unicode::Types::StringConversionOutcome::Converted && utf8 == "installed"
+                   ? 0
+                   : 1;
+#elif defined(GAMEWIP_CONSUMER_Win32Support)
+        std::wstring wide;
+        std::string utf8;
+        const auto toWide = GameWIP::Win32Support::utf8ToWide("installed", wide);
+        const auto toUtf8 = GameWIP::Win32Support::wideToUtf8(wide, utf8);
+        return toWide == GameWIP::Unicode::Types::StringConversionOutcome::Converted &&
+                       toUtf8 == GameWIP::Unicode::Types::StringConversionOutcome::Converted && utf8 == "installed"
+                   ? 0
+                   : 1;
 #elif defined(GAMEWIP_CONSUMER_HID)
         const GameWIP::HID::Types::StandardsVersion version = GameWIP::HID::getStandardsVersion();
         const GameWIP::HID::UsageInfo usage = GameWIP::HID::usageInfo({0x01, 0x06});
@@ -148,6 +172,10 @@ namespace GameWIP::Validation
         const auto closeStatus = input.close();
         const bool inputClosed = openStatus.ok() && closeStatus.ok() && !input.isOpen();
         return inputClosed ? 0 : 1;
+#elif defined(GAMEWIP_CONSUMER_InputDesktop)
+        GameWIP::Input::Attachment attachment;
+        const auto detach = attachment.detach();
+        return detach.ok() && !attachment.isAttached() ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_Action)
         using namespace GameWIP::Action;
         MapDefinition definition{

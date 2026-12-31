@@ -7,7 +7,12 @@
 #include "validation/tests/internal/helpers/runner_helpers.h"
 #include "unicode/internal/generated/unicode_properties.h"
 #include "unicode/internal/unicode_properties.h"
+#include "unicode/strings.h"
 #include "unicode/unicode.h"
+
+#ifdef _WIN32
+#include "win32_support/unicode.h"
+#endif
 
 #include <algorithm>
 #include <array>

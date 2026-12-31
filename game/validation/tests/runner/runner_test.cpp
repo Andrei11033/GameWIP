@@ -8,6 +8,7 @@
 
 #include "validation/executable_path.h"
 #include "validation/process_arguments.h"
+#include "validation/temporary_environment.h"
 #include "validation/tests/internal/helpers/runner_helpers.h"
 #include "validation/tests/internal/runner_test_hooks.h"
 
@@ -244,6 +245,52 @@ namespace
     /// ------------------------------------------------------------
     /// Runner test cases
     /// ------------------------------------------------------------
+
+    void testTemporaryEnvironment(TestSupport::Context &context)
+    {
+        TestSupport::ScopedTemporaryDirectory fixture("runner-environment");
+        if(!context.expectTrue("temporary environment fixture is created", fixture.status().ok()))
+        {
+            return;
+        }
+
+        std::error_code error;
+        const auto previous = std::filesystem::temp_directory_path(error);
+        if(!context.expectTrue("previous temporary directory is readable", !error))
+        {
+            return;
+        }
+
+        // Verify the shared scope installs and restores the runner's temp directory.
+        const auto root = fixture.path() / "runner-temp";
+        {
+            Validation::ScopedTemporaryEnvironment environment(root, "Validation");
+            static_cast<void>(context.expectTrue("runner temporary environment is ready", environment.ready()));
+            const auto current = std::filesystem::temp_directory_path(error);
+            static_cast<void>(
+                context.expectTrue("runner temporary directory is active", !error && std::filesystem::equivalent(current, root, error) && !error));
+        }
+        const auto restored = std::filesystem::temp_directory_path(error);
+        static_cast<void>(context.expectTrue(
+            "runner temporary environment is restored",
+            !error && std::filesystem::equivalent(previous, restored, error) && !error));
+
+        // A file where the directory belongs must fail without installing overrides.
+        const auto blockingFile = fixture.path() / "blocking-file";
+        if(!context.expectTrue("blocking fixture is created", TestSupport::writeTextFile(blockingFile, "fixture").ok()))
+        {
+            return;
+        }
+        {
+            ScopedRunnerOutput output;
+            Validation::ScopedTemporaryEnvironment environment(blockingFile / "child", "Validation");
+            static_cast<void>(context.expectFalse("runner temporary directory failure is reported", environment.ready()));
+        }
+        const auto afterFailure = std::filesystem::temp_directory_path(error);
+        static_cast<void>(context.expectTrue(
+            "failed temporary setup preserves environment",
+            !error && std::filesystem::equivalent(previous, afterFailure, error) && !error));
+    }
 
     void testDefaultManualOptions(TestSupport::Context &context)
     {
@@ -511,6 +558,7 @@ namespace GameWIP::Test
         TestSupport::Runner runner(reportOptions);
 
         // Verify selection and option propagation.
+        runner.runSuite("Validation runner temporary environment", testTemporaryEnvironment);
         runner.runSuite("Validation runner default options", testDefaultManualOptions);
         runner.runSuite("Validation runner capability options", testPositiveCapabilityOptions);
         runner.runSuite("Validation runner selection independence", testSelectionIndependence);

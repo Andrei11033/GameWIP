@@ -255,6 +255,9 @@ focused runner module from the staged directory.
 
 ## Coverage, static analysis, and sanitizers
 
+Sanitizer options are applied after third-party dependency targets are created,
+so first-party targets are instrumented without instrumenting those dependencies.
+
 Use the project-level targets created by:
 
 - `gamewip_create_coverage_target()`

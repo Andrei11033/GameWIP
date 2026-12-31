@@ -12,6 +12,26 @@ target_include_directories(GameWIPTestModules PUBLIC "${PROJECT_SOURCE_DIR}/game
 target_link_libraries(GameWIPTestModules PUBLIC GameWIPValidationProcess PRIVATE Terminal TestSupport)
 
 if(GAMEWIP_BUILD_TESTS)
+    # Keep the consumer matrix in parity with the packages configured for installation.
+    include("${PROJECT_SOURCE_DIR}/game/validation/installed_consumer/packages.cmake")
+    if(TARGET GameWIP::InputDesktop)
+        set(_consumer_input_desktop ON)
+    else()
+        set(_consumer_input_desktop OFF)
+    endif()
+    if(TARGET GameWIP::Win32Support)
+        set(_consumer_win32_support ON)
+    else()
+        set(_consumer_win32_support OFF)
+    endif()
+    gamewip_consumer_packages(_consumer_packages "${_consumer_input_desktop}" "${GAMEWIP_BUILD_INPUT_EXTENSIONS}" "${_consumer_win32_support}")
+    get_property(_installed_packages GLOBAL PROPERTY GAMEWIP_INSTALLED_PACKAGE_TARGETS)
+    list(SORT _consumer_packages)
+    list(SORT _installed_packages)
+    if(NOT _consumer_packages STREQUAL _installed_packages)
+        message(FATAL_ERROR "Installed-consumer package matrix differs from registered packages.\nConsumers: ${_consumer_packages}\nPackages: ${_installed_packages}")
+    endif()
+
     # ------------------------------------------------------------
     # Standalone correctness-test process
     # ------------------------------------------------------------
@@ -46,6 +66,7 @@ if(GAMEWIP_BUILD_TESTS)
             "-DCOVERAGE_ENABLED=${GAMEWIP_ENABLE_COVERAGE}" "-DADDRESS_SANITIZER_ENABLED=${GAMEWIP_ENABLE_ADDRESS_SANITIZER}"
             "-DUNDEFINED_BEHAVIOR_SANITIZER_ENABLED=${GAMEWIP_ENABLE_UNDEFINED_BEHAVIOR_SANITIZER}" "-DINSTALL_LIBDIR=${CMAKE_INSTALL_LIBDIR}"
             "-DINPUT_EXTENSIONS_ENABLED=$<BOOL:${GAMEWIP_BUILD_INPUT_EXTENSIONS}>" "-DINPUT_DESKTOP_ENABLED=$<TARGET_EXISTS:GameWIP::InputDesktop>"
+            "-DWIN32_SUPPORT_ENABLED=$<TARGET_EXISTS:GameWIP::Win32Support>"
             "-DEXECUTABLE_SUFFIX=${CMAKE_EXECUTABLE_SUFFIX}" "-DRUN_RUNTIME_PROBE=$<BOOL:${GAMEWIP_VALIDATION_RUN_RUNTIME_PROBE}>" -P
             "${PROJECT_SOURCE_DIR}/cmake/RunInstalledConsumerValidation.cmake"
     )
@@ -53,6 +74,12 @@ if(GAMEWIP_BUILD_TESTS)
         validation.packages.installed_consumer
         PROPERTIES LABELS "validation;packages" RUN_SERIAL TRUE TIMEOUT 600
     )
+
+    add_test(
+        NAME validation.packages.registry
+        COMMAND "${CMAKE_COMMAND}" "-DPROJECT_SOURCE_DIR=${PROJECT_SOURCE_DIR}" -P "${PROJECT_SOURCE_DIR}/cmake/TestInstalledConsumerPackages.cmake"
+    )
+    set_tests_properties(validation.packages.registry PROPERTIES LABELS "validation;packages" TIMEOUT 60)
 
     # ------------------------------------------------------------
     # Exported ABI checks

@@ -5,11 +5,10 @@
 
 #include "validation/executable_path.h"
 #include "validation/process_arguments.h"
+#include "validation/temporary_environment.h"
 #include "validation/tests/internal/runner_test_hooks.h"
 #include "validation/tests/registry.h"
 #include "validation/tests/internal/helpers/runner_helpers.h"
-
-#include "test_support/process.h"
 
 #include <algorithm>
 #include <exception>
@@ -332,32 +331,9 @@ namespace GameWIP::Validation::Tests
 
         const std::filesystem::path outputRoot = executablePath.parent_path();
         const std::filesystem::path temporaryRoot = outputRoot / "temp";
-        std::error_code temporaryError;
-        std::filesystem::create_directories(temporaryRoot, temporaryError);
-
-        if(temporaryError)
+        const ScopedTemporaryEnvironment temporaryEnvironment(temporaryRoot, "Validation");
+        if(!temporaryEnvironment.ready())
         {
-            std::cerr << "Validation temporary directory setup failed: " << temporaryError.message() << '\n';
-            return {.modulesFailed = 1, .exitCode = 1};
-        }
-
-        const std::u8string temporaryRootUtf8 = temporaryRoot.u8string();
-        const std::string temporaryRootText(temporaryRootUtf8.begin(), temporaryRootUtf8.end());
-        TestSupport::ScopedProcessState processState;
-
-        if(!processState.status().ok())
-        {
-            std::cerr << "Validation process-state setup failed.\n";
-            return {.modulesFailed = 1, .exitCode = 1};
-        }
-
-        const TestSupport::ScopedEnvironmentVariable temporaryDirectory(processState, "TEMP", temporaryRootText);
-        const TestSupport::ScopedEnvironmentVariable temporaryDirectoryAlias(processState, "TMP", temporaryRootText);
-        const TestSupport::ScopedEnvironmentVariable posixTemporaryDirectory(processState, "TMPDIR", temporaryRootText);
-
-        if(!temporaryDirectory.status().ok() || !temporaryDirectoryAlias.status().ok() || !posixTemporaryDirectory.status().ok())
-        {
-            std::cerr << "Validation temporary environment setup failed.\n";
             return {.modulesFailed = 1, .exitCode = 1};
         }
 

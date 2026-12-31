@@ -4,6 +4,68 @@
 /// @brief Verifies conversion measurement, exact/partial writes, sentinels, malformed input, and overlap rejection.
 void testConversions(TestSupport::Context &context)
 {
+    using StringOutcome = Unicode::Types::StringConversionOutcome;
+
+    // String conversions replace output only after complete successful conversion.
+    const std::string stringInput{"A\0\xF0\x9F\x98\x80", 6};
+    const std::u16string stringExpected{u'A', u'\0', static_cast<char16_t>(0xD83D), static_cast<char16_t>(0xDE00)};
+    std::u16string wideOutput = u"old";
+    static_cast<void>(
+        context.expectEq("UTF-8 string conversion succeeds", StringOutcome::Converted, Unicode::Utf8::toUtf16String(stringInput, wideOutput)));
+    static_cast<void>(context.expectTrue("UTF-8 string conversion preserves NUL and supplementary scalar", wideOutput == stringExpected));
+    std::string narrowOutput = "old";
+    static_cast<void>(
+        context.expectEq("UTF-16 string conversion succeeds", StringOutcome::Converted, Unicode::Utf16::toUtf8String(wideOutput, narrowOutput)));
+    static_cast<void>(context.expectTrue("UTF-16 string conversion round trips", narrowOutput == stringInput));
+
+    static_cast<void>(context.expectEq(
+        "incomplete UTF-8 string is rejected",
+        StringOutcome::Incomplete,
+        Unicode::Utf8::toUtf16String(bytes({0xE2, 0x82}), wideOutput)));
+    static_cast<void>(context.expectTrue("incomplete UTF-8 preserves destination", wideOutput == stringExpected));
+    static_cast<void>(context.expectEq(
+        "invalid UTF-8 string is rejected",
+        StringOutcome::InvalidEncoding,
+        Unicode::Utf8::toUtf16String(bytes({0xFF}), wideOutput)));
+    static_cast<void>(context.expectTrue("invalid UTF-8 preserves destination", wideOutput == stringExpected));
+    static_cast<void>(context.expectEq(
+        "incomplete UTF-16 string is rejected",
+        StringOutcome::Incomplete,
+        Unicode::Utf16::toUtf8String(std::u16string{static_cast<char16_t>(0xD800)}, narrowOutput)));
+    static_cast<void>(context.expectEq(
+        "invalid UTF-16 string is rejected",
+        StringOutcome::InvalidEncoding,
+        Unicode::Utf16::toUtf8String(std::u16string{static_cast<char16_t>(0xDC00)}, narrowOutput)));
+    static_cast<void>(context.expectTrue("invalid UTF-16 preserves destination", narrowOutput == stringInput));
+    static_cast<void>(context.expectEq("empty UTF-8 string succeeds", StringOutcome::Converted, Unicode::Utf8::toUtf16String({}, wideOutput)));
+    static_cast<void>(context.expectTrue("empty UTF-8 clears destination on success", wideOutput.empty()));
+    static_cast<void>(context.expectEq("empty UTF-16 string succeeds", StringOutcome::Converted, Unicode::Utf16::toUtf8String({}, narrowOutput)));
+    static_cast<void>(context.expectTrue("empty UTF-16 clears destination on success", narrowOutput.empty()));
+
+#ifdef _WIN32
+    std::wstring nativeOutput = L"old";
+    static_cast<void>(
+        context.expectEq("native wide conversion succeeds", StringOutcome::Converted, GameWIP::Win32Support::utf8ToWide(stringInput, nativeOutput)));
+    static_cast<void>(context.expectEq("native wide conversion preserves code units", stringExpected.size(), nativeOutput.size()));
+    const std::wstring expectedNative = nativeOutput;
+    static_cast<void>(context.expectEq(
+        "native wide conversion round trips",
+        StringOutcome::Converted,
+        GameWIP::Win32Support::wideToUtf8(nativeOutput, narrowOutput)));
+    static_cast<void>(context.expectTrue("native wide conversion preserves text", narrowOutput == stringInput));
+    const std::wstring incompleteWide{static_cast<wchar_t>(0xD800)};
+    static_cast<void>(context.expectEq(
+        "incomplete native wide text is rejected",
+        StringOutcome::Incomplete,
+        GameWIP::Win32Support::wideToUtf8(incompleteWide, narrowOutput)));
+    static_cast<void>(context.expectTrue("invalid native wide input preserves destination", narrowOutput == stringInput));
+    static_cast<void>(context.expectEq(
+        "invalid UTF-8 native conversion is rejected",
+        StringOutcome::InvalidEncoding,
+        GameWIP::Win32Support::utf8ToWide(bytes({0xFF}), nativeOutput)));
+    static_cast<void>(context.expectTrue("invalid UTF-8 preserves native output", nativeOutput == expectedNative));
+#endif
+
     const std::string utf8 = bytes({0x41, 0xC2, 0xA2, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x98, 0x80});
     const std::array<char16_t, 5> utf16{
         u'A',
