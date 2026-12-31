@@ -7,7 +7,7 @@
 #include "hid/win32/raw_input_decoder.h"
 #include "hid/descriptor.h"
 #include "hid/report.h"
-#include "unicode/unicode.h"
+#include "win32_support/unicode.h"
 
 #include <algorithm>
 #include <array>
@@ -153,30 +153,14 @@ namespace GameWIP::HID::Platform
 
         [[nodiscard]] std::string toUtf8(std::wstring_view value)
         {
-            if(value.empty())
+            std::string result;
+            const auto outcome = GameWIP::Win32Support::wideToUtf8(value, result);
+            if(outcome == GameWIP::Unicode::Types::StringConversionOutcome::OutOfMemory)
             {
-                return {};
+                throw std::bad_alloc{};
             }
-
-            std::vector<char16_t> utf16(value.size());
-            std::transform(
-                value.begin(),
-                value.end(),
-                utf16.begin(),
-                [](wchar_t codeUnit)
-                {
-                    return static_cast<char16_t>(codeUnit);
-                });
-
-            const auto measured = GameWIP::Unicode::Utf16::measureToUtf8(utf16);
-            if(measured.outcome != GameWIP::Unicode::Types::MeasureOutcome::Measured)
-            {
-                return {};
-            }
-
-            std::string result(measured.requiredBytes, '\0');
-            const auto converted = GameWIP::Unicode::Utf16::convertToUtf8(utf16, result);
-            if(converted.outcome != GameWIP::Unicode::Types::ConversionOutcome::Converted || converted.bytesWritten != result.size())
+            // Unavailable or malformed native metadata remains an empty string.
+            if(outcome != GameWIP::Unicode::Types::StringConversionOutcome::Converted)
             {
                 return {};
             }
@@ -1290,28 +1274,16 @@ namespace GameWIP::HID::Platform
 
             try
             {
-                const auto measured = GameWIP::Unicode::Utf8::measureToUtf16(path);
-                if(measured.outcome != GameWIP::Unicode::Types::MeasureOutcome::Measured || measured.sourceBytesProcessed != path.size())
+                std::wstring widePath;
+                const auto conversion = GameWIP::Win32Support::utf8ToWide(path, widePath);
+                if(conversion == GameWIP::Unicode::Types::StringConversionOutcome::OutOfMemory)
+                {
+                    return OpenResult::failure(failure(Code::OutOfMemory));
+                }
+                if(conversion != GameWIP::Unicode::Types::StringConversionOutcome::Converted)
                 {
                     return OpenResult::failure(failure(Code::InvalidArgument, "The Windows HID path is not valid UTF-8."));
                 }
-
-                std::vector<char16_t> utf16(measured.requiredCodeUnits);
-                const auto converted = GameWIP::Unicode::Utf8::convertToUtf16(path, utf16);
-                if(converted.outcome != GameWIP::Unicode::Types::ConversionOutcome::Converted || converted.sourceBytesConsumed != path.size())
-                {
-                    return OpenResult::failure(failure(Code::InvalidArgument, "The Windows HID path is not valid UTF-8."));
-                }
-
-                std::wstring widePath(utf16.size(), L'\0');
-                std::transform(
-                    utf16.begin(),
-                    utf16.end(),
-                    widePath.begin(),
-                    [](char16_t codeUnit)
-                    {
-                        return static_cast<wchar_t>(codeUnit);
-                    });
 
                 UniqueHandle device(openHidHandle(widePath, access));
                 if(!device.valid())

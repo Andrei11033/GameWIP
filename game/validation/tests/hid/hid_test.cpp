@@ -486,6 +486,14 @@ namespace
             context.expectEq("closed Raw Input decoder rejects reports", Status::Code::NotOpen, decoder.decodeInputReport({}, {}).status().code()));
         static_cast<void>(
             context.expectEq("Raw Input decoder rejects an empty path", Status::Code::InvalidArgument, decoder.open({}).status().code()));
+        static_cast<void>(context.expectEq(
+            "Raw Input decoder rejects malformed UTF-8 paths",
+            Status::Code::InvalidArgument,
+            decoder.open(HID::Types::DeviceInfo{.path = std::string{"\xf0\x9f", 2}}).status().code()));
+        static_cast<void>(context.expectEq(
+            "Raw Input decoder rejects embedded NUL paths",
+            Status::Code::InvalidArgument,
+            decoder.open(HID::Types::DeviceInfo{.path = std::string{"x\0y", 3}}).status().code()));
         decoder.close();
         static_cast<void>(context.expectFalse("Raw Input decoder remains closed", decoder.isOpen()));
     }
