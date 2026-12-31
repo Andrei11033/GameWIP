@@ -211,10 +211,10 @@ namespace GameWIP::Logger::Internal::Core
     Status shutdownImpl();
     void setOutputMode(OutputMode mode);
     OutputMode outputModeAfterFileSetupFailure(OutputMode requested, bool fallbackToConsole);
-    EnqueueOutcome enqueuePendingLogEntry(const PendingLogEntry &entry, bool countDrops = true);
+    EnqueueOutcome enqueuePendingLogEntry(const PendingLogEntry &entry);
     PendingLogEntry makePendingEntry(LogLevel level, std::string_view source, std::string_view message, bool alreadyTruncated = false);
     PendingLogEntry makePendingEntry(LogLevel level, SourceId source, std::string_view message, bool alreadyTruncated = false);
-    EnqueueOutcome enqueueAndWakeWorker(const PendingLogEntry &entry, bool countDrops = true);
+    EnqueueOutcome enqueueAndWakeWorker(const PendingLogEntry &entry);
     void shutdownLoggerAtExit();
 
     /// ------------------------------------------------------------

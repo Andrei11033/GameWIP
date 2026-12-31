@@ -371,7 +371,7 @@ namespace GameWIP::Logger::Internal::Core
     /// @param entry Pending entry to enqueue.
     /// @return Post-unlock side effects for worker wake.
     /// @note Queue policy intentionally drops every severity at hardQueueSize.
-    EnqueueOutcome enqueuePendingLogEntry(const PendingLogEntry &entry, bool countDrops)
+    EnqueueOutcome enqueuePendingLogEntry(const PendingLogEntry &entry)
     {
         EnqueueOutcome result;
         ProducerActivity producer;
@@ -395,20 +395,14 @@ namespace GameWIP::Logger::Internal::Core
 
         if(reserveStatus == EnqueueStatus::DroppedHard)
         {
-            if(countDrops)
-            {
-                recordQueueDropCounter(loggerState().stats.queueDropsHard);
-            }
+            recordQueueDropCounter(loggerState().stats.queueDropsHard);
             result.status = EnqueueStatus::DroppedHard;
             return result;
         }
 
         if(reserveStatus == EnqueueStatus::DroppedSoft)
         {
-            if(countDrops)
-            {
-                recordQueueDropCounter(loggerState().stats.queueDropsSoft);
-            }
+            recordQueueDropCounter(loggerState().stats.queueDropsSoft);
             result.status = EnqueueStatus::DroppedSoft;
             return result;
         }
@@ -420,10 +414,7 @@ namespace GameWIP::Logger::Internal::Core
 
         if(publishStatus == EnqueueStatus::AllocationFailure)
         {
-            if(countDrops)
-            {
-                countAllocationFailure();
-            }
+            countAllocationFailure();
             result.status = EnqueueStatus::AllocationFailure;
             result.notifyWorker = notifyWorker;
             return result;
@@ -431,10 +422,7 @@ namespace GameWIP::Logger::Internal::Core
 
         if(publishStatus == EnqueueStatus::DroppedHard)
         {
-            if(countDrops)
-            {
-                recordQueueDropCounter(loggerState().stats.queueDropsHard);
-            }
+            recordQueueDropCounter(loggerState().stats.queueDropsHard);
             result.status = EnqueueStatus::DroppedHard;
             return result;
         }
@@ -488,9 +476,9 @@ namespace GameWIP::Logger::Internal::Core
 
     /// @brief Enqueues a pending entry and wakes the worker when needed.
     /// @param entry Pending entry whose borrowed message remains valid for this call.
-    EnqueueOutcome enqueueAndWakeWorker(const PendingLogEntry &entry, bool countDrops)
+    EnqueueOutcome enqueueAndWakeWorker(const PendingLogEntry &entry)
     {
-        const EnqueueOutcome enqueueResult = enqueuePendingLogEntry(entry, countDrops);
+        const EnqueueOutcome enqueueResult = enqueuePendingLogEntry(entry);
 
         if(enqueueResult.notifyWorker)
         {
