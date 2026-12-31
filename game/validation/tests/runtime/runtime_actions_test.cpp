@@ -2,6 +2,7 @@
 /// @brief Verifies the runtime's application Action shortcuts.
 
 #include "runtime/actions/runtime_actions.h"
+#include "runtime/options/runtime_options.h"
 
 #include "input/standard.h"
 #include "input/synthetic.h"
@@ -10,6 +11,7 @@
 #include "validation/tests/registry.h"
 
 #include <algorithm>
+#include <array>
 #include <string_view>
 
 namespace
@@ -20,6 +22,65 @@ namespace
     namespace Status = GameWIP::Status;
     namespace TestSupport = GameWIP::TestSupport;
     namespace RunnerHelpers = GameWIP::Test::Internal::RunnerHelpers;
+
+    /// ------------------------------------------------------------
+    /// Runtime option parsing
+    /// ------------------------------------------------------------
+
+    void testRuntimeOptions(TestSupport::Context &context)
+    {
+        TestSupport::ScopedProcessState processState;
+        if(!context.expectTrue("runtime options process state is available", processState.status().ok()))
+        {
+            return;
+        }
+        TestSupport::ScopedEnvironmentVariable level(processState, Runtime::OptionNames::kLogLevelEnvironment, "error");
+        TestSupport::ScopedEnvironmentVariable wait(processState, Runtime::OptionNames::kEventWaitEnvironment, "7");
+        TestSupport::ScopedEnvironmentVariable display(processState, Runtime::OptionNames::kDisplayIndexEnvironment, "3");
+        if(!context.expectTrue("runtime option environment is set", level.status().ok() && wait.status().ok() && display.status().ok()))
+        {
+            return;
+        }
+
+        // Check exact names, repeated switches, diagnostics, and command-line precedence.
+        char program[] = "game";
+        char ignored[] = "--logLevelExtra=trace";
+        char levelValue[] = "--logLevel=debug";
+        char invalidLevel[] = "--logLevel=unknown";
+        char invalidDevices[] = "--inputDevices=no";
+        char invalidDebug[] = "--inputDebug=ignored";
+        char debug[] = "--inputDebug";
+        char invalidSensor[] = "--sensorDebug=";
+        char backends[] = "--inputBackends=hid,rawInput";
+        char window[] = "--windowEvents";
+        std::array<char *, 10>
+            arguments{program, ignored, levelValue, invalidLevel, invalidDevices, invalidDebug, debug, invalidSensor, backends, window};
+        const Runtime::Options options = Runtime::readOptions(static_cast<int>(arguments.size()), arguments.data());
+        static_cast<void>(
+            context.expectEq("valid command-line log level overrides environment", Runtime::Logger::Types::Level::Debug, options.minLevel));
+        static_cast<void>(context.expectEq("invalid level retains its value", std::string_view{"unknown"}, options.invalidLogLevel));
+        static_cast<void>(context.expectEq("invalid level reports its option name", Runtime::OptionNames::kLogLevel, options.invalidLogLevelSetting));
+        static_cast<void>(context.expectEq("command-line level source is retained", std::string_view{"command_line"}, options.logLevelSource));
+        static_cast<void>(context.expectEq("unexpected flag value is retained", std::string_view{"no"}, options.invalidInputDevices));
+        static_cast<void>(context.expectTrue("later valid flag clears its diagnostic", options.inputDebug && options.invalidInputDebug.empty()));
+        static_cast<void>(
+            context.expectEq("empty flag value retains its diagnostic", std::string_view{"<unexpected value>"}, options.invalidSensorDebug));
+        static_cast<void>(context.expectTrue("window flag is enabled", options.windowEvents));
+        static_cast<void>(context.expectTrue(
+            "backend order is preserved",
+            options.inputBackendsConfigured && options.inputBackendCount == 2 &&
+                options.inputBackends[0] == Runtime::InputTypes::BackendKind::Win32Hid &&
+                options.inputBackends[1] == Runtime::InputTypes::BackendKind::Win32RawInput));
+        static_cast<void>(context.expectEq("environment event wait is parsed", std::chrono::milliseconds{7}, options.eventLoopInterval));
+        static_cast<void>(context.expectTrue("environment display index is parsed", options.displayIndex == std::optional<std::size_t>{3}));
+
+        char missingLevel[] = "--logLevel";
+        std::array<char *, 3> missingArguments{program, ignored, missingLevel};
+        const Runtime::Options missing = Runtime::readOptions(static_cast<int>(missingArguments.size()), missingArguments.data());
+        static_cast<void>(context.expectEq("prefix-like unknown option is ignored", Runtime::Logger::Types::Level::Error, missing.minLevel));
+        static_cast<void>(context.expectEq("missing log level is diagnosed", std::string_view{"<missing>"}, missing.invalidLogLevel));
+        static_cast<void>(context.expectEq("missing log level reports its name", Runtime::OptionNames::kLogLevel, missing.invalidLogLevelSetting));
+    }
 
     struct InputFixture
     {
@@ -407,6 +468,7 @@ namespace
         options.appendReport = invocation.appendReport;
 
         TestSupport::Runner runner(RunnerHelpers::makeReportingOptions(options));
+        runner.runSuite("Runtime option parsing", testRuntimeOptions);
         runner.runSuite("Runtime Action shortcuts", testRuntimeActionShortcuts);
         return RunnerHelpers::finalizeRunner(runner);
     }

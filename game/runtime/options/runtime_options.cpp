@@ -18,18 +18,16 @@ namespace
     /// Runtime command-line options
     /// ------------------------------------------------------------
 
-    constexpr std::string_view kLogLevelOption = "--logLevel";
-    constexpr std::string_view kLogLevelPrefix = "--logLevel=";
-    constexpr std::string_view kInputDevicesOption = "--inputDevices";
-    constexpr std::string_view kInputDevicesPrefix = "--inputDevices=";
-    constexpr std::string_view kInputDebugOption = "--inputDebug";
-    constexpr std::string_view kInputDebugPrefix = "--inputDebug=";
-    constexpr std::string_view kSensorDebugOption = "--sensorDebug";
-    constexpr std::string_view kSensorDebugPrefix = "--sensorDebug=";
-    constexpr std::string_view kWindowEventsOption = "--windowEvents";
-    constexpr std::string_view kWindowEventsPrefix = "--windowEvents=";
-    constexpr std::string_view kInputBackendsOption = "--inputBackends";
-    constexpr std::string_view kInputBackendsPrefix = "--inputBackends=";
+    namespace OptionNames = GameWIP::Game::Runtime::OptionNames;
+
+    [[nodiscard]] std::optional<std::string_view> optionValue(std::string_view argument, std::string_view name) noexcept
+    {
+        if(argument.size() <= name.size() || !argument.starts_with(name) || argument[name.size()] != '=')
+        {
+            return std::nullopt;
+        }
+        return argument.substr(name.size() + 1);
+    }
 
     /// ------------------------------------------------------------
     /// Shared setting parsers
@@ -199,7 +197,7 @@ namespace GameWIP::Game::Runtime
         Options options;
 
         // Apply the environment default before command-line overrides.
-        if(const char *rawLevel = std::getenv("GAMEWIP_LOG_LEVEL"); rawLevel != nullptr)
+        if(const char *rawLevel = std::getenv(OptionNames::kLogLevelEnvironment); rawLevel != nullptr)
         {
             const std::string_view value{rawLevel};
             Logger::Types::Level level = options.minLevel;
@@ -227,7 +225,7 @@ namespace GameWIP::Game::Runtime
                 const std::string_view argument{argumentPointer};
 
                 // Select native Input backends.
-                if(argument == kInputBackendsOption)
+                if(argument == OptionNames::kInputBackends)
                 {
                     options.inputBackendCount = 0;
                     options.inputBackendsConfigured = false;
@@ -235,9 +233,9 @@ namespace GameWIP::Game::Runtime
                     continue;
                 }
 
-                if(argument.starts_with(kInputBackendsPrefix))
+                if(const auto matched = optionValue(argument, OptionNames::kInputBackends))
                 {
-                    const std::string_view value = argument.substr(kInputBackendsPrefix.size());
+                    const std::string_view value = *matched;
                     if(parseInputBackends(value, options))
                     {
                         options.invalidInputBackends = {};
@@ -252,76 +250,77 @@ namespace GameWIP::Game::Runtime
                 }
 
                 // Enable diagnostic reports.
-                if(argument == kInputDevicesOption)
+                if(argument == OptionNames::kInputDevices)
                 {
                     options.inputDevices = true;
                     options.invalidInputDevices = {};
                     continue;
                 }
 
-                if(argument.starts_with(kInputDevicesPrefix))
+                if(const auto matched = optionValue(argument, OptionNames::kInputDevices))
                 {
-                    const std::string_view value = argument.substr(kInputDevicesPrefix.size());
+                    const std::string_view value = *matched;
                     options.invalidInputDevices = value.empty() ? "<unexpected value>" : value;
                     continue;
                 }
 
-                if(argument == kInputDebugOption)
+                if(argument == OptionNames::kInputDebug)
                 {
                     options.inputDebug = true;
                     options.invalidInputDebug = {};
                     continue;
                 }
 
-                if(argument.starts_with(kInputDebugPrefix))
+                if(const auto matched = optionValue(argument, OptionNames::kInputDebug))
                 {
-                    const std::string_view value = argument.substr(kInputDebugPrefix.size());
+                    const std::string_view value = *matched;
                     options.invalidInputDebug = value.empty() ? "<unexpected value>" : value;
                     continue;
                 }
 
-                if(argument == kSensorDebugOption)
+                if(argument == OptionNames::kSensorDebug)
                 {
                     options.sensorDebug = true;
                     options.invalidSensorDebug = {};
                     continue;
                 }
 
-                if(argument.starts_with(kSensorDebugPrefix))
+                if(const auto matched = optionValue(argument, OptionNames::kSensorDebug))
                 {
-                    const std::string_view value = argument.substr(kSensorDebugPrefix.size());
+                    const std::string_view value = *matched;
                     options.invalidSensorDebug = value.empty() ? "<unexpected value>" : value;
                     continue;
                 }
 
-                if(argument == kWindowEventsOption)
+                if(argument == OptionNames::kWindowEvents)
                 {
                     options.windowEvents = true;
                     options.invalidWindowEvents = {};
                     continue;
                 }
 
-                if(argument.starts_with(kWindowEventsPrefix))
+                if(const auto matched = optionValue(argument, OptionNames::kWindowEvents))
                 {
-                    const std::string_view value = argument.substr(kWindowEventsPrefix.size());
+                    const std::string_view value = *matched;
                     options.invalidWindowEvents = value.empty() ? "<unexpected value>" : value;
                     continue;
                 }
 
                 // Apply a command-line Logger override.
-                if(argument == kLogLevelOption)
+                if(argument == OptionNames::kLogLevel)
                 {
                     options.invalidLogLevel = "<missing>";
-                    options.invalidLogLevelSetting = kLogLevelOption;
+                    options.invalidLogLevelSetting = OptionNames::kLogLevel;
                     continue;
                 }
 
-                if(!argument.starts_with(kLogLevelPrefix))
+                const auto matched = optionValue(argument, OptionNames::kLogLevel);
+                if(!matched)
                 {
                     continue;
                 }
 
-                const std::string_view value = argument.substr(kLogLevelPrefix.size());
+                const std::string_view value = *matched;
                 Logger::Types::Level level = options.minLevel;
                 if(parseLogLevel(value, level))
                 {
@@ -333,13 +332,13 @@ namespace GameWIP::Game::Runtime
                 else
                 {
                     options.invalidLogLevel = value.empty() ? std::string_view{"<empty>"} : value;
-                    options.invalidLogLevelSetting = kLogLevelOption;
+                    options.invalidLogLevelSetting = OptionNames::kLogLevel;
                 }
             }
         }
 
         // Read the loop cadence and display target from the environment.
-        if(const char *rawWait = std::getenv("GAMEWIP_EVENT_WAIT_MS"); rawWait != nullptr)
+        if(const char *rawWait = std::getenv(OptionNames::kEventWaitEnvironment); rawWait != nullptr)
         {
             const std::string_view value{rawWait};
             std::uint32_t milliseconds = 0;
@@ -353,7 +352,7 @@ namespace GameWIP::Game::Runtime
             }
         }
 
-        if(const char *rawDisplay = std::getenv("GAMEWIP_DISPLAY_INDEX"); rawDisplay != nullptr)
+        if(const char *rawDisplay = std::getenv(OptionNames::kDisplayIndexEnvironment); rawDisplay != nullptr)
         {
             const std::string_view value{rawDisplay};
             std::size_t index = 0;

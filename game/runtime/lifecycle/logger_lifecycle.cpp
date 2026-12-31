@@ -147,7 +147,7 @@ namespace GameWIP::Game::Runtime
         {
             Logger::warn(
                 LogArea::Startup,
-                Logger::record().field("setting", "--inputDevices").field("value", options.invalidInputDevices),
+                Logger::record().field("setting", OptionNames::kInputDevices).field("value", options.invalidInputDevices),
                 "Runtime flag does not take a value");
         }
 
@@ -155,7 +155,7 @@ namespace GameWIP::Game::Runtime
         {
             Logger::warn(
                 LogArea::Startup,
-                Logger::record().field("setting", "--inputDebug").field("value", options.invalidInputDebug),
+                Logger::record().field("setting", OptionNames::kInputDebug).field("value", options.invalidInputDebug),
                 "Runtime flag does not take a value");
         }
 
@@ -163,7 +163,7 @@ namespace GameWIP::Game::Runtime
         {
             Logger::warn(
                 LogArea::Startup,
-                Logger::record().field("setting", "--sensorDebug").field("value", options.invalidSensorDebug),
+                Logger::record().field("setting", OptionNames::kSensorDebug).field("value", options.invalidSensorDebug),
                 "Runtime flag does not take a value");
         }
 
@@ -171,7 +171,7 @@ namespace GameWIP::Game::Runtime
         {
             Logger::warn(
                 LogArea::Startup,
-                Logger::record().field("setting", "--windowEvents").field("value", options.invalidWindowEvents),
+                Logger::record().field("setting", OptionNames::kWindowEvents).field("value", options.invalidWindowEvents),
                 "Runtime flag does not take a value");
         }
 
@@ -180,7 +180,7 @@ namespace GameWIP::Game::Runtime
             Logger::warn(
                 LogArea::Startup,
                 Logger::record()
-                    .field("setting", "--inputBackends")
+                    .field("setting", OptionNames::kInputBackends)
                     .field("value", options.invalidInputBackends)
                     .field("valid_values", "rawInput,hid,xinput,gameInput,directInput,windowMessages,precisionTouchpad,none")
                     .field("fallback", "all_available"),
@@ -193,7 +193,7 @@ namespace GameWIP::Game::Runtime
             Logger::warn(
                 LogArea::Startup,
                 Logger::record()
-                    .field("setting", "GAMEWIP_EVENT_WAIT_MS")
+                    .field("setting", OptionNames::kEventWaitEnvironment)
                     .field("value", options.invalidEventWait)
                     .field("valid_range_ms", "1..1000")
                     .field("fallback_ms", Logger::number(fallbackMilliseconds)),
@@ -205,7 +205,7 @@ namespace GameWIP::Game::Runtime
             Logger::warn(
                 LogArea::Startup,
                 Logger::record()
-                    .field("setting", "GAMEWIP_DISPLAY_INDEX")
+                    .field("setting", OptionNames::kDisplayIndexEnvironment)
                     .field("value", options.invalidDisplayIndex)
                     .field("fallback", "operating_system_default"),
                 "Invalid runtime setting; using fallback");

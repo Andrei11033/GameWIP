@@ -19,6 +19,20 @@ namespace GameWIP::Game::Runtime
     namespace Logger = GameWIP::Logger;
     namespace InputTypes = GameWIP::Input::Types;
 
+    /// @brief Names shared by runtime option parsing and diagnostics.
+    namespace OptionNames
+    {
+        inline constexpr std::string_view kLogLevel = "--logLevel";
+        inline constexpr std::string_view kInputDevices = "--inputDevices";
+        inline constexpr std::string_view kInputDebug = "--inputDebug";
+        inline constexpr std::string_view kSensorDebug = "--sensorDebug";
+        inline constexpr std::string_view kWindowEvents = "--windowEvents";
+        inline constexpr std::string_view kInputBackends = "--inputBackends";
+        inline constexpr char kLogLevelEnvironment[] = "GAMEWIP_LOG_LEVEL";
+        inline constexpr char kEventWaitEnvironment[] = "GAMEWIP_EVENT_WAIT_MS";
+        inline constexpr char kDisplayIndexEnvironment[] = "GAMEWIP_DISPLAY_INDEX";
+    } // namespace OptionNames
+
     /// @brief Settings read once before Logger initialization.
     struct Options
     {
@@ -42,15 +56,15 @@ namespace GameWIP::Game::Runtime
         std::optional<std::size_t> displayIndex;                                  ///< Optional zero-based index into enumerated displays.
 
         // Invalid settings
-        std::string_view invalidLogLevel{};                            ///< Invalid value retained for a startup warning.
-        std::string_view invalidLogLevelSetting = "GAMEWIP_LOG_LEVEL"; ///< Setting with the invalid value.
-        std::string_view invalidInputDevices{};                        ///< Unsupported value supplied to --inputDevices.
-        std::string_view invalidInputDebug{};                          ///< Unsupported value supplied to --inputDebug.
-        std::string_view invalidSensorDebug{};                         ///< Unsupported value supplied to --sensorDebug.
-        std::string_view invalidWindowEvents{};                        ///< Unsupported value supplied to --windowEvents.
-        std::string_view invalidInputBackends{};                       ///< Invalid list supplied to --inputBackends.
-        std::string_view invalidEventWait{};                           ///< Invalid environment value, retained for a startup warning.
-        std::string_view invalidDisplayIndex{};                        ///< Invalid environment value, retained for a startup warning.
+        std::string_view invalidLogLevel{};                                          ///< Invalid value retained for a startup warning.
+        std::string_view invalidLogLevelSetting = OptionNames::kLogLevelEnvironment; ///< Setting with the invalid value.
+        std::string_view invalidInputDevices{};                                      ///< Unsupported value supplied to --inputDevices.
+        std::string_view invalidInputDebug{};                                        ///< Unsupported value supplied to --inputDebug.
+        std::string_view invalidSensorDebug{};                                       ///< Unsupported value supplied to --sensorDebug.
+        std::string_view invalidWindowEvents{};                                      ///< Unsupported value supplied to --windowEvents.
+        std::string_view invalidInputBackends{};                                     ///< Invalid list supplied to --inputBackends.
+        std::string_view invalidEventWait{};                                         ///< Invalid environment value, retained for a startup warning.
+        std::string_view invalidDisplayIndex{};                                      ///< Invalid environment value, retained for a startup warning.
     };
 
     /// @brief Reads runtime environment settings and command-line overrides.
