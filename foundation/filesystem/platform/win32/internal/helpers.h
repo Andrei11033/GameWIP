@@ -5,6 +5,7 @@
 
 #include "filesystem/internal/helpers.h"
 #include "filesystem/platform/backend.h"
+#include "win32_support/handle.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -47,26 +48,7 @@ namespace GameWIP::FileSystem::Platform::Win32
     /// Native ownership
     /// ------------------------------------------------------------
 
-    class UniqueHandle final
-    {
-    public:
-        UniqueHandle() noexcept = default;
-        explicit UniqueHandle(HANDLE handle) noexcept;
-        UniqueHandle(const UniqueHandle &) = delete;
-        UniqueHandle &operator=(const UniqueHandle &) = delete;
-        UniqueHandle(UniqueHandle &&other) noexcept;
-        UniqueHandle &operator=(UniqueHandle &&other) noexcept;
-        ~UniqueHandle() noexcept;
-
-        [[nodiscard]] HANDLE get() const noexcept;
-        [[nodiscard]] bool isValid() const noexcept;
-        [[nodiscard]] HANDLE release() noexcept;
-
-    private:
-        void close() noexcept;
-
-        HANDLE handle_ = INVALID_HANDLE_VALUE;
-    };
+    using GameWIP::Win32Support::UniqueHandle;
 
     class UniqueFindHandle final
     {

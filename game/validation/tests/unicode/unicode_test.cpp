@@ -11,6 +11,7 @@
 #include "unicode/unicode.h"
 
 #ifdef _WIN32
+#include "win32_support/handle.h"
 #include "win32_support/unicode.h"
 #endif
 

@@ -19,6 +19,7 @@
 #elif defined(GAMEWIP_CONSUMER_UnicodeStrings)
 #include "unicode/strings.h"
 #elif defined(GAMEWIP_CONSUMER_Win32Support)
+#include "win32_support/handle.h"
 #include "win32_support/unicode.h"
 #elif defined(GAMEWIP_CONSUMER_HID)
 #include "hid/descriptor.h"
@@ -130,8 +131,9 @@ namespace GameWIP::Validation
         std::string utf8;
         const auto toWide = GameWIP::Win32Support::utf8ToWide("installed", wide);
         const auto toUtf8 = GameWIP::Win32Support::wideToUtf8(wide, utf8);
+        const GameWIP::Win32Support::UniqueHandle empty;
         return toWide == GameWIP::Unicode::Types::StringConversionOutcome::Converted &&
-                       toUtf8 == GameWIP::Unicode::Types::StringConversionOutcome::Converted && utf8 == "installed"
+                       toUtf8 == GameWIP::Unicode::Types::StringConversionOutcome::Converted && utf8 == "installed" && !empty.isValid()
                    ? 0
                    : 1;
 #elif defined(GAMEWIP_CONSUMER_HID)

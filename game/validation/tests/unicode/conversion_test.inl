@@ -43,6 +43,38 @@ void testConversions(TestSupport::Context &context)
     static_cast<void>(context.expectTrue("empty UTF-16 clears destination on success", narrowOutput.empty()));
 
 #ifdef _WIN32
+    // Verify native handle ownership, moves, release, and both invalid sentinels.
+    using GameWIP::Win32Support::UniqueHandle;
+    UniqueHandle empty;
+    static_cast<void>(context.expectFalse("default native handle is invalid", empty.isValid()));
+    UniqueHandle nullHandle{nullptr};
+    static_cast<void>(context.expectFalse("null native handle is invalid", nullHandle.isValid()));
+    HANDLE raw = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if(context.expectTrue("native handle fixture is created", raw != nullptr))
+    {
+        UniqueHandle owner{raw};
+        UniqueHandle moved{std::move(owner)};
+        static_cast<void>(context.expectFalse("moved-from native handle is invalid", owner.isValid()));
+        moved.reset(raw);
+        DWORD flags = 0;
+        static_cast<void>(context.expectTrue("reset to same handle keeps ownership", GetHandleInformation(raw, &flags) != FALSE));
+        HANDLE replacement = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if(context.expectTrue("replacement native handle is created", replacement != nullptr))
+        {
+            UniqueHandle next{replacement};
+            moved = std::move(next);
+            static_cast<void>(context.expectFalse("move assignment closes prior handle", GetHandleInformation(raw, &flags) != FALSE));
+            static_cast<void>(context.expectFalse("move assignment empties source", next.isValid()));
+            raw = replacement;
+        }
+        static_cast<void>(context.expectTrue("release returns the native handle", moved.release() == raw));
+        static_cast<void>(context.expectFalse("release leaves owner empty", moved.isValid()));
+        {
+            UniqueHandle released{raw};
+        }
+        static_cast<void>(context.expectFalse("native handle closes on destruction", GetHandleInformation(raw, &flags) != FALSE));
+    }
+
     std::wstring nativeOutput = L"old";
     static_cast<void>(
         context.expectEq("native wide conversion succeeds", StringOutcome::Converted, GameWIP::Win32Support::utf8ToWide(stringInput, nativeOutput)));

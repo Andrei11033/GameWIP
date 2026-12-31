@@ -53,6 +53,9 @@ target_compile_definitions(
 )
 
 target_link_libraries(FileSystem PUBLIC Status IO PRIVATE Unicode $<BUILD_INTERFACE:GameWIPBase>)
+if(WIN32)
+    target_link_libraries(FileSystem PRIVATE $<BUILD_INTERFACE:GameWIP::Win32Support>)
+endif()
 
 set_target_properties(FileSystem PROPERTIES POSITION_INDEPENDENT_CODE ON ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 

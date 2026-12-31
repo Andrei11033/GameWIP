@@ -18,56 +18,6 @@ namespace GameWIP::FileSystem::Platform::Win32
     /// Native handle ownership
     /// ------------------------------------------------------------
 
-    UniqueHandle::UniqueHandle(HANDLE handle) noexcept
-        : handle_(handle)
-    {
-    }
-
-    UniqueHandle::UniqueHandle(UniqueHandle &&other) noexcept
-        : handle_(std::exchange(other.handle_, INVALID_HANDLE_VALUE))
-    {
-    }
-
-    UniqueHandle &UniqueHandle::operator=(UniqueHandle &&other) noexcept
-    {
-        if(this != &other)
-        {
-            close();
-            handle_ = std::exchange(other.handle_, INVALID_HANDLE_VALUE);
-        }
-
-        return *this;
-    }
-
-    UniqueHandle::~UniqueHandle() noexcept
-    {
-        close();
-    }
-
-    HANDLE UniqueHandle::get() const noexcept
-    {
-        return handle_;
-    }
-
-    bool UniqueHandle::isValid() const noexcept
-    {
-        return handle_ != nullptr && handle_ != INVALID_HANDLE_VALUE;
-    }
-
-    HANDLE UniqueHandle::release() noexcept
-    {
-        return std::exchange(handle_, INVALID_HANDLE_VALUE);
-    }
-
-    void UniqueHandle::close() noexcept
-    {
-        if(isValid())
-        {
-            CloseHandle(handle_);
-            handle_ = INVALID_HANDLE_VALUE;
-        }
-    }
-
     UniqueFindHandle::UniqueFindHandle(HANDLE handle) noexcept
         : handle_(handle)
     {

@@ -7,6 +7,7 @@
 #include "hid/win32/raw_input_decoder.h"
 #include "hid/descriptor.h"
 #include "hid/report.h"
+#include "win32_support/handle.h"
 #include "win32_support/unicode.h"
 
 #include <algorithm>
@@ -58,63 +59,7 @@ namespace GameWIP::HID::Platform
                 operation);
         }
 
-        class UniqueHandle final
-        {
-        public:
-            explicit UniqueHandle(HANDLE value = INVALID_HANDLE_VALUE) noexcept
-                : value_(value)
-            {
-            }
-
-            ~UniqueHandle()
-            {
-                reset();
-            }
-
-            UniqueHandle(const UniqueHandle &) = delete;
-            UniqueHandle &operator=(const UniqueHandle &) = delete;
-
-            UniqueHandle(UniqueHandle &&other) noexcept
-                : value_(std::exchange(other.value_, INVALID_HANDLE_VALUE))
-            {
-            }
-
-            UniqueHandle &operator=(UniqueHandle &&other) noexcept
-            {
-                if(this != &other)
-                {
-                    reset(std::exchange(other.value_, INVALID_HANDLE_VALUE));
-                }
-                return *this;
-            }
-
-            [[nodiscard]] HANDLE get() const noexcept
-            {
-                return value_;
-            }
-
-            [[nodiscard]] bool valid() const noexcept
-            {
-                return value_ != nullptr && value_ != INVALID_HANDLE_VALUE;
-            }
-
-            [[nodiscard]] HANDLE release() noexcept
-            {
-                return std::exchange(value_, INVALID_HANDLE_VALUE);
-            }
-
-            void reset(HANDLE value = INVALID_HANDLE_VALUE) noexcept
-            {
-                if(valid())
-                {
-                    CloseHandle(value_);
-                }
-                value_ = value;
-            }
-
-        private:
-            HANDLE value_ = INVALID_HANDLE_VALUE;
-        };
+        using GameWIP::Win32Support::UniqueHandle;
 
         class PreparsedData final
         {
@@ -602,7 +547,7 @@ namespace GameWIP::HID::Platform
 
             [[nodiscard]] bool ready() const noexcept
             {
-                return device_.valid() && preparsedData_ != nullptr && (decodeOnly_ || (inputEvent_.valid() && outputEvent_.valid()));
+                return device_.isValid() && preparsedData_ != nullptr && (decodeOnly_ || (inputEvent_.isValid() && outputEvent_.isValid()));
             }
 
             // Input reports
@@ -1241,7 +1186,7 @@ namespace GameWIP::HID::Platform
                 }
 
                 UniqueHandle device(openHidHandle(path, 0));
-                result.push_back(deviceInfo(device.get(), path, device.valid()));
+                result.push_back(deviceInfo(device.get(), path, device.isValid()));
             }
             return InfoResult::success(std::move(result));
         }
@@ -1286,7 +1231,7 @@ namespace GameWIP::HID::Platform
                 }
 
                 UniqueHandle device(openHidHandle(widePath, access));
-                if(!device.valid())
+                if(!device.isValid())
                 {
                     return OpenResult::failure(nativeFailure(Code::OpenFailed, "Opening the Windows HID interface failed."));
                 }
