@@ -16,42 +16,18 @@ namespace GameWIP::Action
         [[nodiscard]] std::string standardControlName(Input::Types::StandardId id)
         {
             using Domain = Input::Types::StandardDomain;
+            const std::string_view shared = Input::Standard::controlName(id);
 
             if(id.domain == Domain::Keyboard)
             {
-                if(id.code >= 0x04 && id.code <= 0x1D)
-                {
-                    return std::string(1, static_cast<char>('A' + id.code - 0x04));
-                }
-                if(id.code >= 0x1E && id.code <= 0x26)
-                {
-                    return std::string(1, static_cast<char>('1' + id.code - 0x1E));
-                }
-                if(id.code == 0x27)
-                {
-                    return "0";
-                }
-                if(id.code >= 0x3A && id.code <= 0x45)
-                {
-                    return std::format("F{}", id.code - 0x3A + 1);
-                }
                 if(id.code >= 0x59 && id.code <= 0x61)
                 {
                     return std::format("Keypad {}", id.code - 0x59 + 1);
                 }
 
+                // Action uses word labels for punctuation and keypad keys.
                 switch(id.code)
                 {
-                case 0x28:
-                    return "Enter";
-                case 0x29:
-                    return "Escape";
-                case 0x2A:
-                    return "Backspace";
-                case 0x2B:
-                    return "Tab";
-                case 0x2C:
-                    return "Space";
                 case 0x2D:
                     return "Minus";
                 case 0x2E:
@@ -74,36 +50,6 @@ namespace GameWIP::Action
                     return "Period";
                 case 0x38:
                     return "Slash";
-                case 0x39:
-                    return "Caps Lock";
-                case 0x46:
-                    return "Print Screen";
-                case 0x47:
-                    return "Scroll Lock";
-                case 0x48:
-                    return "Pause";
-                case 0x49:
-                    return "Insert";
-                case 0x4A:
-                    return "Home";
-                case 0x4B:
-                    return "Page Up";
-                case 0x4C:
-                    return "Delete";
-                case 0x4D:
-                    return "End";
-                case 0x4E:
-                    return "Page Down";
-                case 0x4F:
-                    return "Right Arrow";
-                case 0x50:
-                    return "Left Arrow";
-                case 0x51:
-                    return "Down Arrow";
-                case 0x52:
-                    return "Up Arrow";
-                case 0x53:
-                    return "Num Lock";
                 case 0x54:
                     return "Keypad Slash";
                 case 0x55:
@@ -120,132 +66,36 @@ namespace GameWIP::Action
                     return "Keypad Period";
                 case 0x65:
                     return "Menu";
-                case 0xE0:
-                    return "Left Control";
-                case 0xE1:
-                    return "Left Shift";
-                case 0xE2:
-                    return "Left Alt";
-                case 0xE3:
-                    return "Left Super";
-                case 0xE4:
-                    return "Right Control";
-                case 0xE5:
-                    return "Right Shift";
-                case 0xE6:
-                    return "Right Alt";
-                case 0xE7:
-                    return "Right Super";
                 default:
-                    return std::format("Key 0x{:02X}", id.code);
+                    return shared.empty() ? std::format("Key 0x{:02X}", id.code) : std::string(shared);
                 }
             }
 
             if(id.domain == Domain::Mouse)
             {
-                switch(id.code)
+                if(id.code >= 0x08 && id.code <= 0x12)
                 {
-                case 0x01:
-                    return "Mouse Left";
-                case 0x02:
-                    return "Mouse Right";
-                case 0x03:
-                    return "Mouse Middle";
-                case 0x04:
-                    return "Mouse X1";
-                case 0x05:
-                    return "Mouse X2";
-                case 0x06:
-                    return "Mouse Movement";
-                case 0x07:
-                    return "Mouse Wheel";
-                default:
-                    if(id.code >= 0x08 && id.code <= 0x12)
-                    {
-                        return std::format("Mouse Button {}", id.code - 2);
-                    }
-                    return std::format("Mouse 0x{:X}", id.code);
+                    return std::format("Mouse Button {}", id.code - 2);
                 }
+                return shared.empty() ? std::format("Mouse 0x{:X}", id.code) : std::format("Mouse {}", shared);
             }
 
             if(id.domain == Domain::Gamepad)
             {
-                switch(id.code)
+                if(id == Input::Standard::Gamepad::Miscellaneous)
                 {
-                case 0x01:
-                    return "Gamepad South";
-                case 0x02:
-                    return "Gamepad East";
-                case 0x03:
-                    return "Gamepad West";
-                case 0x04:
-                    return "Gamepad North";
-                case 0x05:
-                    return "Gamepad D-pad Up";
-                case 0x06:
-                    return "Gamepad D-pad Down";
-                case 0x07:
-                    return "Gamepad D-pad Left";
-                case 0x08:
-                    return "Gamepad D-pad Right";
-                case 0x09:
-                    return "Gamepad Left Shoulder";
-                case 0x0A:
-                    return "Gamepad Right Shoulder";
-                case 0x0B:
-                    return "Gamepad Back";
-                case 0x0C:
-                    return "Gamepad Start";
-                case 0x0D:
-                    return "Gamepad Guide";
-                case 0x0E:
-                    return "Gamepad Left Stick Button";
-                case 0x0F:
-                    return "Gamepad Right Stick Button";
-                case 0x10:
-                    return "Gamepad Left Stick";
-                case 0x11:
-                    return "Gamepad Right Stick";
-                case 0x12:
-                    return "Gamepad Left Trigger";
-                case 0x13:
-                    return "Gamepad Right Trigger";
-                case 0x14:
-                    return "Gamepad Left Paddle";
-                case 0x15:
-                    return "Gamepad Right Paddle";
-                case 0x16:
-                    return "Gamepad Touchpad";
-                case 0x17:
                     return "Gamepad Miscellaneous Button";
-                case 0x18:
-                    return "Gamepad Capture";
-                case 0x19:
-                    return "Gamepad Mute";
-                default:
-                    return std::format("Gamepad 0x{:X}", id.code);
                 }
+                return shared.empty() ? std::format("Gamepad 0x{:X}", id.code) : std::format("Gamepad {}", shared);
             }
 
-            if(id.domain == Domain::Pointer && id.code == 0x01)
+            if(id.domain == Domain::Pointer && !shared.empty())
             {
-                return "Pointer Position";
+                return std::format("Pointer {}", shared);
             }
             if(id.domain == Domain::Sensor)
             {
-                switch(id.code)
-                {
-                case 0x01:
-                    return "Acceleration";
-                case 0x02:
-                    return "Angular Velocity";
-                case 0x03:
-                    return "Magnetic Field";
-                case 0x04:
-                    return "Orientation";
-                default:
-                    return std::format("Sensor 0x{:X}", id.code);
-                }
+                return shared.empty() ? std::format("Sensor 0x{:X}", id.code) : std::string(shared);
             }
             if(id.domain == Domain::Generic)
             {

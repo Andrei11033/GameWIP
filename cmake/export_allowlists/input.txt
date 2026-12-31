@@ -36,6 +36,7 @@ GameWIP::Input::DecoderWriter::restoreElement
 GameWIP::Input::DecoderWriter::setDeviceMetadata
 GameWIP::Input::DecoderWriter::setStandardId
 GameWIP::Input::DecoderWriter::suppressElement
+GameWIP::Input::Standard::controlName
 GameWIP::Input::System::addDecoder
 GameWIP::Input::System::backendFailures
 GameWIP::Input::System::backends
@@ -72,3 +73,4 @@ GameWIP::Input::Types::Frame::value
 GameWIP::Input::Types::Frame::wasChanged
 GameWIP::Input::Types::Frame::wasPressed
 GameWIP::Input::Types::Frame::wasReleased
+GameWIP::Input::Values::component

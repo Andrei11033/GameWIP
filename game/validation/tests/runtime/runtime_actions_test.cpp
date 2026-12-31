@@ -2,6 +2,7 @@
 /// @brief Verifies the runtime's application Action shortcuts.
 
 #include "runtime/actions/runtime_actions.h"
+#include "runtime/diagnostics/input/event_format.h"
 #include "runtime/options/runtime_options.h"
 
 #include "input/standard.h"
@@ -22,6 +23,23 @@ namespace
     namespace Status = GameWIP::Status;
     namespace TestSupport = GameWIP::TestSupport;
     namespace RunnerHelpers = GameWIP::Test::Internal::RunnerHelpers;
+
+    /// ------------------------------------------------------------
+    /// Input diagnostic names
+    /// ------------------------------------------------------------
+
+    void testControlNames(TestSupport::Context &context)
+    {
+        namespace Names = GameWIP::Game::RuntimeDiagnostics::InputEventFormat;
+        namespace Standard = Input::Standard;
+        using Domain = Input::Types::StandardDomain;
+        static_cast<void>(context.expectEq("diagnostics use punctuation", std::string{"-"}, Names::controlName(Standard::Key::Minus)));
+        static_cast<void>(context.expectEq("diagnostics use Numpad", std::string{"Numpad 0"}, Names::controlName(Standard::Key::Keypad0)));
+        static_cast<void>(context.expectEq("diagnostics omit gamepad prefix", std::string{"South"}, Names::controlName(Standard::Gamepad::South)));
+        static_cast<void>(context.expectEq("diagnostics keep extended F keys", std::string{"F13"}, Names::controlName({Domain::Keyboard, 0x68})));
+        static_cast<void>(context.expectEq("diagnostics keep non-US key", std::string{"Non-US \\"}, Names::controlName({Domain::Keyboard, 0x64})));
+        static_cast<void>(context.expectTrue("unknown diagnostic name is empty", Names::controlName({Domain::Gamepad, 0xFF}).empty()));
+    }
 
     /// ------------------------------------------------------------
     /// Runtime option parsing
@@ -468,6 +486,7 @@ namespace
         options.appendReport = invocation.appendReport;
 
         TestSupport::Runner runner(RunnerHelpers::makeReportingOptions(options));
+        runner.runSuite("Input diagnostic names", testControlNames);
         runner.runSuite("Runtime option parsing", testRuntimeOptions);
         runner.runSuite("Runtime Action shortcuts", testRuntimeActionShortcuts);
         return RunnerHelpers::finalizeRunner(runner);

@@ -4,6 +4,15 @@
 
 #include "input/types.h"
 
+#if defined(__has_include)
+#if __has_include("input/input_export.h")
+#include "input/input_export.h"
+#endif
+#endif
+#ifndef INPUT_EXPORT
+#define INPUT_EXPORT
+#endif
+
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -19,6 +28,11 @@
 /// their HID identity when a device exposes them.
 namespace GameWIP::Input::Standard
 {
+    /// @brief Returns a shared English name for a known standard control.
+    /// @details The name is a static, unlocalized label without a device prefix. Generic controls use Generic::name instead.
+    /// @return The control name, or an empty view when the ID is not in the standard vocabulary.
+    [[nodiscard]] INPUT_EXPORT std::string_view controlName(Types::StandardId id) noexcept;
+
     // The short names are intentional vocabulary: Standard::Key::W and
     // Standard::Gamepad::South are the stable identifiers users bind to.
     // NOLINTBEGIN(readability-identifier-naming)

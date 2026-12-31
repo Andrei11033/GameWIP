@@ -404,6 +404,28 @@ namespace
         };
     }
 
+    void testControlNames(TestSupport::Context &context)
+    {
+        using Selector = Action::Types::Binding::ControlSelector;
+        namespace Standard = Input::Standard;
+        const auto name = [](Input::Types::StandardId id)
+        {
+            return Action::controlsToString(std::array{Selector{id}});
+        };
+        static_cast<void>(context.expectEq("Action spells punctuation", std::string{"Minus"}, name(Standard::Key::Minus)));
+        static_cast<void>(context.expectEq("Action uses Keypad labels", std::string{"Keypad 0"}, name(Standard::Key::Keypad0)));
+        static_cast<void>(context.expectEq("Action names the menu key", std::string{"Menu"}, name(Standard::Key::Application)));
+        static_cast<void>(context.expectEq("Action prefixes mouse controls", std::string{"Mouse Button 6"}, name(Standard::Mouse::Button6)));
+        static_cast<void>(context.expectEq(
+            "Action preserves miscellaneous button label",
+            std::string{"Gamepad Miscellaneous Button"},
+            name(Standard::Gamepad::Miscellaneous)));
+        static_cast<void>(context.expectEq(
+            "Action retains unknown keyboard fallback",
+            std::string{"Key 0x68"},
+            name({Input::Types::StandardDomain::Keyboard, 0x68})));
+    }
+
     void testSelectors(TestSupport::Context &context);
     void testProfiles(TestSupport::Context &context);
     void testGesturesAndContexts(TestSupport::Context &context);
@@ -443,6 +465,7 @@ namespace GameWIP::Test
         const TestSupport::Types::Reporting::Options reportOptions = GameWIP::Test::Internal::RunnerHelpers::makeReportingOptions(options);
         TestSupport::Runner runner(reportOptions);
 
+        runner.runSuite("Control names", testControlNames);
         runner.runSuite("Input selectors", testSelectors);
         runner.runSuite("Action maps and profiles", testProfiles);
         runner.runSuite("Gestures and contexts", testGesturesAndContexts);

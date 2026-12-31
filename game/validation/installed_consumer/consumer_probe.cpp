@@ -189,7 +189,8 @@ namespace GameWIP::Validation
         const auto closeStatus = input.close();
         const bool inputClosed = openStatus.ok() && closeStatus.ok() && !input.isOpen();
         const auto component = GameWIP::Input::Values::component(GameWIP::Input::Types::Value{42.0F}, 0);
-        return inputClosed && component == std::optional<GameWIP::Input::Types::Scalar>{GameWIP::Input::Types::Scalar{42.0F}} ? 0 : 1;
+        const bool named = GameWIP::Input::Standard::controlName(GameWIP::Input::Standard::Key::A) == "A";
+        return inputClosed && named && component == std::optional<GameWIP::Input::Types::Scalar>{GameWIP::Input::Types::Scalar{42.0F}} ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_InputDesktop)
         GameWIP::Input::Attachment attachment;
         const auto detach = attachment.detach();

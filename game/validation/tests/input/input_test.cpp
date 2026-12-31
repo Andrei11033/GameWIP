@@ -29,6 +29,25 @@ namespace
     namespace TestSupport = GameWIP::TestSupport;
 
     /// ------------------------------------------------------------
+    /// Standard control names
+    /// ------------------------------------------------------------
+
+    void testStandardControlNames(TestSupport::Context &context)
+    {
+        namespace Standard = Input::Standard;
+        using Domain = Input::Types::StandardDomain;
+        static_cast<void>(context.expectEq("letter name", std::string_view{"Z"}, Standard::controlName(Standard::Key::Z)));
+        static_cast<void>(context.expectEq("punctuation name", std::string_view{"-"}, Standard::controlName(Standard::Key::Minus)));
+        static_cast<void>(context.expectEq("function key name", std::string_view{"F12"}, Standard::controlName(Standard::Key::F12)));
+        static_cast<void>(context.expectEq("keypad name", std::string_view{"Numpad 0"}, Standard::controlName(Standard::Key::Keypad0)));
+        static_cast<void>(context.expectEq("mouse name", std::string_view{"Button16"}, Standard::controlName(Standard::Mouse::Button16)));
+        static_cast<void>(context.expectEq("gamepad name", std::string_view{"South"}, Standard::controlName(Standard::Gamepad::South)));
+        static_cast<void>(context.expectEq("sensor name", std::string_view{"Orientation"}, Standard::controlName(Standard::Sensor::Orientation)));
+        static_cast<void>(context.expectTrue("unknown key has no shared label", Standard::controlName({Domain::Keyboard, 0x64}).empty()));
+        static_cast<void>(context.expectTrue("generic names use their own API", Standard::controlName(Standard::Generic::axis(1)).empty()));
+    }
+
+    /// ------------------------------------------------------------
     /// Typed value components
     /// ------------------------------------------------------------
 
@@ -1367,6 +1386,7 @@ namespace GameWIP::Test
         const TestSupport::Types::Reporting::Options reportOptions = Internal::RunnerHelpers::makeReportingOptions(options);
 
         TestSupport::Runner runner(reportOptions);
+        runner.runSuite("Input control names", testStandardControlNames);
         runner.runSuite("Input value components", testValueComponents);
         runner.runSuite("Input system lifecycle", testSystemLifecycle);
         runner.runSuite("Synthetic input source", testSyntheticSource);

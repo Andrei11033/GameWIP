@@ -169,6 +169,9 @@ control values. Standard identifiers and lookup helpers live under
 - `Values::component` returns an available numeric component in its original
   scalar type. Spatial position components precede orientation components;
   invalid spatial parts, Boolean values, and out-of-range indices have no component.
+- `Standard::controlName` provides static English labels for recognized standard
+  controls. Consumers can add their own prefixes or substitute presentation;
+  device-local Generic identities retain their separate naming API.
 - Decoder-authored elements identify their author with a compact
   `ElementInfo::decoder`; use `System::decoderName` to resolve its registered name.
 - Backend status describes whether each provider is disabled, enabled,
