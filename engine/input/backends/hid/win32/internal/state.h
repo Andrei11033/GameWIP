@@ -3,7 +3,7 @@
 #pragma once
 
 #include "hid/device.h"
-#include "hid/device/platform/win32/internal/raw_input_decoder.h"
+#include "hid/win32/raw_input_decoder.h"
 #include "input/platform/win32/internal/device_registry.h"
 
 #include <array>
@@ -46,7 +46,7 @@ namespace GameWIP::Input::Internal::Backends::Hid::Win32
     {
         std::string path{};
         GameWIP::HID::DeviceConnection connection{};
-        GameWIP::HID::Platform::Win32::Internal::RawInputDecoder rawInputDecoder{};
+        GameWIP::HID::Win32::RawInputDecoder rawInputDecoder{};
         Types::DeviceId inputDevice{};
         std::string sourcePersistentKey{};
         std::array<std::uint64_t, 2> descriptorFingerprint{};
@@ -79,7 +79,7 @@ namespace GameWIP::Input::Internal::Backends::Hid::Win32
         std::string logicalPersistentKey{};
         GameWIP::Status::Types::Status status{};
         GameWIP::HID::DeviceConnection connection{};
-        GameWIP::HID::Platform::Win32::Internal::RawInputDecoder rawInputDecoder{};
+        GameWIP::HID::Win32::RawInputDecoder rawInputDecoder{};
     };
 
     struct PendingOpen

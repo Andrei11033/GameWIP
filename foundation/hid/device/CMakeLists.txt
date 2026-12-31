@@ -22,6 +22,9 @@ target_sources(
     HIDDevice
     PUBLIC FILE_SET public_headers TYPE HEADERS BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/../.." FILES "${CMAKE_CURRENT_SOURCE_DIR}/../device.h"
 )
+if(WIN32)
+    target_sources(HIDDevice PUBLIC FILE_SET public_headers FILES "${CMAKE_CURRENT_SOURCE_DIR}/../win32/raw_input_decoder.h")
+endif()
 
 add_subdirectory(core)
 add_subdirectory(internal)
@@ -42,10 +45,14 @@ set_target_properties(HIDDevice PROPERTIES POSITION_INDEPENDENT_CODE ON ARCHIVE_
 # ------------------------------------------------------------
 
 if(GAMEWIP_BUILD_DOCS AND COMMAND gamewip_register_doxygen_library)
+    set(hid_device_public_headers "${CMAKE_CURRENT_SOURCE_DIR}/../device.h")
+    if(WIN32)
+        list(APPEND hid_device_public_headers "${CMAKE_CURRENT_SOURCE_DIR}/../win32/raw_input_decoder.h")
+    endif()
     gamewip_register_doxygen_library(
         NAME HIDDevice
         PAGE_ID hid_device
-        PUBLIC_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/../device.h"
+        PUBLIC_HEADERS ${hid_device_public_headers}
         DOCS "${CMAKE_CURRENT_SOURCE_DIR}/../docs"
     )
 endif()

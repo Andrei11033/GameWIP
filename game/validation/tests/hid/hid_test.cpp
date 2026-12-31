@@ -9,6 +9,9 @@
 #include "hid/report.h"
 #include "hid/usage.h"
 #include "hid/version.h"
+#ifdef _WIN32
+#include "hid/win32/raw_input_decoder.h"
+#endif
 #include "test_support/test_support.h"
 #include "validation/tests/internal/helpers/runner_helpers.h"
 
@@ -411,6 +414,25 @@ namespace
             context.expectEq("closed HID connection rejects Feature polls", Status::Code::NotOpen, connection.pollFeatureReport({}).status().code()));
     }
 
+#ifdef _WIN32
+    void testClosedRawInputDecoder(TestSupport::Context &context)
+    {
+        HID::Win32::RawInputDecoder decoder;
+        static_cast<void>(context.expectFalse("new Raw Input decoder is closed", decoder.isOpen()));
+        static_cast<void>(context.expectTrue("closed Raw Input decoder has no descriptor", decoder.descriptor() == nullptr));
+        static_cast<void>(context.expectEq(
+            "closed Raw Input decoder rejects capacity query",
+            Status::Code::NotOpen,
+            decoder.maximumDecodedInputValues().status().code()));
+        static_cast<void>(
+            context.expectEq("closed Raw Input decoder rejects reports", Status::Code::NotOpen, decoder.decodeInputReport({}, {}).status().code()));
+        static_cast<void>(
+            context.expectEq("Raw Input decoder rejects an empty path", Status::Code::InvalidArgument, decoder.open({}).status().code()));
+        decoder.close();
+        static_cast<void>(context.expectFalse("Raw Input decoder remains closed", decoder.isOpen()));
+    }
+#endif
+
     void testNullStateDecoding(TestSupport::Context &context)
     {
         const auto parsed = HID::parseReportDescriptor(kNullStateDescriptor);
@@ -626,6 +648,9 @@ namespace GameWIP::Test
         runner.runSuite("HID report codec", testReportCodec);
         runner.runSuite("HID byte-aligned report codec", testByteAlignedCodec);
         runner.runSuite("HID closed connection Feature writes", testClosedConnectionFeatureWrite);
+#ifdef _WIN32
+        runner.runSuite("HID closed Raw Input decoder", testClosedRawInputDecoder);
+#endif
         runner.runSuite("HID Null State decoding", testNullStateDecoding);
         runner.runSuite("HID buffered Input without scalar values", testBufferedInputHasNoScalarValues);
         runner.runSuite("HID Button Array decoding", testButtonArrayDecoding);

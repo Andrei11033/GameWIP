@@ -632,7 +632,7 @@ namespace GameWIP::Input::Platform::Win32
             const GameWIP::HID::Types::DeviceInfo &nativeInfo,
             Internal::BackendWriter &writer,
             GameWIP::HID::DeviceConnection *openedConnection,
-            GameWIP::HID::Platform::Win32::Internal::RawInputDecoder *openedRawInputDecoder,
+            GameWIP::HID::Win32::RawInputDecoder *openedRawInputDecoder,
             std::string_view logicalPersistentKey) noexcept
         {
             if(nativeInfo.path.empty())

@@ -25,6 +25,9 @@
 #include "hid/version.h"
 #elif defined(GAMEWIP_CONSUMER_HIDDevice)
 #include "hid/device.h"
+#ifdef _WIN32
+#include "hid/win32/raw_input_decoder.h"
+#endif
 #elif defined(GAMEWIP_CONSUMER_IO)
 #include "io/io.h"
 #include "io/stream.h"
@@ -134,6 +137,13 @@ namespace GameWIP::Validation
         return version.classDefinition.major == 1 && !usage.pageName.empty() ? 0 : 1;
 #elif defined(GAMEWIP_CONSUMER_HIDDevice)
         GameWIP::HID::DeviceConnection connection;
+#ifdef _WIN32
+        GameWIP::HID::Win32::RawInputDecoder decoder;
+        if(decoder.isOpen() || decoder.maximumDecodedInputValues().status().code() != GameWIP::Status::Types::Code::NotOpen)
+        {
+            return 1;
+        }
+#endif
         return connection.isOpen() ? 1 : 0;
 #elif defined(GAMEWIP_CONSUMER_IO)
         GameWIP::IO::MemoryWriter writer;

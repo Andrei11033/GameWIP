@@ -144,6 +144,14 @@ report descriptor. Native capability layouts retain field metadata but do not
 claim bit offsets; portable bit-level reads return `Unsupported` for those
 fields.
 
+On Windows, `hid/win32/raw_input_decoder.h` provides
+`GameWIP::HID::Win32::RawInputDecoder` for HID reports received through Raw
+Input. The decoder opens the interface without read or write access, but does
+not register a window for Raw Input. It removes the leading zero report-ID byte
+from unnumbered reports before decoding. Serialize operations on one decoder;
+its descriptor pointer remains valid until the open state is closed, replaced,
+or destroyed.
+
 Windows also reports the maximum Feature-report length for the whole HID
 collection, including the report ID. Native Feature layouts therefore use that
 upper bound for each report ID; callers should keep configured limits bounded

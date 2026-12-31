@@ -3,7 +3,7 @@
 
 #include "hid/device/platform/backend.h"
 #include "hid/device/platform/win32/internal/error_mapping.h"
-#include "hid/device/platform/win32/internal/raw_input_decoder.h"
+#include "hid/win32/raw_input_decoder.h"
 #include "hid/descriptor.h"
 #include "hid/report.h"
 #include "unicode/unicode.h"
@@ -1445,7 +1445,7 @@ namespace GameWIP::HID::Platform
     }
 } // namespace GameWIP::HID::Platform
 
-namespace GameWIP::HID::Platform::Win32::Internal
+namespace GameWIP::HID::Win32
 {
     struct RawInputDecoder::Impl
     {
@@ -1533,4 +1533,4 @@ namespace GameWIP::HID::Platform::Win32::Internal
 
         return impl_->opened.connection->decodeInputReport(descriptor, report, destination);
     }
-} // namespace GameWIP::HID::Platform::Win32::Internal
+} // namespace GameWIP::HID::Win32

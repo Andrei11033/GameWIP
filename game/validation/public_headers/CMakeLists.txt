@@ -43,6 +43,9 @@ gamewip_add_public_header_check(HIDTypes hid_types_header.cpp GameWIP::HID)
 gamewip_add_public_header_check(HIDUsage hid_usage_header.cpp GameWIP::HID)
 gamewip_add_public_header_check(HIDVersion hid_version_header.cpp GameWIP::HID)
 gamewip_add_public_header_check(HIDDevice hid_device_header.cpp GameWIP::HIDDevice)
+if(WIN32)
+    gamewip_add_public_header_check(HIDWin32RawInputDecoder hid_win32_raw_input_decoder_header.cpp GameWIP::HIDDevice)
+endif()
 
 # ------------------------------------------------------------
 # FileSystem
