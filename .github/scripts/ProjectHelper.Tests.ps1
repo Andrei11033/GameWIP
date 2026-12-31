@@ -2513,6 +2513,124 @@ finally
 }
 
 # ------------------------------------------------------------
+# Tracked update rollback
+# ------------------------------------------------------------
+
+$trackedRollbackOverrides = @{}
+$trackedRollbackNames = @(
+    'Read-GameWipUtf8Text', 'Write-GameWipTextAtomic', 'Assert-GameWipNotCancelled',
+    'Get-GameWipRepositoryRelativePath', 'Add-GameWipOperationChange', 'Get-GameWipDependencyUpdatePlan',
+    'Show-GameWipDependencyUpdatePlan', 'Get-GameWipDependencyLockMutationPlan', 'Assert-GameWipCleanTrackedTree',
+    'Invoke-GameWipMutation', 'Resolve-GameWipRepositoryPath', 'Invoke-GameWipDependencyPreparation', 'Write-GameWipSection'
+)
+foreach ($name in $trackedRollbackNames)
+{
+    $trackedRollbackOverrides[$name] = (Get-Command -Name $name).ScriptBlock
+}
+
+try
+{
+    $script:TrackedRollbackFiles = @{ first = 'old-first'; second = 'old-second'; third = 'old-third'; lock = 'old-lock' }
+    $script:TrackedRollbackWriteFailure = 'third'
+    $script:TrackedRollbackRestoreFailure = 'second'
+    $script:TrackedRollbackAttempts = [System.Collections.Generic.List[string]]::new()
+    Set-Item -Path function:Read-GameWipUtf8Text -Value { param($Path) return $script:TrackedRollbackFiles[$Path] }
+    Set-Item -Path function:Write-GameWipTextAtomic -Value {
+        param($Path, $Content)
+        $script:TrackedRollbackAttempts.Add("$Path=$Content") | Out-Null
+        if ($Path -eq $script:TrackedRollbackWriteFailure -and $Content -eq 'new')
+        {
+            throw "write failure for $Path"
+        }
+        if ($Path -eq $script:TrackedRollbackRestoreFailure -and $Content -eq "old-$Path")
+        {
+            throw "restore failure for $Path"
+        }
+        $script:TrackedRollbackFiles[$Path] = $Content
+    }
+    Set-Item -Path function:Assert-GameWipNotCancelled -Value { }
+    Set-Item -Path function:Get-GameWipRepositoryRelativePath -Value { param($Path) return $Path }
+    Set-Item -Path function:Add-GameWipOperationChange -Value { param($Message) }
+
+    try
+    {
+        throw 'cancelled before writing'
+    }
+    catch
+    {
+        Restore-GameWipTrackedText -Originals @{} -Paths @() -OriginalError $_
+    }
+
+    $toolFailure = ''
+    try
+    {
+        Invoke-GameWipTrackedToolMutation -TrackedPlan @{ Files = [ordered]@{ first = 'new'; second = 'new'; third = 'new' } }
+    }
+    catch
+    {
+        $toolFailure = $_.Exception.Message
+    }
+    if ($toolFailure -notmatch 'write failure for third' -or $toolFailure -notmatch 'restore failure for second' -or
+        $script:TrackedRollbackFiles.first -ne 'old-first' -or $script:TrackedRollbackFiles.second -ne 'new' -or
+        ($script:TrackedRollbackAttempts -join ',') -ne 'first=new,second=new,third=new,second=old-second,first=old-first')
+    {
+        throw "Tracked tool rollback did not report both errors and continue restoring: $toolFailure"
+    }
+
+    Set-Item -Path function:Get-GameWipDependencyUpdatePlan -Value { param($DependencyId) return @{ State = 'ready' } }
+    Set-Item -Path function:Show-GameWipDependencyUpdatePlan -Value { param($Plan) }
+    Set-Item -Path function:Get-GameWipDependencyLockMutationPlan -Value {
+        param($Plan)
+        return @{ Descriptions = @('test update'); Files = @{ lock = 'new' } }
+    }
+    Set-Item -Path function:Assert-GameWipCleanTrackedTree -Value { }
+    Set-Item -Path function:Invoke-GameWipMutation -Value { param($Summary, $Risk, $Plan, $Body) & $Body }
+    Set-Item -Path function:Resolve-GameWipRepositoryPath -Value { param($Path) return 'lock' }
+    Set-Item -Path function:Invoke-GameWipDependencyPreparation -Value { throw 'preparation failure' }
+    Set-Item -Path function:Write-GameWipSection -Value { param($Title) }
+    $script:TrackedRollbackWriteFailure = ''
+    $script:TrackedRollbackRestoreFailure = ''
+
+    $dependencyFailure = ''
+    try
+    {
+        Invoke-GameWipDependencyUpdate -DependencyId @('test')
+    }
+    catch
+    {
+        $dependencyFailure = $_.Exception.Message
+    }
+    if ($dependencyFailure -ne 'preparation failure' -or $script:TrackedRollbackFiles.lock -ne 'old-lock')
+    {
+        throw "Dependency preparation failure did not restore the lock: $dependencyFailure"
+    }
+
+    $script:TrackedRollbackRestoreFailure = 'lock'
+    $dependencyFailure = ''
+    try
+    {
+        Invoke-GameWipDependencyUpdate -DependencyId @('test')
+    }
+    catch
+    {
+        $dependencyFailure = $_.Exception.Message
+    }
+    if ($dependencyFailure -notmatch 'preparation failure' -or $dependencyFailure -notmatch 'restore failure for lock')
+    {
+        throw "Dependency rollback did not report both errors: $dependencyFailure"
+    }
+}
+finally
+{
+    foreach ($name in $trackedRollbackNames)
+    {
+        Set-Item -Path "function:$name" -Value $trackedRollbackOverrides[$name]
+    }
+    Remove-Variable -Name TrackedRollbackFiles, TrackedRollbackWriteFailure, TrackedRollbackRestoreFailure, TrackedRollbackAttempts `
+        -Scope Script -ErrorAction SilentlyContinue
+}
+
+# ------------------------------------------------------------
 # Managed tool rollback
 # ------------------------------------------------------------
 

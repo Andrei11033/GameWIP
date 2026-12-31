@@ -356,11 +356,7 @@ function Invoke-GameWipTrackedToolMutation
     catch
     {
         # Restore in reverse order so a partial plan leaves the tracked tree as it was.
-        for ($index = $writtenTrackedPaths.Count - 1; $index -ge 0; --$index)
-        {
-            $writtenPath = $writtenTrackedPaths[$index]
-            Write-GameWipTextAtomic -Path $writtenPath -Content ([string]$originalTrackedContent[$writtenPath])
-        }
+        Restore-GameWipTrackedText -Originals $originalTrackedContent -Paths $writtenTrackedPaths.ToArray() -OriginalError $_
         throw
     }
 }

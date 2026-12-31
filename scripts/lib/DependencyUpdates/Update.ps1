@@ -70,7 +70,7 @@ function Invoke-GameWipDependencyUpdate
 
         catch
         {
-            Write-GameWipTextAtomic -Path $lockPath -Content $originalText
+            Restore-GameWipTrackedText -Originals @{ $lockPath = $originalText } -Paths @($lockPath) -OriginalError $_
             throw
         }
     } |

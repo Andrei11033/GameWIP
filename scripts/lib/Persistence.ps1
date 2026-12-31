@@ -112,6 +112,45 @@ function Write-GameWipJsonAtomic
 }
 
 # ------------------------------------------------------------
+# Tracked text rollback
+# ------------------------------------------------------------
+
+function Restore-GameWipTrackedText
+{
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][hashtable]$Originals,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$Paths,
+        [Parameter(Mandatory = $true)][System.Management.Automation.ErrorRecord]$OriginalError
+    )
+
+    $failures = [System.Collections.Generic.List[string]]::new()
+
+    # Attempt every restoration even if an earlier one fails.
+    for ($index = $Paths.Count - 1; $index -ge 0; --$index)
+    {
+        $path = $Paths[$index]
+
+        try
+        {
+            Write-GameWipTextAtomic -Path $path -Content ([string]$Originals[$path])
+        }
+        catch
+        {
+            $failures.Add("'${path}': $($_.Exception.Message)") | Out-Null
+        }
+    }
+
+    if ($failures.Count -ne 0)
+    {
+        $details = $failures -join "`n"
+        throw [InvalidOperationException]::new(
+            "Tracked update failed: $($OriginalError.Exception.Message)`nCould not restore:`n$details",
+            $OriginalError.Exception
+        )
+    }
+}
+
+# ------------------------------------------------------------
 # Ownership markers
 # ------------------------------------------------------------
 
